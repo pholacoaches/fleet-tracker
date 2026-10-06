@@ -1932,6 +1932,8 @@ function isOwner(){return PROFILE.loaded&&PROFILE.role==='owner';}
 // expired login, not a refusal: it sets sessionExpired instead, and the alert
 // says so.
 const PERM_MSG="You don't have permission to do that. Ask your company owner.";
+// Job 2: the Worker refuses /ai/* (403) unless the caller is Owner or Manager.
+const AI_PERM_MSG="You don't have permission to use AI features. Ask your company owner.";
 let writeDenied=false,sessionExpired=false;
 function guardWrite(){writeDenied=false;sessionExpired=false;if(canWrite())return true;alert(PERM_MSG);return false;}
 function guardOwner(){writeDenied=false;sessionExpired=false;if(isOwner())return true;alert(PERM_MSG);return false;}
@@ -3741,7 +3743,7 @@ async function extractWithAI(base64Data,filename){
           });
         });
       }catch(batchErr){
-        if(batchErr.rateLimited)throw batchErr; // stop now — nothing saved yet
+        if(batchErr.rateLimited||batchErr.aiDenied)throw batchErr; // stop now — nothing saved yet
         console.error(`Batch pages ${startPage}–${endPage} failed:`,batchErr);
         failedRanges.push(`pages ${startPage}–${endPage}`);
       }
@@ -3798,7 +3800,7 @@ async function extractWithAI(base64Data,filename){
   }catch(err){
     hideLoading();
     console.error(err);
-    if(err.rateLimited){showErrorBanner(err.message);return;}
+    if(err.rateLimited||err.aiDenied){showErrorBanner(err.message);return;}
     showErrorBanner('Error processing PDF:\n\n'+err.message+'\n\nPlease check your internet connection and try again.');
   }
 }
@@ -3862,6 +3864,14 @@ Important rules:
   if(response.status===429){
     const e=new Error('Too many uploads in a short time. Please wait a minute, then upload this PDF again. Nothing from this file has been saved yet.');
     e.rateLimited=true;
+    throw e;
+  }
+  // Job 2: AI refused for this role — stop the whole upload (every chunk would
+  // be refused) and re-check the role so the upload controls hide themselves.
+  if(response.status===403){
+    noteDenied();
+    const e=new Error(AI_PERM_MSG);
+    e.aiDenied=true;
     throw e;
   }
   const data=await response.json();
@@ -6816,6 +6826,8 @@ async function processScanRow(row){
       if(discScanMode)res=await readLicenceWithAI(base64);
     }
     applyScanResult(row,res);
+    // Refused once = refused for every photo: don't send the queued ones.
+    if(res.denied)scanRows.forEach(r=>{if(r.status==='queued'){r.status='error';r.note=AI_PERM_MSG;updateScanRow(r);}});
   }catch(err){
     console.error('[FleetDesk] licence scan failed:',err);
     row.status='error';
@@ -6846,6 +6858,9 @@ async function readLicenceWithAI(base64){
   }
   if(response.status===429)return{outcome:'limited'};
   if(response.status===401)return{outcome:'error',note:'Session expired — log in again'};
+  // Job 2: AI refused for this role — re-check the role (applyRoleUI leaves
+  // scan mode if it is no longer allowed).
+  if(response.status===403){noteDenied();return{outcome:'error',note:AI_PERM_MSG,denied:true};}
   if(!response.ok)return{outcome:'error',note:'The AI service could not be reached — retry'};
   let raw='',stop='';
   try{
