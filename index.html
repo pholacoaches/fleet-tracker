@@ -1956,6 +1956,15 @@ function noteDenied(){
 }
 function markDenied(status){if(status===403)noteDenied();else if(status===401)sessionExpired=true;}
 function failMsg(msg){return writeDenied?PERM_MSG:sessionExpired?US_SESSION_MSG:msg;}
+// Job 2: reads a Worker /ai/* 403 (extractChunkWithAI, readLicenceWithAI).
+// Only the role refusal (error.code "role_denied") re-checks the role and gets
+// AI_PERM_MSG; any other 403 keeps the Worker's own text. → {roleDenied,message}
+async function readAiRefusal(response){
+  const d=await response.json().catch(()=>null);
+  const roleDenied=d?.error?.code==='role_denied';
+  if(roleDenied)noteDenied();
+  return{roleDenied,message:roleDenied?AI_PERM_MSG:(d?.error?.message||'The AI service refused this request.')};
+}
 
 // Shows/hides every data-role control via the body classes. Safe to call any
 // time — console test: PROFILE.role='viewer'; applyRoleUI()
@@ -3866,14 +3875,10 @@ Important rules:
     e.rateLimited=true;
     throw e;
   }
-  // Job 2: a 403 stops the whole upload (every chunk would be refused). Only
-  // the Worker's role refusal (error.code "role_denied") re-checks the role so
-  // the upload controls hide themselves; any other 403 shows the Worker's text.
+  // Job 2: a 403 stops the whole upload (every chunk would be refused). A role
+  // refusal also re-checks the role so the upload controls hide themselves.
   if(response.status===403){
-    const d=await response.json().catch(()=>null);
-    const roleDenied=d?.error?.code==='role_denied';
-    if(roleDenied)noteDenied();
-    const e=new Error(roleDenied?AI_PERM_MSG:(d?.error?.message||'The AI service refused this request.'));
+    const e=new Error((await readAiRefusal(response)).message);
     e.aiDenied=true;
     throw e;
   }
@@ -6861,13 +6866,12 @@ async function readLicenceWithAI(base64){
   }
   if(response.status===429)return{outcome:'limited'};
   if(response.status===401)return{outcome:'error',note:'Session expired — log in again'};
-  // Job 2: only the Worker's role refusal (error.code "role_denied") re-checks
-  // the role (applyRoleUI leaves scan mode if it is no longer allowed) and
-  // stops the queue; any other 403 shows the Worker's own text.
+  // Job 2: a role refusal re-checks the role (applyRoleUI leaves scan mode if
+  // it is no longer allowed) and stops the queue; any other 403 only fails
+  // this row, with the Worker's own text.
   if(response.status===403){
-    const d=await response.json().catch(()=>null);
-    if(d?.error?.code==='role_denied'){noteDenied();return{outcome:'error',note:AI_PERM_MSG,denied:true};}
-    return{outcome:'error',note:d?.error?.message||'The AI service refused this request.'};
+    const r=await readAiRefusal(response);
+    return{outcome:'error',note:r.message,denied:r.roleDenied};
   }
   if(!response.ok)return{outcome:'error',note:'The AI service could not be reached — retry'};
   let raw='',stop='';
