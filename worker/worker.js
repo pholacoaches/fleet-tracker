@@ -858,6 +858,9 @@ function validPages(p) {
 // from the caller's own profile row (callerPrelude), never from the browser.
 // The refusal carries error.code 'role_denied' so the app can tell it apart
 // from other 403s (e.g. "Origin not allowed") and re-check the role.
+// AI_PATHS is the router's single list of AI routes (route match, dashboard
+// throttles, secret-key check) — a new /ai/* route is added here once.
+const AI_PATHS = ['/ai/dashboard', '/ai/compliance'];
 const AI_ROLES = ['owner', 'manager'];
 const AI_DENIED = "Your role can't use AI features. Ask your company owner.";
 const AI_DENIED_CODE = 'role_denied';
@@ -1764,12 +1767,13 @@ const handler = {
     // Uptime probe (GET, open, no upstream calls) — before the POST-only gate.
     if (path === '/health') return handleHealth(request, env);
 
+    const aiLike = AI_PATHS.includes(path);
     const driverLike = path === '/driver/init' || path === '/driver/photo' || path === '/driver/submit';
     const usersLike = path === '/users/invite' || path === '/users/remove';
-    const known = path === '/ai/dashboard' || path === '/ai/compliance' || driverLike || usersLike;
+    const known = aiLike || driverLike || usersLike;
     // Every signed-in route shares the dashboard throttles (same identity);
     // every driver-code route shares the driver throttles.
-    const dashboardLike = path === '/ai/dashboard' || path === '/ai/compliance' || usersLike;
+    const dashboardLike = aiLike || usersLike;
 
     // {} unless the Origin is on this environment's allowlist.
     const cors = corsHeaders(env, origin);
@@ -1814,7 +1818,6 @@ const handler = {
 
     // /ai/* read the caller's role with the secret key (job 2) — no anon
     // fallback, so they refuse to run without it.
-    const aiLike = path === '/ai/dashboard' || path === '/ai/compliance';
     if (!env.ANTHROPIC_API_KEY || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || (aiLike && !env.SUPABASE_SECRET_KEY)) {
       return jsonError(cors, 500, 'api_error', 'Proxy is not configured.');
     }
