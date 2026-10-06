@@ -8,7 +8,7 @@ the Cloudflare dashboard.
 
 | Route | Who | Auth | What Anthropic sees |
 |---|---|---|---|
-| `POST /ai/dashboard` | `index.html` fuel-statement PDF extraction | `Authorization: Bearer <Supabase access token>` — verified with `GET /auth/v1/user` on every call, then the caller's own `profiles.role` (read with the secret key) must be `owner` or `manager` — Viewers get 403 (job 2, 2026-10-06) | client's PDF chunk + prompt, model + max_tokens pinned |
+| `POST /ai/dashboard` | `index.html` fuel-statement PDF extraction | `Authorization: Bearer <Supabase access token>` — verified with `GET /auth/v1/user` on every call, then the caller's own `profiles.role` (read with the secret key) must be `owner` or `manager` — Viewers get 403 with `error.code: "role_denied"` (job 2, 2026-10-06) | client's PDF chunk + prompt, model + max_tokens pinned |
 | `POST /ai/compliance` | `index.html` licence-document photo read (Disc Renewal → Scan Licences, 2026-09-04) | same as `/ai/dashboard` (Supabase bearer token + Owner/Manager role) | client's JPEG only; prompt, model and max_tokens pinned |
 | `POST /driver/init` | `driver.html` page boot (P1, 2026-09-09) | `X-Driver-Code: AAA-XXXXXXXX` — validated with the `driver_page_init` RPC (null = unknown/inactive) | nothing |
 | `POST /driver/photo` | `driver.html` odometer photo (P1) — Worker stores it, then runs the AI read | same driver code | client's JPEG only; prompt, model and max_tokens pinned |

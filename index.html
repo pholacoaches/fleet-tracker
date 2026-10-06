@@ -3866,11 +3866,14 @@ Important rules:
     e.rateLimited=true;
     throw e;
   }
-  // Job 2: AI refused for this role — stop the whole upload (every chunk would
-  // be refused) and re-check the role so the upload controls hide themselves.
+  // Job 2: a 403 stops the whole upload (every chunk would be refused). Only
+  // the Worker's role refusal (error.code "role_denied") re-checks the role so
+  // the upload controls hide themselves; any other 403 shows the Worker's text.
   if(response.status===403){
-    noteDenied();
-    const e=new Error(AI_PERM_MSG);
+    const d=await response.json().catch(()=>null);
+    const roleDenied=d?.error?.code==='role_denied';
+    if(roleDenied)noteDenied();
+    const e=new Error(roleDenied?AI_PERM_MSG:(d?.error?.message||'The AI service refused this request.'));
     e.aiDenied=true;
     throw e;
   }
@@ -6858,9 +6861,14 @@ async function readLicenceWithAI(base64){
   }
   if(response.status===429)return{outcome:'limited'};
   if(response.status===401)return{outcome:'error',note:'Session expired — log in again'};
-  // Job 2: AI refused for this role — re-check the role (applyRoleUI leaves
-  // scan mode if it is no longer allowed).
-  if(response.status===403){noteDenied();return{outcome:'error',note:AI_PERM_MSG,denied:true};}
+  // Job 2: only the Worker's role refusal (error.code "role_denied") re-checks
+  // the role (applyRoleUI leaves scan mode if it is no longer allowed) and
+  // stops the queue; any other 403 shows the Worker's own text.
+  if(response.status===403){
+    const d=await response.json().catch(()=>null);
+    if(d?.error?.code==='role_denied'){noteDenied();return{outcome:'error',note:AI_PERM_MSG,denied:true};}
+    return{outcome:'error',note:d?.error?.message||'The AI service refused this request.'};
+  }
   if(!response.ok)return{outcome:'error',note:'The AI service could not be reached — retry'};
   let raw='',stop='';
   try{

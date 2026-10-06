@@ -266,9 +266,12 @@ function corsHeaders(env, origin) {
   };
 }
 
-// Same error shape the app already reads: data.error.message (index.html:2178)
-function jsonError(cors, status, type, message) {
-  return new Response(JSON.stringify({ type: 'error', error: { type, message } }), {
+// Same error shape the app already reads: data.error.message (index.html:2178).
+// Optional `code` (data.error.code) is a machine-readable reason, e.g.
+// 'role_denied' on the /ai/* role refusal (job 2).
+function jsonError(cors, status, type, message, code) {
+  const error = code ? { type, message, code } : { type, message };
+  return new Response(JSON.stringify({ type: 'error', error }), {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors },
   });
@@ -848,13 +851,16 @@ function validPages(p) {
 // Job 2 (2026-10-06): both /ai/* routes are for Owners and Managers only.
 // Viewers are refused here (403), not just hidden in the app. The role comes
 // from the caller's own profile row (callerPrelude), never from the browser.
+// The refusal carries error.code 'role_denied' so the app can tell it apart
+// from other 403s (e.g. "Origin not allowed") and re-check the role.
 const AI_ROLES = ['owner', 'manager'];
 const AI_DENIED = "Your role can't use AI features. Ask your company owner.";
+const AI_DENIED_CODE = 'role_denied';
 
 async function handleDashboard(request, env, cors) {
   // Token, per-user throttle (20/min) and role. PDF chunks are sent one at a
   // time and each takes 15–60 s, so genuine use stays under 4/min.
-  const pre = await callerPrelude(request, env, cors, AI_ROLES, AI_DENIED, 'Sign in to use AI extraction.');
+  const pre = await callerPrelude(request, env, cors, AI_ROLES, AI_DENIED, 'Sign in to use AI extraction.', AI_DENIED_CODE);
   if (pre.fail) return pre.fail;
 
   const { body, error } = await readJsonBody(request, MAX_BODY_DASHBOARD);
@@ -1088,7 +1094,7 @@ async function handleCompliance(request, env, cors) {
   // The scanner sends photos one at a time and each read takes several
   // seconds, so a genuine batch stays well under this; the client backs off
   // on 429.
-  const pre = await callerPrelude(request, env, cors, AI_ROLES, AI_DENIED, 'Sign in to scan licence documents.');
+  const pre = await callerPrelude(request, env, cors, AI_ROLES, AI_DENIED, 'Sign in to scan licence documents.', AI_DENIED_CODE);
   if (pre.fail) return pre.fail;
 
   const { body, error } = await readJsonBody(request, MAX_BODY_COMPLIANCE);
@@ -1148,9 +1154,9 @@ function adminHeaders(env, extra) {
 // Shared caller check (job 2, 2026-10-06) for every signed-in route: token →
 // verified user → per-user throttle → the caller's own profile (secret key) →
 // role must be one of `roles`. A missing profile row or tenant counts as
-// "not allowed" (fail closed). Returns { user, role, tenantId, fullName } or
-// { fail }.
-async function callerPrelude(request, env, cors, roles, deniedMessage, noTokenMessage) {
+// "not allowed" (fail closed). deniedCode (optional) goes on that 403 as
+// error.code. Returns { user, role, tenantId, fullName } or { fail }.
+async function callerPrelude(request, env, cors, roles, deniedMessage, noTokenMessage, deniedCode) {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token) return { fail: jsonError(cors, 401, 'authentication_error', noTokenMessage) };
@@ -1171,7 +1177,7 @@ async function callerPrelude(request, env, cors, roles, deniedMessage, noTokenMe
   const rows = await res.json();
   const me = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
   if (!me || !roles.includes(me.role) || typeof me.tenant_id !== 'string' || !UUID_RE.test(me.tenant_id)) {
-    return { fail: jsonError(cors, 403, 'permission_error', deniedMessage) };
+    return { fail: jsonError(cors, 403, 'permission_error', deniedMessage, deniedCode) };
   }
   Sentry.setTag('tenant', me.tenant_id);
   const fullName = typeof me.full_name === 'string' ? me.full_name.trim() : '';
