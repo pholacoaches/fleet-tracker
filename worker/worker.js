@@ -108,7 +108,9 @@
 import * as Sentry from '@sentry/cloudflare';
 
 // ── Pinned AI settings ───────────────────────────────────────────────────────
-// Kept identical to what the app sends today (index.html:2169, driver.html:476).
+// The Worker is the only place these are set: the app's callers (index.html
+// extractChunkWithAI + readLicenceWithAI, driver.html readOdometerWithAI via
+// /driver/photo) send no model or max_tokens, and any they did send is ignored.
 const DASHBOARD_MODEL = 'claude-sonnet-4-6';
 const DASHBOARD_MAX_TOKENS = 4000;
 const DRIVER_MODEL = 'claude-sonnet-4-6';
@@ -268,7 +270,8 @@ function corsHeaders(env, origin) {
   };
 }
 
-// Same error shape the app already reads: data.error.message (index.html:2178).
+// Same error shape the pages read: data.error.message (index.html
+// extractChunkWithAI, readLicenceWithAI, usWorkerMsg; driver.html submitReading).
 // Optional `code` (data.error.code) is a machine-readable reason, e.g.
 // 'role_denied' on the /ai/* role refusal (job 2).
 function jsonError(cors, status, type, message, code) {
@@ -1502,7 +1505,7 @@ function retentionDryRun(env) {
 }
 
 // photo_path / photo_url / invoice_url → object path within the bucket, or
-// null. Mirrors the app's normalisation (index.html ~3953): legacy rows hold
+// null. Mirrors the app's normalisation (index.html invoiceObjectPath): legacy rows hold
 // a full public/sign URL, newer rows "odometer-photos/<path>".
 function bucketPathFromRef(ref) {
   if (typeof ref !== 'string' || !ref) return null;

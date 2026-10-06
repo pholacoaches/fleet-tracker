@@ -13,8 +13,8 @@
  *
  * Note: wrangler does NOT inherit `vars` into named environments, so the
  * "dev" block repeats the Supabase vars on purpose. Keep the two blocks in
- * step; only ALLOWED_ORIGINS, SENTRY_ENVIRONMENT and (once armed on prod)
- * PHOTO_RETENTION_DRY_RUN should differ.
+ * step; only ALLOWED_ORIGINS, SENTRY_ENVIRONMENT and PHOTO_RETENTION_DRY_RUN
+ * should differ (prod "false" = armed since 2026-09-18, dev "true" always).
  *
  * Monitoring (2026-09-07): @sentry/cloudflare, errors only. Needs the
  * nodejs_als compatibility flag (AsyncLocalStorage, so each request gets
