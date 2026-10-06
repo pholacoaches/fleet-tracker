@@ -180,6 +180,9 @@
   //   • Worker 429s — the Worker already reports its own throttling.
   //   • Worker /users/invite 400 / 409 — bad name / email, email already has
   //     a login; the form shows the reason.
+  //   • Worker /ai/dashboard + /ai/compliance 403 — the role refusal (job 2):
+  //     a Viewer, or a stale role in an old tab; the page shows the reason and
+  //     re-checks the role.
   // Everything else — including Supabase Auth 429s, RLS 403s and driver-code
   // refusals — is still reported.
   var EXPECTED_AUTH_CODES={
@@ -188,6 +191,7 @@
   };
   function isExpectedWorkerFail(path,status){
     if(status===429)return true;
+    if(status===403&&(path==='/ai/dashboard'||path==='/ai/compliance'))return true;
     return path==='/users/invite'&&(status===400||status===409);
   }
   // Reads a COPY of the reply body so the caller's own res.json() still works.
