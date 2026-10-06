@@ -11,11 +11,13 @@
  *                        Caller must be a signed-in FleetDesk user:
  *                        Authorization: Bearer <Supabase access token>.
  *                        The token is verified against Supabase Auth
- *                        (GET /auth/v1/user) on every call.
+ *                        (GET /auth/v1/user) on every call, then the
+ *                        caller's own profile row must say 'owner' or
+ *                        'manager' — Viewers get 403 (job 2, 2026-10-06).
  *
  *   POST /ai/compliance  Licence-document photo reading from index.html
  *                        (Disc Renewal → Scan Licences, 2026-09-04).
- *                        Same auth + rate-limit bindings as /ai/dashboard;
+ *                        Same auth, role rule + rate-limit bindings as /ai/dashboard;
  *                        body is one image only, prompt pinned here.
  *
  *   P1 server-verified submissions (2026-09-09) — driver.html no longer
@@ -843,17 +845,17 @@ function validPages(p) {
   return { start, end, total };
 }
 
+// Job 2 (2026-10-06): both /ai/* routes are for Owners and Managers only.
+// Viewers are refused here (403), not just hidden in the app. The role comes
+// from the caller's own profile row (callerPrelude), never from the browser.
+const AI_ROLES = ['owner', 'manager'];
+const AI_DENIED = "Your role can't use AI features. Ask your company owner.";
+
 async function handleDashboard(request, env, cors) {
-  const auth = request.headers.get('Authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!token) return jsonError(cors, 401, 'authentication_error', 'Sign in to use AI extraction.');
-
-  const user = await verifySupabaseUser(env, token);
-  if (!user) return jsonError(cors, 401, 'authentication_error', 'Your session is not valid. Please log in again.');
-
-  // Per signed-in user (20/min). PDF chunks are sent one at a time and each
-  // takes 15–60 s, so genuine use stays under 4/min.
-  if (await rateLimited(env, 'DASHBOARD_USER_LIMIT', user.id)) return rateLimitResponse(cors, 'DASHBOARD_USER_LIMIT');
+  // Token, per-user throttle (20/min) and role. PDF chunks are sent one at a
+  // time and each takes 15–60 s, so genuine use stays under 4/min.
+  const pre = await callerPrelude(request, env, cors, AI_ROLES, AI_DENIED, 'Sign in to use AI extraction.');
+  if (pre.fail) return pre.fail;
 
   const { body, error } = await readJsonBody(request, MAX_BODY_DASHBOARD);
   if (error) return jsonError(cors, 400, 'invalid_request_error', error);
@@ -1082,17 +1084,12 @@ async function handleDriverSubmit(request, env, cors) {
 // contract is the driver's (ONE image block, everything else dropped, prompt
 // pinned above). Response passes straight through like the other routes.
 async function handleCompliance(request, env, cors) {
-  const auth = request.headers.get('Authorization') || '';
-  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!token) return jsonError(cors, 401, 'authentication_error', 'Sign in to scan licence documents.');
-
-  const user = await verifySupabaseUser(env, token);
-  if (!user) return jsonError(cors, 401, 'authentication_error', 'Your session is not valid. Please log in again.');
-
-  // Per signed-in user (20/min, shared with PDF extraction). The scanner
-  // sends photos one at a time and each read takes several seconds, so a
-  // genuine batch stays well under this; the client backs off on 429.
-  if (await rateLimited(env, 'DASHBOARD_USER_LIMIT', user.id)) return rateLimitResponse(cors, 'DASHBOARD_USER_LIMIT');
+  // Token, per-user throttle (20/min, shared with PDF extraction) and role.
+  // The scanner sends photos one at a time and each read takes several
+  // seconds, so a genuine batch stays well under this; the client backs off
+  // on 429.
+  const pre = await callerPrelude(request, env, cors, AI_ROLES, AI_DENIED, 'Sign in to scan licence documents.');
+  if (pre.fail) return pre.fail;
 
   const { body, error } = await readJsonBody(request, MAX_BODY_COMPLIANCE);
   if (error) return jsonError(cors, 400, 'invalid_request_error', error);
@@ -1148,13 +1145,15 @@ function adminHeaders(env, extra) {
   return { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}`, ...extra };
 }
 
-// Shared start of both routes: token → verified user → per-user throttle →
-// the caller's own profile (secret key) → role must be exactly 'owner'.
-// Returns { user, tenantId, fullName } or { fail }.
-async function ownerPrelude(request, env, cors) {
+// Shared caller check (job 2, 2026-10-06) for every signed-in route: token →
+// verified user → per-user throttle → the caller's own profile (secret key) →
+// role must be one of `roles`. A missing profile row or tenant counts as
+// "not allowed" (fail closed). Returns { user, role, tenantId, fullName } or
+// { fail }.
+async function callerPrelude(request, env, cors, roles, deniedMessage, noTokenMessage) {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  if (!token) return { fail: jsonError(cors, 401, 'authentication_error', 'Please log in again.') };
+  if (!token) return { fail: jsonError(cors, 401, 'authentication_error', noTokenMessage) };
 
   const user = await verifySupabaseUser(env, token);
   if (!user) return { fail: jsonError(cors, 401, 'authentication_error', 'Your session is not valid. Please log in again.') };
@@ -1171,12 +1170,17 @@ async function ownerPrelude(request, env, cors) {
   }
   const rows = await res.json();
   const me = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
-  if (!me || me.role !== 'owner' || typeof me.tenant_id !== 'string' || !UUID_RE.test(me.tenant_id)) {
-    return { fail: jsonError(cors, 403, 'permission_error', 'Only the company owner can manage users.') };
+  if (!me || !roles.includes(me.role) || typeof me.tenant_id !== 'string' || !UUID_RE.test(me.tenant_id)) {
+    return { fail: jsonError(cors, 403, 'permission_error', deniedMessage) };
   }
   Sentry.setTag('tenant', me.tenant_id);
   const fullName = typeof me.full_name === 'string' ? me.full_name.trim() : '';
-  return { user, tenantId: me.tenant_id, fullName };
+  return { user, role: me.role, tenantId: me.tenant_id, fullName };
+}
+
+// /users/invite + /users/remove: role must be exactly 'owner'.
+function ownerPrelude(request, env, cors) {
+  return callerPrelude(request, env, cors, ['owner'], 'Only the company owner can manage users.', 'Please log in again.');
 }
 
 // The caller's company name for the invite link (display only). Secret key,
@@ -1743,7 +1747,10 @@ const handler = {
       }
     }
 
-    if (!env.ANTHROPIC_API_KEY || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    // /ai/* read the caller's role with the secret key (job 2) — no anon
+    // fallback, so they refuse to run without it.
+    const aiLike = path === '/ai/dashboard' || path === '/ai/compliance';
+    if (!env.ANTHROPIC_API_KEY || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || (aiLike && !env.SUPABASE_SECRET_KEY)) {
       return jsonError(cors, 500, 'api_error', 'Proxy is not configured.');
     }
 
