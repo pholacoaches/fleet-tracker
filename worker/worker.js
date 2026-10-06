@@ -1732,12 +1732,16 @@ async function runPhotoRetentionMonitored(env) {
       { route: 'photo-retention' }
     );
   }
+  // Same checkInId as the start, and the SAME config again: the SDK buffers
+  // both check-ins and sends them in parallel at flush, so the end one can
+  // reach Sentry first — without a config it is then rejected as "Monitor not
+  // found" (seen in the 2026-10-06 local test).
   if (checkInId) {
     retentionCheckIn(env, {
       checkInId,
       status: summary.errors > 0 || skipped > 0 ? 'error' : 'ok',
       duration: (Date.now() - started) / 1000,
-    });
+    }, RETENTION_MONITOR_CONFIG);
   }
   return summary;
 }
