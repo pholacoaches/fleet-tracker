@@ -63,6 +63,8 @@
  *                        orphan files older than 7 days from the
  *                        odometer-photos bucket. Invoice files are never
  *                        touched. See "Photo retention cron" below.
+ *                        Production runs check in with a Sentry Cron
+ *                        Monitor (job 2, 2026-10-06).
  *
  * Everything else — including "/", "/login", "/auth/*" and the legacy
  * "/ai/driver" (removed in the P1 cleanup, 2026-09-10) — is 404.
@@ -1625,7 +1627,7 @@ async function runPhotoRetention(env) {
   const dryRun = retentionDryRun(env);
   const summary = {
     dryRun, scanned: 0, agedPhotos: 0, orphans: 0, deleted: 0,
-    skippedYoung: 0, skippedProtected: 0, skippedUnexpected: 0, deferred: 0, errors: 0,
+    skippedYoung: 0, skippedProtected: 0, skippedUnexpected: 0, skippedNoDate: 0, deferred: 0, errors: 0,
   };
   try { Sentry.setTag('route', 'photo-retention'); } catch { /* monitoring must never break the run */ }
   try {
@@ -1647,6 +1649,7 @@ async function runPhotoRetention(env) {
       const created = Date.parse(f.createdAt || '');
       if (Number.isNaN(created)) {
         summary.errors++;
+        summary.skippedNoDate++;
         console.warn('retention: no usable created_at, skipped:', f.path);
         continue;
       }
@@ -1684,6 +1687,55 @@ async function runPhotoRetention(env) {
     try { Sentry.captureException(err); } catch { /* never break the run */ }
   }
   console.log('retention summary:', JSON.stringify(summary));
+  return summary;
+}
+
+// ── Sentry Cron Monitor for the retention run (job 2, 2026-10-06) ───────────
+// One check-in at the start (in_progress, carrying the schedule so Sentry
+// creates/updates the monitor itself and flags a MISSED run) and one at the
+// end: ok, or error when the run counted any error or skipped any file
+// (nested folder, or a file with no usable date). A run that dies half-way
+// sends no end check-in, so Sentry marks it failed after maxRuntime.
+// Check-ins carry only the slug, status, duration, environment and release —
+// never a path. Skipped files are also reported as a warning, COUNTS ONLY.
+// PRODUCTION ONLY: a manual dev run would otherwise start a "development"
+// monitor that then alerts "missed" every month.
+const RETENTION_MONITOR_SLUG = 'photo-retention';
+const RETENTION_MONITOR_CONFIG = {
+  schedule: { type: 'crontab', value: '17 2 1 * *' }, // keep in step with wrangler.jsonc "triggers"
+  timezone: 'UTC',
+  checkinMargin: 60, // minutes late before Sentry calls the run missed
+  maxRuntime: 30,    // minutes in progress before Sentry calls it failed
+};
+
+function retentionCheckIn(env, checkIn, config) {
+  if (env.SENTRY_ENVIRONMENT !== 'production') return undefined;
+  try {
+    return Sentry.captureCheckIn({ monitorSlug: RETENTION_MONITOR_SLUG, ...checkIn }, config);
+  } catch {
+    return undefined; // monitoring must never break the run
+  }
+}
+
+async function runPhotoRetentionMonitored(env) {
+  const started = Date.now();
+  const checkInId = retentionCheckIn(env, { status: 'in_progress' }, RETENTION_MONITOR_CONFIG);
+  const summary = await runPhotoRetention(env);
+  const skipped = summary.skippedUnexpected + summary.skippedNoDate;
+  if (skipped > 0) {
+    reportMessage(
+      `retention skipped: ${summary.skippedUnexpected} nested folder(s), ${summary.skippedNoDate} file(s) with no usable date`,
+      'warning',
+      { route: 'photo-retention' }
+    );
+  }
+  if (checkInId) {
+    retentionCheckIn(env, {
+      checkInId,
+      status: summary.errors > 0 || skipped > 0 ? 'error' : 'ok',
+      duration: (Date.now() - started) / 1000,
+    });
+  }
   return summary;
 }
 
@@ -1777,9 +1829,11 @@ const handler = {
 
   // Monthly photo-retention run (gap F) — see "Photo retention cron" above.
   // runPhotoRetention catches everything itself, so a bad run can never
-  // affect the fetch routes; waitUntil lets it finish in the background.
+  // affect the fetch routes; waitUntil lets it finish in the background (the
+  // Sentry wrapper waits for it before flushing). Check-ins: see "Sentry Cron
+  // Monitor" above.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runPhotoRetention(env));
+    ctx.waitUntil(runPhotoRetentionMonitored(env));
   },
 };
 
