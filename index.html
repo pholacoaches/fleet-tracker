@@ -3525,13 +3525,95 @@ function plateDomId(p){return String(p??'').replace(/[^A-Za-z0-9_-]/g,'_');}
 // history_flag check — keep the two in sync; per-tenant later).
 const MAX_KM_PER_DAY=1000;
 
+// ── CPK: ONE SHARED METHOD (cpk-fuel-fix Block 1) ───────────────────────────
+// Tank-to-tank. Every cost-per-km and km/L figure in the app comes from
+// cpkCalc, so a per-company switch (km source, which costs count, VAT, hours
+// instead of km) can be added here later without touching any caller.
+// Only FUEL fills count — driver readings never enter the maths.
+//   Usable odometers: the longest run of fills whose odometers fit together —
+//   each above 0, higher than the one before it in the run, and at most
+//   MAX_KM_PER_DAY km per day since it (same day, or an unreadable date,
+//   counts as 1 day). A reading that does not fit its neighbours is dropped,
+//   so one bad reading (even the first) never knocks out the good ones after
+//   it. Equal-length runs: the earliest one wins.
+//   Gaps: two usable readings more than CPK_MAX_GAP_DAYS apart are never
+//   paired — fuel data is missing in between (e.g. months never uploaded),
+//   so those km would have no fuel against them. The run is split there
+//   into segments; each segment is measured on its own and added up.
+//   km             = per segment: last usable odometer - first usable odometer
+//   spend / litres = per segment: every fill AFTER its first usable one, up
+//                    to and including its last usable one (those tanks
+//                    fuelled the km)
+//   extras         = optional [{day:Date,cost}] (maintenance, tyres) dated on
+//                    or between a segment's first and last usable reading days
+//   lowData        = fewer than CPK_MIN_READINGS usable odometers in
+//                    segments of 2+ readings -> no rate.
+const CPK_MIN_READINGS=3;
+const CPK_MAX_GAP_DAYS=31;
+function cpkFillDay(t){const d=parseDateStr(t.date);return isNaN(d)?null:d;}
+function cpkGapOk(a,b){
+  const da=cpkFillDay(a),db=cpkFillDay(b);
+  return !(da&&db)||(db-da)/86400000<=CPK_MAX_GAP_DAYS;
+}
+function cpkOdoFits(a,b){
+  const km=b.odometer-a.odometer;
+  if(!(km>0))return false;
+  const da=cpkFillDay(a),db=cpkFillDay(b);
+  const days=(da&&db)?Math.max(1,(db-da)/86400000):1;
+  return km/days<=MAX_KM_PER_DAY;
+}
+// Indices (into the sorted fills) of the usable-odometer run.
+function cpkOdoRun(f){
+  const len=f.map(()=>0),prev=f.map(()=>-1);
+  let best=-1;
+  for(let i=0;i<f.length;i++){
+    if(!(Number(f[i].odometer)>0))continue;
+    len[i]=1;
+    for(let j=0;j<i;j++){
+      if(len[j]&&len[j]+1>len[i]&&cpkOdoFits(f[j],f[i])){len[i]=len[j]+1;prev[i]=j;}
+    }
+    if(best<0||len[i]>len[best])best=i;
+  }
+  const run=[];
+  for(let i=best;i>=0;i=prev[i])run.unshift(i);
+  return run;
+}
+function cpkCalc(fills,extras){
+  const f=(fills||[]).filter(t=>!t.driverSubmission).slice().sort(compareTxDate);
+  const run=cpkOdoRun(f);
+  const segs=[];
+  run.forEach((i,k)=>{
+    if(k===0||!cpkGapOk(f[run[k-1]],f[i]))segs.push([i]);
+    else segs[segs.length-1].push(i);
+  });
+  const used=segs.filter(s=>s.length>=2);
+  const r={sorted:f,usable:new Set(run.map(i=>f[i])),
+    readings:used.reduce((n,s)=>n+s.length,0),
+    km:null,spend:0,litres:0,extra:0,firstOdo:null,lastOdo:null,rkm:null,kml:null};
+  r.lowData=r.readings<CPK_MIN_READINGS;
+  if(r.lowData)return r;
+  r.km=0;
+  used.forEach(s=>{
+    const a=s[0],b=s[s.length-1];
+    for(let i=a+1;i<=b;i++){r.spend+=f[i].amount||0;r.litres+=f[i].litres||0;}
+    r.km+=f[b].odometer-f[a].odometer;
+    const from=cpkFillDay(f[a]),to=cpkFillDay(f[b]);
+    (extras||[]).forEach(x=>{if(from&&to&&x.day>=from&&x.day<=to)r.extra+=x.cost;});
+  });
+  r.firstOdo=f[used[0][0]].odometer;
+  r.lastOdo=f[used[used.length-1].slice(-1)[0]].odometer;
+  r.rkm=(r.spend+r.extra)/r.km;
+  r.kml=r.litres>0?r.km/r.litres:null;
+  return r;
+}
+
 function computeVehicleStats(v,fleetAvg){
   const txs=v.transactions;
+  // Odometer flags look at every row, driver readings included (unchanged).
   txs.forEach((tx,i)=>{
     if(i>0){
       const prev=txs[i-1],km=tx.odometer-prev.odometer;
-      if(km>0&&km<2000&&tx.litres>0){tx.kmPerLitre=parseFloat((km/tx.litres).toFixed(2));tx.costPerKm=parseFloat((tx.amount/km).toFixed(2));}
-      else{tx.kmPerLitre=null;tx.costPerKm=null;if(km<0)tx.odometerFlag=true;}
+      if(km<0)tx.odometerFlag=true;
       // Forward jumps flag too (odo-sanity fix 1). Only when both odometers
       // were actually captured — 0/null means "not captured", not a jump.
       // Elapsed time floors at 1 day so same-day pairs get the full allowance.
@@ -3539,13 +3621,30 @@ function computeVehicleStats(v,fleetAvg){
         const days=Math.max(1,(parseDateStr(tx.date)-parseDateStr(prev.date))/86400000);
         if(km/days>MAX_KM_PER_DAY)tx.odometerFlag=true;
       }
-    }else{tx.kmPerLitre=null;tx.costPerKm=null;}
+    }
+  });
+  // Per-fill km/L and R/km: fuel fills only, km since the PREVIOUS usable
+  // fill odometer (never a driver reading); fuel = this fill plus any fills
+  // in between whose odometer was not usable (same tank-to-tank rule as
+  // cpkCalc). Blank when this fill's own odometer is not usable.
+  txs.forEach(tx=>{tx.kmPerLitre=null;tx.costPerKm=null;});
+  const c=cpkCalc(txs);
+  let prevUsable=null,segL=0,segR=0;
+  c.sorted.forEach(tx=>{
+    segL+=tx.litres||0;segR+=tx.amount||0;
+    if(!c.usable.has(tx))return;
+    if(prevUsable&&cpkGapOk(prevUsable,tx)){
+      const km=tx.odometer-prevUsable.odometer;
+      if(segL>0)tx.kmPerLitre=parseFloat((km/segL).toFixed(2));
+      tx.costPerKm=parseFloat((segR/km).toFixed(2));
+    }
+    prevUsable=tx;segL=0;segR=0;
   });
   v.totalLitres=parseFloat(txs.reduce((s,t)=>s+t.litres,0).toFixed(2));
   v.totalAmount=parseFloat(txs.reduce((s,t)=>s+t.amount,0).toFixed(2));
   v.avgLitresPerFill=parseFloat((v.totalLitres/txs.length).toFixed(2));
-  const cons=txs.filter(t=>t.kmPerLitre).map(t=>t.kmPerLitre);
-  v.avgKmPerLitre=cons.length>0?parseFloat((cons.reduce((a,b)=>a+b,0)/cons.length).toFixed(2)):null;
+  // Helper totals (km / litres), not an average of per-fill figures.
+  v.avgKmPerLitre=c.kml!=null?parseFloat(c.kml.toFixed(2)):null;
   v.hasOdometerIssue=txs.some(t=>t.odometerFlag);
   v.hasCompetitor=txs.some(t=>t.isCompetitor);
   if(fleetAvg!=null)v.isHighSpend=v.totalAmount>fleetAvg*2;
@@ -3955,13 +4054,13 @@ function renderDashboard(){
   const totalLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
   const avgCPL=totalLitres>0?totalSpend/totalLitres:0;
 
-  // cpk-tab Block 3: fleet average R/km (current period, fuel only) via the
-  // shared periodKm helper - the same matched pairing as the CPK tab's fuel
-  // mode: only vehicles with a usable odometer span contribute, spend and km
-  // always from the same vehicles.
-  let _rkmKm=0,_rkmSpend=0;
-  r.vehicles.forEach(v=>{const km=periodKm(v);if(km!=null){_rkmKm+=km;_rkmSpend+=v.totalAmount||0;}});
+  // Fleet average R/km (current period, fuel only) via the shared cpkCalc -
+  // the same method as the CPK tab: total tank-to-tank spend / total km over
+  // the vehicles that are not low data.
+  let _rkmKm=0,_rkmSpend=0,_rkmBased=0;
+  r.vehicles.forEach(v=>{const c=cpkCalc(v.transactions);if(!c.lowData){_rkmKm+=c.km;_rkmSpend+=c.spend;_rkmBased++;}});
   const fleetRkm=_rkmKm>0?_rkmSpend/_rkmKm:null;
+  const _rkmLow=r.vehicles.length-_rkmBased;
 
   let deltaSpend='';
   if(activeReportIndex>0){
@@ -3990,7 +4089,7 @@ function renderDashboard(){
     <div class="stat-card">
       <div class="stat-label">Fleet Avg Cost / km</div>
       <div class="stat-value cpk-num">${fleetRkm!=null?'R'+fleetRkm.toFixed(2):'\u2014'}</div>
-      <div class="stat-sub">This period, fuel only</div>
+      <div class="stat-sub">This period, fuel only · based on ${_rkmBased} of ${r.vehicles.length} vehicles${_rkmLow?` (${_rkmLow} low data)`:''}</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Vehicles with Fuel</div>
@@ -4369,23 +4468,10 @@ function renderComparison(){
 
 function switchReport(i){ activeReportIndex=i; recomputeAllStats(); renderDashboard(); window.scrollTo({top:0,behavior:'smooth'}); }
 
-// ── COST PER KM TAB (cpk-tab Block 1: fuel-only; All costs lands in Block 2) ──
-// Km per vehicle per period: highest minus lowest usable odometer among that
-// period's fuel transactions. An odometer of 0/null means "not captured"
-// (parseOdo defaults missing cells to 0) and is skipped; fewer than two usable
-// readings, or a zero span, means the km is unknown - shown as a dash, never
-// estimated. Pure and shared; the Reports-tab inline version stays as is.
-function periodKm(v){
-  let lo=null,hi=null,n=0;
-  (v.transactions||[]).forEach(t=>{
-    if(!t.odometer)return;
-    n++;
-    if(lo===null||t.odometer<lo)lo=t.odometer;
-    if(hi===null||t.odometer>hi)hi=t.odometer;
-  });
-  return(n<2||hi<=lo)?null:hi-lo;
-}
-
+// ── COST PER KM TAB ──────────────────────────────────────────────────────────
+// All maths is cpkCalc's (tank-to-tank, see computeVehicleStats). "Overall"
+// runs cpkCalc once over every fill in the whole date range, never months
+// added together.
 let cpkCost='fuel';    // 'fuel' | 'all' (Block 2)
 let cpkScope='period'; // 'period' | 'overall'
 function setCpkCost(m){cpkCost=m;renderCpkTab();}
@@ -4413,61 +4499,60 @@ function isoMonthKey(iso){
   return m?m[2]+'.'+m[1]:null;
 }
 
-// Per-plate, per-month maintenance + tyre spend inside the given set of
-// report months (jobs by date_in, tyres by date_fitted - the approved
-// calendar-month window). Kept per month so cpkRows can split "all extras in
-// scope" (Spend column) from "extras in this vehicle's km-known months"
-// (R/km numerator).
+// Per-plate maintenance + tyre costs inside the given set of report months
+// (jobs by date_in, tyres by date_fitted - the approved calendar-month
+// window), as cpkCalc extras: [{day,cost}]. All of them join the Spend column;
+// cpkCalc only puts the ones dated inside the vehicle's measured km window
+// into the R/km numerator.
 function cpkExtras(months){
   const by={};
-  const add=(plate,k,cost)=>{const p=by[plate]||(by[plate]={});p[k]=(p[k]||0)+cost;};
+  const add=(plate,iso,cost)=>{
+    const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||''));
+    if(!m)return;
+    (by[plate]||(by[plate]=[])).push({day:new Date(+m[1],+m[2]-1,+m[3]),cost});
+  };
   maintJobs.forEach(j=>{
     const k=isoMonthKey(j.date_in);
-    if(j.total_cost&&k&&months.has(k))add(j.plate,k,Number(j.total_cost));
+    if(j.total_cost&&k&&months.has(k))add(j.plate,j.date_in,Number(j.total_cost));
   });
   cpkTyres.forEach(t=>{
     const k=isoMonthKey(t.date_fitted);
-    if(t.cost&&k&&months.has(k))add(t.plate,k,Number(t.cost));
+    if(t.cost&&k&&months.has(k))add(t.plate,t.date_fitted,Number(t.cost));
   });
   return by;
 }
 
-// One row per plate for the current scope. spend = full fuel spend for the
-// scope; km and kmSpend only accumulate from periods whose odometer span is
-// usable, so rkm = kmSpend/km stays exact and is never diluted by spend from
-// periods where the distance is unknown. In All costs mode, extras from every
-// scope month join the Spend column (money stays visible), but the R/km
-// numerator only takes extras from the vehicle's own km-known months - a cost
-// from a month whose km is unknown can never distort the rate. A plate with
-// extras but no fuel rows still gets a row (its km stays unknown, so it shows
-// dashes and sits below the ranked rows).
+// One row per plate for the current scope: every fill of that plate in scope
+// goes through cpkCalc once. spend = full spend for the scope (money stays
+// visible); costBase = the tank-to-tank spend (+ extras in the km window)
+// that the rate is built from. A plate with extras but no fuel rows still
+// gets a row (low data, below the ranked rows).
 function cpkRows(){
   const reps=cpkScope==='period'
     ?(state.reports[activeReportIndex]?[state.reports[activeReportIndex]]:[])
     :state.reports;
   const byPlate={};
   const months=new Set();
+  const row=plate=>byPlate[plate]||(byPlate[plate]={plate,spend:0,fills:[],extras:[]});
   reps.forEach(r=>{
     const mk=getPeriod(r.scheduleDate);
     if(mk)months.add(mk);
     (r.vehicles||[]).forEach(v=>{
-      const a=byPlate[v.plate]||(byPlate[v.plate]={plate:v.plate,spend:0,km:0,kmSpend:0,extraKnown:0,kmMonths:new Set()});
+      const a=row(v.plate);
       a.spend+=v.totalAmount||0;
-      const km=periodKm(v);
-      if(km!=null){a.km+=km;a.kmSpend+=v.totalAmount||0;if(mk)a.kmMonths.add(mk);}
+      a.fills.push(...(v.transactions||[]));
     });
   });
   if(cpkCost==='all'){
-    const extras=cpkExtras(months);
-    Object.entries(extras).forEach(([plate,byMonth])=>{
-      const a=byPlate[plate]||(byPlate[plate]={plate,spend:0,km:0,kmSpend:0,extraKnown:0,kmMonths:new Set()});
-      Object.entries(byMonth).forEach(([k,cost])=>{
-        a.spend+=cost;
-        if(a.kmMonths.has(k))a.extraKnown+=cost;
-      });
+    Object.entries(cpkExtras(months)).forEach(([plate,list])=>{
+      const a=row(plate);
+      list.forEach(x=>{a.spend+=x.cost;a.extras.push(x);});
     });
   }
-  return Object.values(byPlate).map(a=>({...a,rkm:a.km>0?(a.kmSpend+a.extraKnown)/a.km:null}));
+  return Object.values(byPlate).map(a=>{
+    const c=cpkCalc(a.fills,a.extras);
+    return{plate:a.plate,spend:a.spend,km:c.km||0,costBase:c.spend+c.extra,rkm:c.rkm,lowData:c.lowData};
+  });
 }
 
 // vs-fleet badge: red at 15%+ above the fleet average, amber at 5-15%, green
@@ -4498,7 +4583,8 @@ async function renderCpkTab(){
   const rows=cpkRows();
   const known=rows.filter(r=>r.rkm!=null);
   const fleetKm=known.reduce((s,r)=>s+r.km,0);
-  const fleetAvg=fleetKm>0?known.reduce((s,r)=>s+r.kmSpend+r.extraKnown,0)/fleetKm:null;
+  const fleetAvg=fleetKm>0?known.reduce((s,r)=>s+r.costBase,0)/fleetKm:null;
+  const lowCount=rows.length-known.length;
   const costliest=known.length?known.reduce((a,b)=>b.rkm>a.rkm?b:a):null;
   const scopeSub=cpkScope==='period'?'This period':'All periods';
 
@@ -4506,7 +4592,7 @@ async function renderCpkTab(){
     <div class="stat-card">
       <div class="stat-label">Fleet Average</div>
       <div class="stat-value cpk-num">${fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014'}</div>
-      <div class="stat-sub">${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} · ${known.length} of ${rows.length} vehicles</div>
+      <div class="stat-sub">${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} · based on ${known.length} of ${rows.length} vehicles${lowCount?` (${lowCount} low data)`:''}</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Total Km</div>
@@ -4527,7 +4613,7 @@ async function renderCpkTab(){
     return b.spend-a.spend;
   });
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${
-    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong></td><td class="cpk-num">${r.km>0?_grp(r.km):'\u2014'}</td><td class="cpk-num">${fmtTotalR(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):'\u2014'}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
+    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong></td><td class="cpk-num">${r.km>0?_grp(r.km):'\u2014'}</td><td class="cpk-num">${fmtTotalR(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):'Low data'}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
   }</tbody></table>`;
 }
 
@@ -8606,28 +8692,23 @@ async function generateReport(){
   // ── Single-vehicle mini-summary (prepended when a specific vehicle is selected) ──
   if(vehFilter!=='__all__'){
     let vSpend=0,vLitres=0,vFills=0;
-    const kmlVals=[];let firstOdo=null,lastOdo=null;
-    reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{
+    const vAll=[];
+    reports.forEach(({r})=>filterVeh(r.vehicles).forEach(v=>{
       vSpend+=v.totalAmount;vLitres+=v.totalLitres;vFills+=v.transactions.length;
-      v.transactions.forEach(tx=>{
-        if(tx.kmPerLitre)kmlVals.push(tx.kmPerLitre);
-        if(tx.odometer){
-          if(firstOdo===null||tx.odometer<firstOdo)firstOdo=tx.odometer;
-          if(lastOdo===null||tx.odometer>lastOdo)lastOdo=tx.odometer;
-        }
-      });
+      vAll.push(...v.transactions);
     }));
-    const avgKml=kmlVals.length?kmlVals.reduce((a,b)=>a+b,0)/kmlVals.length:null;
+    // One cpkCalc run over the whole selection (fuel fills only)
+    const vc=cpkCalc(vAll);
     const avgCPL=vLitres>0?vSpend/vLitres:0;
-    const dist=firstOdo&&lastOdo?lastOdo-firstOdo:null;
     body.push({title:'Vehicle Summary — '+vehFilter,html:'<div class="rep-narrow">'+repTable(['Metric','Value'],[
       ['Total fuel spend',fmtRand(vSpend)],
       ['Total litres',fmtLitres(vLitres)],
       ['Number of fills',String(vFills)],
-      ['Average km/L',avgKml!=null?avgKml.toFixed(2)+' km/L':'—'],
+      ['Average km/L',vc.lowData?'Low data':vc.kml!=null?vc.kml.toFixed(2)+' km/L':'—'],
+      ['Cost / km',vc.lowData?'Low data':'R'+vc.rkm.toFixed(2)],
       ['Average cost / litre',fmtRand(avgCPL)],
-      ['Odometer range',firstOdo&&lastOdo?firstOdo.toLocaleString('en-US')+' → '+lastOdo.toLocaleString('en-US')+' km':'—'],
-      ['Distance covered',dist!=null?dist.toLocaleString('en-US')+' km':'—'],
+      ['Odometer range',vc.lowData?'—':vc.firstOdo.toLocaleString('en-US')+' → '+vc.lastOdo.toLocaleString('en-US')+' km'],
+      ['Distance covered',vc.lowData?'—':vc.km.toLocaleString('en-US')+' km'],
     ],[1])+'</div>'});
   }
 
@@ -8692,23 +8773,23 @@ async function generateReport(){
 
   // ── Cost per km per vehicle ──
   if(sections.includes('cpk')){
+    // One cpkCalc run per vehicle over every fill in the selection (fuel only)
     const agg={};
-    reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{
-      const a=agg[v.plate]||(agg[v.plate]={cpk:[],kml:[]});
-      v.transactions.forEach(t=>{if(t.costPerKm)a.cpk.push(t.costPerKm);if(t.kmPerLitre)a.kml.push(t.kmPerLitre);});
+    reports.forEach(({r})=>filterVeh(r.vehicles).forEach(v=>{
+      (agg[v.plate]||(agg[v.plate]=[])).push(...v.transactions);
     }));
-    const rows=Object.entries(agg).map(([plate,a])=>{
-      const cpk=a.cpk.length?a.cpk.reduce((x,y)=>x+y,0)/a.cpk.length:null;
-      const kml=a.kml.length?a.kml.reduce((x,y)=>x+y,0)/a.kml.length:null;
-      return[plate,cpk!=null?'R'+cpk.toFixed(2):'—',kml!=null?kml.toFixed(2)+' km/L':'—'];
+    const rows=Object.entries(agg).map(([plate,fills])=>{
+      const c=cpkCalc(fills);
+      return[plate,c.lowData?'Low data':'R'+c.rkm.toFixed(2),c.lowData?'Low data':c.kml!=null?c.kml.toFixed(2)+' km/L':'—'];
     }).sort((a,b)=>a[0].localeCompare(b[0]));
     // Two side-by-side columns when the vehicle list is long enough to be worth splitting
+    const cpkHead=['Vehicle','Cost / km','Efficiency'];
     let cpkHtml;
     if(rows.length>6){
       const half=Math.ceil(rows.length/2);
-      cpkHtml='<div class="rep-cols">'+repTable(['Vehicle','Avg Cost / km','Avg Efficiency'],rows.slice(0,half),[1,2])+repTable(['Vehicle','Avg Cost / km','Avg Efficiency'],rows.slice(half),[1,2])+'</div>';
+      cpkHtml='<div class="rep-cols">'+repTable(cpkHead,rows.slice(0,half),[1,2])+repTable(cpkHead,rows.slice(half),[1,2])+'</div>';
     }else{
-      cpkHtml=repTable(['Vehicle','Avg Cost / km','Avg Efficiency'],rows,[1,2]);
+      cpkHtml=repTable(cpkHead,rows,[1,2]);
     }
     body.push({title:'Cost Per Kilometre',html:cpkHtml});
   }
