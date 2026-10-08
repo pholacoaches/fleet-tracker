@@ -3901,19 +3901,20 @@ async function extractWithAI(base64Data,filename){
     // (null when the AI did not find it). Block 4's totals check reads it.
     let scheduleTotal=null;
     const money=x=>parseFloat(String(x??'').replace(/[R,\s]/g,''));
-    // CPK fuel fix B2: EDC ADMIN / fee rows are NEVER fills. The AI lists them
-    // in "fees" as {plate, date, amount}; one it still puts under a vehicle
-    // (0 L, txn "ADMIN" or merchant "EDC ADMIN") is moved here too. Each fee
-    // is keyed plate|date|amount, so a row reported twice (in fees AND under
-    // a vehicle, or again at a page break) counts once; an entry with no real
-    // date (a SUBTOTAL line misread as a fee) is dropped. Saved as
-    // report.fees {count,total} for Block 4's check: Schedule Total = fills + fees.
-    const feeRows=new Map();
-    const addFee=(plate,date,amount)=>{
-      const a=money(amount),d=String(date||'').trim();
-      if(!isFinite(a)||!/^\d{2}\.\d{2}\.\d{4}$/.test(d))return;
-      feeRows.set(`${String(plate||'').trim().toUpperCase()}|${d}|${a.toFixed(2)}`,a);
-    };
+    const cents=x=>Math.round((money(x)||0)*100);
+    // CPK fuel fix B2 statement check: EDC ADMIN fee rows and SUBTOTAL lines
+    // belong to the vehicle they are printed under, so the AI returns them
+    // INSIDE each vehicle entry (fees [{date,amount}], subtotal {litres,amount}),
+    // one entry per printed heading. Fee rows are NEVER fills: one the AI still
+    // puts in transactions (0 L, txn "ADMIN" or merchant "EDC ADMIN") moves to
+    // that entry's fees, unless the same date+amount is already there (the
+    // same row reported twice). Every plate is then checked: its fills + fees
+    // must equal its printed SUBTOTAL (Engen adds 1.00 L per admin row), and
+    // any plate that doesn't is named. Fee rows are saved on the report as
+    // fees {count,total,rows:[{plate,date,amount}]}.
+    const feeList=[];
+    const plateSums={};
+    const sumsFor=p=>plateSums[p]||(plateSums[p]={fillC:0,litC:0,feeC:0,feeN:0,subN:0,subLitC:0,subAmtC:0});
     const isFeeRow=tx=>/ADMIN/i.test(String(tx.txnNo||''))||/EDC ADMIN/i.test(String(tx.merchant||''))||!(money(tx.litres)>0);
     // CPK fuel fix B2: a vehicle's fills can run over onto the next chunk,
     // where its plate heading is not printed. The AI puts those rows under
@@ -3940,31 +3941,40 @@ async function extractWithAI(base64Data,filename){
           }
           // "CONTINUED" (rows above the first heading) = the previous pages' lastPlate.
           const resolve=p=>{p=String(p||'').trim();return p.toUpperCase()==='CONTINUED'?lastPlate:p;};
-          (Array.isArray(result.fees)?result.fees:[]).forEach(f=>{
-            if(f&&typeof f==='object')addFee(resolve(f.plate),f.date,f.amount);
-          });
-          let named=false;
+          let lastNamed='';
           (result.vehicles||[]).forEach(v=>{
             const continued=String(v.plate||'').trim().toUpperCase()==='CONTINUED';
             const plate=resolve(v.plate);
-            const txs=[];
-            (v.transactions||[]).forEach(tx=>{
-              if(isFeeRow(tx))addFee(plate,tx.date,tx.amount);
-              else txs.push(tx);
+            const txs=[],vFees=[];
+            (Array.isArray(v.fees)?v.fees:[]).forEach(f=>{
+              if(f&&typeof f==='object'&&isFinite(money(f.amount)))vFees.push({date:String(f.date||'').trim(),amount:money(f.amount)});
             });
-            if(!txs.length)return;
-            if(continued){
-              if(!plate)throw new Error('Fuel rows were found with no vehicle heading before them.');
-            }else named=true;
-            txs.forEach(tx=>fills.push({
-              date:tx.date,plateRead:plate,
-              odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
-              merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
-            }));
+            (v.transactions||[]).forEach(tx=>{
+              if(!isFeeRow(tx)){txs.push(tx);return;}
+              const d=String(tx.date||'').trim(),c=cents(tx.amount);
+              if(isFinite(money(tx.amount))&&!vFees.some(f=>f.date===d&&Math.round(f.amount*100)===c))vFees.push({date:d,amount:money(tx.amount)});
+            });
+            const sub=v.subtotal&&typeof v.subtotal==='object'?v.subtotal:null;
+            if(continued&&!plate&&txs.length)throw new Error('Fuel rows were found with no vehicle heading before them.');
+            if(!continued&&plate)lastNamed=plate;
+            const p=plate||'(no heading)';
+            const s=sumsFor(p.toUpperCase());
+            txs.forEach(tx=>{
+              s.fillC+=cents(tx.amount);s.litC+=cents(tx.litres);
+              fills.push({
+                date:tx.date,plateRead:p,
+                odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
+                merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
+              });
+            });
+            vFees.forEach(f=>{s.feeC+=Math.round(f.amount*100);s.feeN++;feeList.push({plate:p,date:f.date,amount:f.amount});});
+            if(sub){s.subN++;s.subLitC+=cents(sub.litres);s.subAmtC+=cents(sub.amount);}
           });
+          // Every heading is an entry in print order, so the last named entry
+          // is the fallback when the AI leaves lastPlate out.
           const lp=String(result.lastPlate||'').trim();
           if(lp&&lp.toUpperCase()!=='CONTINUED')lastPlate=lp;
-          else if(named)lastPlate=''; // headings seen but the last one not reported
+          else if(lastNamed)lastPlate=lastNamed;
         });
       }catch(batchErr){
         if(batchErr.rateLimited||batchErr.aiDenied)throw batchErr; // stop now — nothing saved yet
@@ -3976,13 +3986,26 @@ async function extractWithAI(base64Data,filename){
       }
     }
 
-    // CPK fuel fix B2: count only (no plates or figures) — lets a re-upload
-    // that ends "already fully uploaded" still show nothing was dropped.
-    const fees={count:feeRows.size,total:Math.round([...feeRows.values()].reduce((s,n)=>s+n,0)*100)/100};
-    // Counts and a yes/no only — no plates or figures in the console.
-    const fillCents=fills.reduce((s,f)=>s+Math.round((money(f.amount)||0)*100),0);
-    const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+Math.round(fees.total*100)===Math.round(scheduleTotal*100)?'yes':'NO');
+    // CPK fuel fix B2: counts and a yes/no only (no plates or figures) — lets
+    // a re-upload that ends "already fully uploaded" still show nothing was dropped.
+    const feeCents=feeList.reduce((s,f)=>s+Math.round(f.amount*100),0);
+    const fees={count:feeList.length,total:feeCents/100,rows:feeList};
+    const fillCents=fills.reduce((s,f)=>s+cents(f.amount),0);
+    const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+feeCents===Math.round(scheduleTotal*100)?'yes':'NO');
     console.log(`[FleetDesk] PDF read: ${fills.length} fills, ${fees.count} fees, fills + fees = Schedule Total: ${totalsMatch}`);
+    // Per-plate check against the printed SUBTOTAL lines (plates named here,
+    // in the browser console only — Sentry keeps no console breadcrumbs).
+    // Block 4's preview will show the same list as "Needs you".
+    const statementMismatches=[];
+    Object.entries(plateSums).forEach(([p,s])=>{
+      if(!s.subN){statementMismatches.push(`${p} (no SUBTOTAL read)`);return;}
+      const why=[];
+      if(s.fillC+s.feeC!==s.subAmtC)why.push('amount');
+      if(s.litC+100*s.feeN!==s.subLitC)why.push('litres');
+      if(why.length)statementMismatches.push(`${p} (${why.join(' + ')})`);
+    });
+    if(statementMismatches.length)console.warn(`[FleetDesk] Statement check: ${statementMismatches.length} of ${Object.keys(plateSums).length} plates don't match the statement: ${statementMismatches.join(', ')}`);
+    else console.log(`[FleetDesk] Statement check: all ${Object.keys(plateSums).length} plates match the statement`);
 
     const vehicles=fillsToVehicles(fills);
     if(vehicles.length===0){

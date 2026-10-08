@@ -800,8 +800,9 @@ function jsonOk(cors, obj) {
 // them out, and they cost answer tokens). Page-break fix: rows that run over
 // from a heading on an earlier chunk come back under plate "CONTINUED", and
 // lastPlate names the last heading on these pages — the app joins the two.
-// EDC ADMIN fee rows come back in "fees" ({plate, date, amount} per row so the
-// app can drop a row reported twice), never as fills.
+// EDC ADMIN fee rows and each vehicle's printed SUBTOTAL come back INSIDE that
+// vehicle's entry (fees: [{date, amount}], subtotal: {litres, amount}) — never
+// as fills — so the app can check every plate: fills + fees = its subtotal.
 function dashboardPrompt(pages) {
   const where = pages
     ? `This is pages ${pages.start}–${pages.end} of a ${pages.total}-page document.`
@@ -809,8 +810,8 @@ function dashboardPrompt(pages) {
   return `Extract data from this Engen Schedule of Purchases fleet fuel invoice PDF.
 ${where}
 
-ONLY include vehicles that have actual FUEL transactions where litres > 0.
-NEVER put EDC ADMIN rows in vehicles (they have 0.00 litres, say "EDC ADMIN" as merchant and "ADMIN" as Transaction Number) — list them in "fees" instead.
+Return ONE entry in "vehicles" for EVERY registration number heading printed on these pages, in the order printed — including vehicles that only have EDC ADMIN rows here.
+Rows printed at the TOP of the first page here, BEFORE any registration number heading on these pages, belong to a vehicle whose heading is on an earlier page: put them in one extra entry with plate "CONTINUED", listed first.
 
 Return ONLY valid JSON with no markdown, no explanation, no backticks:
 
@@ -821,7 +822,6 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
   "fleetNo": "fleet number",
   "scheduleTotal": 0.00,
   "lastPlate": "REGISTRATION NUMBER",
-  "fees": [{ "plate": "REGISTRATION NUMBER", "date": "DD.MM.YYYY", "amount": 29.30 }],
   "vehicles": [
     {
       "plate": "REGISTRATION NUMBER",
@@ -835,25 +835,26 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
           "amount": 1234.56,
           "isCompetitor": false
         }
-      ]
+      ],
+      "fees": [{ "date": "DD.MM.YYYY", "amount": 29.30 }],
+      "subtotal": { "litres": 124.45, "amount": 1263.86 }
     }
   ]
 }
 
 Important rules:
-- vehicles hold only fuel transactions (litres > 0) — never admin/fee rows
-- fees = one entry for EVERY row on these pages whose merchant is "EDC ADMIN" (Transaction Number "ADMIN", 0.00 litres): plate = the registration heading it is printed under ("CONTINUED" if it is printed above the first heading on these pages), date = its Transaction Date, amount = its Amount. List each printed row exactly once, in fees only — never also in vehicles. NEVER list SUBTOTAL, SELECTED, NON-SELECTED, COMPETITOR or total lines as fees, even when they show 1.00 and 29.30. [] if none
+- transactions = fuel rows only (litres > 0). NEVER put EDC ADMIN rows in transactions.
+- fees = one entry for each row of this vehicle whose merchant is "EDC ADMIN" (Transaction Number "ADMIN", 0.00 litres): its Transaction Date and its Amount. Each printed row exactly once. [] if none.
+- subtotal = the litres and amount printed on this vehicle's "SUBTOTAL:" line, ONLY if that line is printed on these pages; otherwise null. Never work it out yourself. Ignore SELECTED, NON-SELECTED and COMPETITOR lines.
 - Sort transactions by date ascending within each vehicle
 - txnNo = the "Transaction Number" column exactly as printed (e.g. E0165411) — never the Document Number (DN ...)
 - odometer = integer
 - amount = final charged amount (after rebate if applicable)
 - isCompetitor = true if the transaction is marked with ? in the document (competitor fuel station)
-- Fuel rows printed at the TOP of the first page here, BEFORE any registration number heading on these pages, belong to a vehicle whose heading is on an earlier page: put those rows under the plate "CONTINUED". Never guess their plate and never attach them to the next heading.
-- "CONTINUED" is ONLY for those rows above the first heading. A fuel row printed BELOW a registration heading always belongs to that heading — even when the page starts with a SUBTOTAL or admin row of an earlier vehicle. Admin/fee rows are never "CONTINUED"; they go in fees.
-- lastPlate = the LAST registration number heading printed on these pages, even if that vehicle has only admin rows or no rows here; null if no heading is printed on these pages
+- "CONTINUED" is ONLY for rows (fuel, EDC ADMIN or SUBTOTAL) printed above the first heading on these pages. A row printed BELOW a registration heading always belongs to that heading — even when the page starts with a SUBTOTAL or admin row of an earlier vehicle. Never guess the plate of CONTINUED rows and never attach them to the next heading.
+- lastPlate = the LAST registration number heading printed on these pages; null if no heading is printed on these pages
 - scheduleTotal = the amount printed next to "Schedule Total" ONLY if that value is printed on these pages (normally the last page only); otherwise null. Never add it up yourself.
-- List vehicles in the order they appear in the document
-- If no fuel transactions appear on these pages, return an empty vehicles array: []`;
+- If no headings or rows appear on these pages, return an empty vehicles array: []`;
 }
 
 // Optional { start, end, total } page numbers for the pinned prompt — purely
