@@ -4178,19 +4178,28 @@ function filterVehicles(){
   // Count reflects displayed blocks, incl. readings-only plates not in the report
   const countEl=document.getElementById('vehicleCount');
   if(countEl)countEl.textContent=`${vehicles.length} vehicles`;
+  // "Low data" / "Fuel missing?" exactly as the CPK tab's This period view:
+  // one cpkCalc per fuel vehicle, marked against the whole period's fleet
+  // (before the search filter). Kept in a Map, never on the stored vehicle.
+  const noRate=new Map();
+  {
+    const fuel=vehicles.filter(v=>!v.readingsOnly);
+    const calcs=cpkMarkFuelMissing(fuel.map(v=>cpkCalc(v.transactions)));
+    fuel.forEach((v,i)=>noRate.set(v,cpkNoRate(calcs[i])));
+  }
   if(search)vehicles=vehicles.filter(v=>v.plate.toLowerCase().includes(search));
   if(sort==='spend')vehicles.sort((a,b)=>b.totalAmount-a.totalAmount);
   else if(sort==='litres')vehicles.sort((a,b)=>b.totalLitres-a.totalLitres);
   else if(sort==='plate')vehicles.sort((a,b)=>a.plate.localeCompare(b.plate));
-  else if(sort==='cons')vehicles.sort((a,b)=>(b.avgKmPerLitre||0)-(a.avgKmPerLitre||0));
+  else if(sort==='cons'){const k=v=>noRate.get(v)?0:v.avgKmPerLitre||0;vehicles.sort((a,b)=>k(b)-k(a));}
   if(currentView==='grid'){
     document.getElementById('vehiclesGrid').classList.remove('hidden');
     document.getElementById('vehiclesTableWrap').classList.add('hidden');
-    document.getElementById('vehiclesGrid').innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i)).join('');
+    document.getElementById('vehiclesGrid').innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v))).join('');
   }else{
     document.getElementById('vehiclesGrid').classList.add('hidden');
     document.getElementById('vehiclesTableWrap').classList.remove('hidden');
-    document.getElementById('vehiclesTableWrap').innerHTML=renderVehicleTable(vehicles);
+    document.getElementById('vehiclesTableWrap').innerHTML=renderVehicleTable(vehicles,noRate);
   }
 }
 
@@ -4202,7 +4211,11 @@ function setView(v){
 }
 function toggleVehicleCard(btn){ btn.closest('.vc').classList.toggle('open'); }
 
-function renderVehicleBlock(v,vi){
+// Avg km/L text on cards / table rows: the CPK label ("Low data" / "Fuel
+// missing?") when there is one, else the helper's km/L.
+function cardKmlText(v,noRate){return noRate||(v.avgKmPerLitre!=null?v.avgKmPerLitre:'—');}
+
+function renderVehicleBlock(v,vi,noRate){
   const plate=v.plate;
   const id=plateDomId(plate);
   const lastTx=v.transactions[v.transactions.length-1];
@@ -4249,18 +4262,18 @@ function renderVehicleBlock(v,vi){
   // readings, but the fuel summary/footer must say so — not R0.00 / 0 L.
   const summaryStats=v.readingsOnly
     ?`<span class="vc-stat">Last odo: <strong>${lastOdo}</strong></span><span class="vc-stat">Readings: <strong>${v.transactions.length}</strong></span>`
-    :`<span class="vc-stat">Last odo: <strong>${lastOdo}</strong></span><span class="vc-stat">Avg km/L: <strong>${v.avgKmPerLitre||'—'}</strong></span><span class="vc-stat">Fills: <strong>${v.transactions.length}</strong></span>`;
+    :`<span class="vc-stat">Last odo: <strong>${lastOdo}</strong></span><span class="vc-stat">Avg km/L: <strong>${cardKmlText(v,noRate)}</strong></span><span class="vc-stat">Fills: <strong>${v.transactions.length}</strong></span>`;
   const footerHtml=v.readingsOnly
     ?`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat" style="font-style:italic;color:var(--text3);">No fuel data this period</span></div></div>`
-    :`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat">Total: <strong>${fmtTotalL(v.totalLitres)}</strong></span><span class="footer-stat">Fills: <strong>${v.transactions.length}</strong></span><span class="footer-stat">Avg fill: <strong>${v.avgLitresPerFill} L</strong></span>${v.avgKmPerLitre?`<span class="footer-stat">Avg km/L: <strong>${v.avgKmPerLitre}</strong></span>`:''}</div><span class="footer-total">${fmtTotalR(v.totalAmount)}</span></div>`;
+    :`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat">Total: <strong>${fmtTotalL(v.totalLitres)}</strong></span><span class="footer-stat">Fills: <strong>${v.transactions.length}</strong></span><span class="footer-stat">Avg fill: <strong>${v.avgLitresPerFill} L</strong></span>${noRate||v.avgKmPerLitre?`<span class="footer-stat">Avg km/L: <strong>${cardKmlText(v,noRate)}</strong></span>`:''}</div><span class="footer-total">${fmtTotalR(v.totalAmount)}</span></div>`;
 
   return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span><div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${odoNote}${highNote}${svcRowHtml}</div></div>`;
 }
 
-function renderVehicleTable(vehicles){
+function renderVehicleTable(vehicles,noRate){
   const rows=vehicles.map(v=>v.readingsOnly
     ?`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td colspan="5" style="font-style:italic;color:var(--text3);">No fuel data this period — ${v.transactions.length} approved reading${v.transactions.length!==1?'s':''}</td><td class="vtd-flag">${v.hasOdometerIssue?svgIcon('alert-triangle'):''}</td></tr>`
-    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${v.avgKmPerLitre||'—'}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
+    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
   return`<table class="vehicles-table"><thead><tr><th>Plate</th><th>Fills</th><th>Total Litres</th><th>Total Spend</th><th>Avg Litres/Fill</th><th>Avg km/L</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
