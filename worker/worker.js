@@ -848,6 +848,7 @@ Important rules:
 - amount = final charged amount (after rebate if applicable)
 - isCompetitor = true if the transaction is marked with ? in the document (competitor fuel station)
 - Fuel rows printed at the TOP of the first page here, BEFORE any registration number heading on these pages, belong to a vehicle whose heading is on an earlier page: put those rows under the plate "CONTINUED". Never guess their plate and never attach them to the next heading.
+- "CONTINUED" is ONLY for those rows above the first heading. A fuel row printed BELOW a registration heading always belongs to that heading — even when the page starts with a SUBTOTAL or admin row of an earlier vehicle. Admin/fee rows are never "CONTINUED"; they go in fees.
 - lastPlate = the LAST registration number heading printed on these pages, even if that vehicle has only admin rows or no rows here; null if no heading is printed on these pages
 - scheduleTotal = the amount printed next to "Schedule Total" ONLY if that value is printed on these pages (normally the last page only); otherwise null. Never add it up yourself.
 - List vehicles in the order they appear in the document
