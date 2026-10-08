@@ -3536,7 +3536,8 @@ const MAX_KM_PER_DAY=1000;
 //   counts as 1 day). A reading that does not fit its neighbours is dropped,
 //   so one bad reading (even the first) never knocks out the good ones after
 //   it. Equal-length runs: the earliest one wins.
-//   Gaps: two usable readings more than CPK_MAX_GAP_DAYS apart are never
+//   Gaps (CPK_MAX_GAP_DAYS is a future per-company setting; 31 for now):
+//   two usable readings more than CPK_MAX_GAP_DAYS apart are never
 //   paired — fuel data is missing in between (e.g. months never uploaded),
 //   so those km would have no fuel against them. The run is split there
 //   into segments; each segment is measured on its own and added up.
@@ -5626,7 +5627,9 @@ function addSubmissionTx(transactions,submission){
 // cpk-fuel-fix Block 1: a driver reading shows only on its own period's tab.
 // Each reading belongs to the newest report whose month is on or before the
 // reading's month, so readings newer than the newest report stay on the
-// newest tab (today's readings never vanish). Month number = YYYY*100+MM.
+// newest tab (today's readings never vanish), and readings older than the
+// oldest report show on the oldest tab (never hidden). Month number =
+// YYYY*100+MM.
 function periodMonthNum(scheduleDate){
   const p=getPeriod(scheduleDate).split('.');
   return p.length===2&&+p[0]&&+p[1]?(+p[1])*100+(+p[0]):null;
@@ -5637,9 +5640,14 @@ function readingInReportPeriod(sub,report){
   const d=new Date(sub.created_at);
   if(isNaN(d))return false;
   const m=d.getFullYear()*100+d.getMonth()+1;
-  let end=Infinity; // first later report month (exclusive)
-  state.reports.forEach(r=>{const k=periodMonthNum(r.scheduleDate);if(k!=null&&k>start&&k<end)end=k;});
-  return m>=start&&m<end;
+  let end=Infinity,oldest=true; // end = first later report month (exclusive)
+  state.reports.forEach(r=>{
+    const k=periodMonthNum(r.scheduleDate);
+    if(k==null)return;
+    if(k>start&&k<end)end=k;
+    if(k<start)oldest=false;
+  });
+  return(oldest||m>=start)&&m<end;
 }
 function vehiclesWithDriverSubmissions(){
   if(!currentReport)return[];
