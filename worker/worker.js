@@ -797,7 +797,9 @@ function jsonOk(cors, obj) {
 // CPK fuel fix B2 (2026-10-08): text blocks are now REFUSED (400), no longer
 // accepted-then-dropped. The prompt also asks for each fill's Transaction
 // Number (txnNo) and no longer asks for per-vehicle totals (the app works
-// them out, and they cost answer tokens).
+// them out, and they cost answer tokens). Page-break fix: rows that run over
+// from a heading on an earlier chunk come back under plate "CONTINUED", and
+// lastPlate names the last heading on these pages — the app joins the two.
 function dashboardPrompt(pages) {
   const where = pages
     ? `This is pages ${pages.start}–${pages.end} of a ${pages.total}-page document.`
@@ -816,6 +818,7 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
   "accountNo": "account number",
   "fleetNo": "fleet number",
   "scheduleTotal": 0.00,
+  "lastPlate": "REGISTRATION NUMBER",
   "vehicles": [
     {
       "plate": "REGISTRATION NUMBER",
@@ -841,6 +844,9 @@ Important rules:
 - odometer = integer
 - amount = final charged amount (after rebate if applicable)
 - isCompetitor = true if the transaction is marked with ? in the document (competitor fuel station)
+- Fuel rows printed at the TOP of the first page here, BEFORE any registration number heading on these pages, belong to a vehicle whose heading is on an earlier page: put those rows under the plate "CONTINUED". Never guess their plate and never attach them to the next heading.
+- lastPlate = the LAST registration number heading printed on these pages, even if that vehicle has only admin rows or no rows here; null if no heading is printed on these pages
+- List vehicles in the order they appear in the document
 - If no fuel transactions appear on these pages, return an empty vehicles array: []`;
 }
 

@@ -3867,55 +3867,88 @@ async function extractWithAI(base64Data,filename){
     const CHUNK_SIZE=3;
     const totalChunks=Math.ceil(totalPages/CHUNK_SIZE);
 
-    const chunks=[];
-    for(let i=0;i<totalChunks;i++){
-      const startIdx=i*CHUNK_SIZE;
-      const endIdx=Math.min(startIdx+CHUNK_SIZE,totalPages);
+    // Pages start..end (1-based, inclusive) as their own small PDF.
+    async function pagesBase64(start,end){
       const chunkDoc=await PDFDocument.create();
-      const indices=Array.from({length:endIdx-startIdx},(_,j)=>startIdx+j);
+      const indices=Array.from({length:end-start+1},(_,j)=>start-1+j);
       const copied=await chunkDoc.copyPages(pdfDoc,indices);
       copied.forEach(p=>chunkDoc.addPage(p));
-      const chunkBase64=await chunkDoc.saveAsBase64();
-      chunks.push({startPage:startIdx+1,endPage:endIdx,base64:chunkBase64});
+      return chunkDoc.saveAsBase64();
     }
 
-    // Process chunks sequentially and merge results
+    // CPK fuel fix B2: never lose fills. A chunk whose AI answer was cut off
+    // (max_tokens) is read again one page at a time; a page that is still cut
+    // off, or any chunk that fails, stops the whole upload with NOTHING saved.
+    async function readPages(start,end){
+      const first=await extractChunkWithAI(await pagesBase64(start,end),start,end,totalPages);
+      if(!first.cutOff)return[first];
+      if(start===end)throw new Error(`The AI answer for page ${start} was cut off.`);
+      const perPage=[];
+      for(let p=start;p<=end;p++){
+        updateLoading(`Re-reading page ${p} of ${totalPages}…`,'That batch was too long — reading one page at a time');
+        const one=await extractChunkWithAI(await pagesBase64(p,p),p,p,totalPages);
+        if(one.cutOff)throw new Error(`The AI answer for page ${p} was cut off.`);
+        perPage.push(one);
+      }
+      return perPage;
+    }
+
+    // Process chunks in page order and merge results
     const fills=[];
     let headerData=null;
     let combinedTotal=0;
-    const failedRanges=[];
+    // CPK fuel fix B2: a vehicle's fills can run over onto the next chunk,
+    // where its plate heading is not printed. The AI puts those rows under
+    // "CONTINUED" and reports the last plate heading it saw (lastPlate); the
+    // run-over rows join that plate. '' = not known, so CONTINUED rows fail.
+    let lastPlate='';
 
-    for(let ci=0;ci<chunks.length;ci++){
-      const {startPage,endPage,base64}=chunks[ci];
+    for(let ci=0;ci<totalChunks;ci++){
+      const startPage=ci*CHUNK_SIZE+1;
+      const endPage=Math.min(startPage+CHUNK_SIZE-1,totalPages);
       updateLoading(
         `Processing pages ${startPage}–${endPage} of ${totalPages}…`,
         `Batch ${ci+1} of ${totalChunks} — please wait`
       );
       try{
-        const result=await extractChunkWithAI(base64,startPage,endPage,totalPages);
-        if(!headerData&&result.scheduleDate){
-          headerData={customer:result.customer,scheduleDate:result.scheduleDate,accountNo:result.accountNo,fleetNo:result.fleetNo};
-        }
-        combinedTotal+=(result.scheduleTotal||0);
-        (result.vehicles||[]).forEach(v=>{
-          (v.transactions||[]).forEach(tx=>fills.push({
-            date:tx.date,plateRead:v.plate,
-            odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
-            merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
-          }));
+        const results=await readPages(startPage,endPage);
+        results.forEach(result=>{
+          if(!headerData&&result.scheduleDate){
+            headerData={customer:result.customer,scheduleDate:result.scheduleDate,accountNo:result.accountNo,fleetNo:result.fleetNo};
+          }
+          combinedTotal+=(result.scheduleTotal||0);
+          let named=false;
+          (result.vehicles||[]).forEach(v=>{
+            let plate=String(v.plate||'').trim();
+            if(!(v.transactions||[]).length)return;
+            if(plate.toUpperCase()==='CONTINUED'){
+              if(!lastPlate)throw new Error('Fuel rows were found with no vehicle heading before them.');
+              plate=lastPlate;
+            }else named=true;
+            (v.transactions||[]).forEach(tx=>fills.push({
+              date:tx.date,plateRead:plate,
+              odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
+              merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
+            }));
+          });
+          const lp=String(result.lastPlate||'').trim();
+          if(lp&&lp.toUpperCase()!=='CONTINUED')lastPlate=lp;
+          else if(named)lastPlate=''; // headings seen but the last one not reported
         });
       }catch(batchErr){
         if(batchErr.rateLimited||batchErr.aiDenied)throw batchErr; // stop now — nothing saved yet
         console.error(`Batch pages ${startPage}–${endPage} failed:`,batchErr);
-        failedRanges.push(`pages ${startPage}–${endPage}`);
+        hideLoading();
+        const which=startPage===endPage?`Page ${startPage}`:`Pages ${startPage}–${endPage}`;
+        showErrorBanner(`${which} could not be read. Nothing was saved. Try again.\n\n(${batchErr.message})`);
+        return;
       }
     }
 
     const vehicles=fillsToVehicles(fills);
     if(vehicles.length===0){
       hideLoading();
-      const detail=failedRanges.length?`\n\nFailed batches: ${failedRanges.join(', ')}`:'';
-      showErrorBanner('Could not extract any vehicle data from this PDF.'+detail+'\n\nPlease check your internet connection and try again.');
+      showErrorBanner('Could not extract any vehicle data from this PDF.\n\nPlease check your internet connection and try again.');
       return;
     }
 
@@ -3944,18 +3977,6 @@ async function extractWithAI(base64Data,filename){
       scheduleTotal:combinedTotal,
       filename,sources:['Engen'],vehicles:newVehicles
     },newEngenIds,[]);
-
-    // Show partial-failure warning after dashboard renders
-    if(failedRanges.length>0){
-      setTimeout(()=>{
-        const ab=document.getElementById('alertBanner');
-        if(ab){
-          ab.classList.remove('hidden');
-          ab.innerHTML=`<div style="font-size:16px">⚠</div><div><strong>Partial upload — some pages could not be read</strong><br>Failed: ${failedRanges.join(', ')} — some vehicles may be missing. Re-upload the same PDF to retry the missing pages.</div>`;
-          ab.className='alert-banner';
-        }
-      },600);
-    }
 
   }catch(err){
     hideLoading();
@@ -3996,6 +4017,9 @@ async function extractChunkWithAI(base64Data,startPage,endPage,totalPages){
   }
   const data=await response.json();
   if(data.error)throw new Error(data.error.message);
+  // CPK fuel fix B2: an answer cut off at the Worker's token limit is never
+  // parsed — the caller re-reads those pages one at a time.
+  if(data.stop_reason==='max_tokens')return{cutOff:true};
   const text=data.content.map(i=>i.text||'').join('');
   const clean=text.replace(/```json|```/g,'').trim();
   return JSON.parse(clean);
