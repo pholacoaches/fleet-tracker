@@ -3735,6 +3735,25 @@ function handleFileUpload(event){
   uploadFile(file);
 }
 
+// CPK fuel fix B2: ONE fill shape. The Engen PDF reader and the Freight Excel
+// reader both build a flat list of
+//   {date, plateRead, odometer, litres, amount, merchant, isCompetitor, txnNo, source}
+// (txnNo = Engen Transaction Number / Freight order number) and fillsToVehicles
+// groups it into the saved report shape — each transaction is the fill minus
+// plateRead. Any extra field a reader adds is saved as-is.
+function fillsToVehicles(fills){
+  const map={};
+  fills.forEach(f=>{
+    const plate=String(f.plateRead||'').trim().toUpperCase();
+    if(!map[plate])map[plate]={plate,transactions:[]};
+    const{plateRead,...tx}=f;
+    map[plate].transactions.push(tx);
+  });
+  const vehicles=Object.values(map);
+  vehicles.forEach(v=>v.transactions.sort((a,b)=>parseDateStr(a.date)-parseDateStr(b.date)));
+  return vehicles;
+}
+
 // CPK fuel fix B2: the one upload path — the file button and drag-and-drop
 // both come here.
 function uploadFile(file){
@@ -3794,17 +3813,13 @@ async function parseFreightExcel(file){
       return'—';
     }
 
-    const vehicleMap={};
-    data.forEach(r=>{
-      const plate=String(r[4]).trim().toUpperCase();
-      if(!vehicleMap[plate])vehicleMap[plate]={plate,transactions:[]};
-      vehicleMap[plate].transactions.push({
-        date:fmtDate(r[0]),merchant:'Freight',
-        odometer:parseOdo(r[6]),litres:parseNum(r[7]),amount:parseNum(r[9]),
-        isCompetitor:false,source:'Freight',orderNumber:String(r[2]).trim()
-      });
-    });
-    Object.values(vehicleMap).forEach(v=>v.transactions.sort((a,b)=>parseDateStr(a.date)-parseDateStr(b.date)));
+    // orderNumber is the older name for txnNo, still saved so nothing is lost.
+    const vehicles=fillsToVehicles(data.map(r=>({
+      date:fmtDate(r[0]),plateRead:String(r[4]),
+      odometer:parseOdo(r[6]),litres:parseNum(r[7]),amount:parseNum(r[9]),
+      merchant:'Freight',isCompetitor:false,txnNo:String(r[2]).trim(),source:'Freight',
+      orderNumber:String(r[2]).trim()
+    })));
 
     const MONTH_MAP={january:'01',february:'02',march:'03',april:'04',may:'05',june:'06',july:'07',august:'08',september:'09',october:'10',november:'11',december:'12'};
     const monthFreq={};
@@ -3817,12 +3832,12 @@ async function parseFreightExcel(file){
       if(!scheduleDate){const num=topMonth.match(/(\d{1,2})[\/\.](\d{4})/);if(num)scheduleDate=`01.${num[1].padStart(2,'0')}.${num[2]}`;}
     }
     if(!scheduleDate){
-      const fd=Object.values(vehicleMap)[0]?.transactions[0]?.date;
+      const fd=vehicles[0]?.transactions[0]?.date;
       if(fd&&fd!=='—'){const[,m,y]=fd.split('.');scheduleDate=`01.${m}.${y}`;}
     }
     if(!scheduleDate)scheduleDate=fmtDDMMYYYY(new Date());
 
-    finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',filename:file.name,sources:['Freight'],vehicles:Object.values(vehicleMap)},[],orderNums);
+    finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',filename:file.name,sources:['Freight'],vehicles},[],orderNums);
 
   }catch(err){
     hideLoading();
@@ -3865,11 +3880,10 @@ async function extractWithAI(base64Data,filename){
     }
 
     // Process chunks sequentially and merge results
-    const combinedVehicles={};
+    const fills=[];
     let headerData=null;
     let combinedTotal=0;
     const failedRanges=[];
-    const allEngenIds=[];
 
     for(let ci=0;ci<chunks.length;ci++){
       const {startPage,endPage,base64}=chunks[ci];
@@ -3884,12 +3898,11 @@ async function extractWithAI(base64Data,filename){
         }
         combinedTotal+=(result.scheduleTotal||0);
         (result.vehicles||[]).forEach(v=>{
-          if(!combinedVehicles[v.plate])combinedVehicles[v.plate]={plate:v.plate,transactions:[]};
-          v.transactions.forEach(tx=>{
-            tx.source='Engen';
-            combinedVehicles[v.plate].transactions.push(tx);
-            allEngenIds.push(`${tx.date}|${v.plate}|${tx.litres.toFixed(2)}`);
-          });
+          (v.transactions||[]).forEach(tx=>fills.push({
+            date:tx.date,plateRead:v.plate,
+            odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
+            merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
+          }));
         });
       }catch(batchErr){
         if(batchErr.rateLimited||batchErr.aiDenied)throw batchErr; // stop now — nothing saved yet
@@ -3898,15 +3911,13 @@ async function extractWithAI(base64Data,filename){
       }
     }
 
-    const vehicles=Object.values(combinedVehicles);
+    const vehicles=fillsToVehicles(fills);
     if(vehicles.length===0){
       hideLoading();
       const detail=failedRanges.length?`\n\nFailed batches: ${failedRanges.join(', ')}`:'';
       showErrorBanner('Could not extract any vehicle data from this PDF.'+detail+'\n\nPlease check your internet connection and try again.');
       return;
     }
-
-    vehicles.forEach(v=>v.transactions.sort((a,b)=>parseDateStr(a.date)-parseDateStr(b.date)));
 
     // Filter-based deduplication: skip already-seen transactions so partial re-uploads work correctly
     const existingEngenIds=await fetchUploadIdsFromDb('engen');
