@@ -3900,6 +3900,13 @@ async function extractWithAI(base64Data,filename){
     // taken from the answer for that page only, never added up across chunks
     // (null when the AI did not find it). Block 4's totals check reads it.
     let scheduleTotal=null;
+    const money=x=>parseFloat(String(x??'').replace(/[R,\s]/g,''));
+    // CPK fuel fix B2: EDC ADMIN / fee rows are NEVER fills. The AI lists their
+    // amounts in "fees"; one it still puts under a vehicle (0 L, txn "ADMIN" or
+    // merchant "EDC ADMIN") is moved here too. Saved as report.fees
+    // {count,total} for Block 4's check: Schedule Total = fills + fees.
+    const feeAmounts=[];
+    const isFeeRow=tx=>/ADMIN/i.test(String(tx.txnNo||''))||/EDC ADMIN/i.test(String(tx.merchant||''))||!(money(tx.litres)>0);
     // CPK fuel fix B2: a vehicle's fills can run over onto the next chunk,
     // where its plate heading is not printed. The AI puts those rows under
     // "CONTINUED" and reports the last plate heading it saw (lastPlate); the
@@ -3920,18 +3927,25 @@ async function extractWithAI(base64Data,filename){
             headerData={customer:result.customer,scheduleDate:result.scheduleDate,accountNo:result.accountNo,fleetNo:result.fleetNo};
           }
           if(endPage===totalPages&&ri===results.length-1&&result.scheduleTotal!=null){
-            const t=parseFloat(String(result.scheduleTotal).replace(/[R,\s]/g,''));
+            const t=money(result.scheduleTotal);
             scheduleTotal=isFinite(t)?t:null;
           }
+          (Array.isArray(result.fees)?result.fees:[]).forEach(a=>{const n=money(a);if(isFinite(n))feeAmounts.push(n);});
           let named=false;
           (result.vehicles||[]).forEach(v=>{
             let plate=String(v.plate||'').trim();
-            if(!(v.transactions||[]).length)return;
+            const txs=[];
+            (v.transactions||[]).forEach(tx=>{
+              if(!isFeeRow(tx)){txs.push(tx);return;}
+              const n=money(tx.amount);
+              if(isFinite(n))feeAmounts.push(n);
+            });
+            if(!txs.length)return;
             if(plate.toUpperCase()==='CONTINUED'){
               if(!lastPlate)throw new Error('Fuel rows were found with no vehicle heading before them.');
               plate=lastPlate;
             }else named=true;
-            (v.transactions||[]).forEach(tx=>fills.push({
+            txs.forEach(tx=>fills.push({
               date:tx.date,plateRead:plate,
               odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
               merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
@@ -3953,7 +3967,8 @@ async function extractWithAI(base64Data,filename){
 
     // CPK fuel fix B2: count only (no plates or figures) — lets a re-upload
     // that ends "already fully uploaded" still show nothing was dropped.
-    console.log(`[FleetDesk] PDF read: ${fills.length} fills`);
+    console.log(`[FleetDesk] PDF read: ${fills.length} fills, ${feeAmounts.length} fees`);
+    const fees={count:feeAmounts.length,total:Math.round(feeAmounts.reduce((s,n)=>s+n,0)*100)/100};
 
     const vehicles=fillsToVehicles(fills);
     if(vehicles.length===0){
@@ -3984,7 +3999,7 @@ async function extractWithAI(base64Data,filename){
       customer:TENANT?.display_name||'—',
       accountNo:headerData?.accountNo||'—',
       fleetNo:headerData?.fleetNo||'—',
-      scheduleTotal,
+      scheduleTotal,fees,
       filename,sources:['Engen'],vehicles:newVehicles
     },newEngenIds,[]);
 

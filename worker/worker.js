@@ -800,6 +800,7 @@ function jsonOk(cors, obj) {
 // them out, and they cost answer tokens). Page-break fix: rows that run over
 // from a heading on an earlier chunk come back under plate "CONTINUED", and
 // lastPlate names the last heading on these pages — the app joins the two.
+// EDC ADMIN fee rows come back in "fees" (one amount per row), never as fills.
 function dashboardPrompt(pages) {
   const where = pages
     ? `This is pages ${pages.start}–${pages.end} of a ${pages.total}-page document.`
@@ -808,7 +809,7 @@ function dashboardPrompt(pages) {
 ${where}
 
 ONLY include vehicles that have actual FUEL transactions where litres > 0.
-EXCLUDE all EDC ADMIN rows (they have 0.00 litres and say "EDC ADMIN" as merchant).
+NEVER put EDC ADMIN rows in vehicles (they have 0.00 litres, say "EDC ADMIN" as merchant and "ADMIN" as Transaction Number) — list them in "fees" instead.
 
 Return ONLY valid JSON with no markdown, no explanation, no backticks:
 
@@ -819,6 +820,7 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
   "fleetNo": "fleet number",
   "scheduleTotal": 0.00,
   "lastPlate": "REGISTRATION NUMBER",
+  "fees": [29.30],
   "vehicles": [
     {
       "plate": "REGISTRATION NUMBER",
@@ -838,7 +840,8 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
 }
 
 Important rules:
-- Only fuel transactions (litres > 0), exclude all admin rows
+- vehicles hold only fuel transactions (litres > 0) — never admin/fee rows
+- fees = the Amount of EVERY EDC ADMIN / fee row printed on these pages (0.00 litres), one number per row, wherever it is printed (including above the first heading); [] if none
 - Sort transactions by date ascending within each vehicle
 - txnNo = the "Transaction Number" column exactly as printed (e.g. E0165411) — never the Document Number (DN ...)
 - odometer = integer
