@@ -192,6 +192,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .view-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 /* cpk-tab Block 1: aligned figures in the CPK cards + table */
 .cpk-num { font-variant-numeric: tabular-nums; }
+/* CPK Spend column: money outside the measured km window (not in R/km) */
+.cpk-left { font-size: 11px; color: var(--text3); white-space: nowrap; }
 
 /* MAIN */
 .main { max-width: 1320px; margin: 0 auto; padding: 24px 24px; }
@@ -4524,9 +4526,11 @@ function cpkExtras(months){
 }
 
 // One row per plate for the current scope: every fill of that plate in scope
-// goes through cpkCalc once. spend = full spend for the scope (money stays
-// visible); costBase = the tank-to-tank spend (+ extras in the km window)
-// that the rate is built from. A plate with extras but no fuel rows still
+// goes through cpkCalc once. spend = full spend for the scope; costBase = the
+// tank-to-tank spend (+ extras in the km window) that the rate is built from.
+// When a rate shows, the Spend column shows costBase (so Spend / Km = R/km)
+// and the rest (spend - costBase) on a separate "not in R/km" line; with no
+// rate it shows the full spend. A plate with extras but no fuel rows still
 // gets a row (low data, below the ranked rows).
 function cpkRows(){
   const reps=cpkScope==='period'
@@ -4614,7 +4618,7 @@ async function renderCpkTab(){
     return b.spend-a.spend;
   });
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${
-    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong></td><td class="cpk-num">${r.km>0?_grp(r.km):'\u2014'}</td><td class="cpk-num">${fmtTotalR(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):'Low data'}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
+    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong></td><td class="cpk-num">${r.km>0?_grp(r.km):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtTotalR(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtTotalR(r.spend-r.costBase)} not in R/km</div>`:''):fmtTotalR(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):'Low data'}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
   }</tbody></table>`;
 }
 
