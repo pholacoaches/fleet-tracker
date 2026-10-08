@@ -846,6 +846,7 @@ Important rules:
 - isCompetitor = true if the transaction is marked with ? in the document (competitor fuel station)
 - Fuel rows printed at the TOP of the first page here, BEFORE any registration number heading on these pages, belong to a vehicle whose heading is on an earlier page: put those rows under the plate "CONTINUED". Never guess their plate and never attach them to the next heading.
 - lastPlate = the LAST registration number heading printed on these pages, even if that vehicle has only admin rows or no rows here; null if no heading is printed on these pages
+- scheduleTotal = the amount printed next to "Schedule Total" ONLY if that value is printed on these pages (normally the last page only); otherwise null. Never add it up yourself.
 - List vehicles in the order they appear in the document
 - If no fuel transactions appear on these pages, return an empty vehicles array: []`;
 }

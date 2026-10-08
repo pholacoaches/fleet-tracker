@@ -3896,7 +3896,10 @@ async function extractWithAI(base64Data,filename){
     // Process chunks in page order and merge results
     const fills=[];
     let headerData=null;
-    let combinedTotal=0;
+    // CPK fuel fix B2: the Schedule Total is printed once, on the last page —
+    // taken from the answer for that page only, never added up across chunks
+    // (null when the AI did not find it). Block 4's totals check reads it.
+    let scheduleTotal=null;
     // CPK fuel fix B2: a vehicle's fills can run over onto the next chunk,
     // where its plate heading is not printed. The AI puts those rows under
     // "CONTINUED" and reports the last plate heading it saw (lastPlate); the
@@ -3912,11 +3915,14 @@ async function extractWithAI(base64Data,filename){
       );
       try{
         const results=await readPages(startPage,endPage);
-        results.forEach(result=>{
+        results.forEach((result,ri)=>{
           if(!headerData&&result.scheduleDate){
             headerData={customer:result.customer,scheduleDate:result.scheduleDate,accountNo:result.accountNo,fleetNo:result.fleetNo};
           }
-          combinedTotal+=(result.scheduleTotal||0);
+          if(endPage===totalPages&&ri===results.length-1&&result.scheduleTotal!=null){
+            const t=parseFloat(String(result.scheduleTotal).replace(/[R,\s]/g,''));
+            scheduleTotal=isFinite(t)?t:null;
+          }
           let named=false;
           (result.vehicles||[]).forEach(v=>{
             let plate=String(v.plate||'').trim();
@@ -3974,7 +3980,7 @@ async function extractWithAI(base64Data,filename){
       customer:TENANT?.display_name||'—',
       accountNo:headerData?.accountNo||'—',
       fleetNo:headerData?.fleetNo||'—',
-      scheduleTotal:combinedTotal,
+      scheduleTotal,
       filename,sources:['Engen'],vehicles:newVehicles
     },newEngenIds,[]);
 
