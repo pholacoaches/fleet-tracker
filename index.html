@@ -5576,7 +5576,8 @@ async function fetchSubmissions(){
 // driver submissions (from approvedData — last 10 per vehicle via RPC) added
 // as synthetic transactions. Plates with approved readings but NO vehicle in
 // the active fuel report get a readings-only block (readingsOnly:true — the
-// fuel section renders "No fuel data this period"), on every period tab.
+// fuel section renders "No fuel data this period") — only on the tab of the
+// reading's own period (readingInReportPeriod).
 // Pure — never mutates currentReport or the persisted state, and never touches
 // localStorage: the DB is the single source of truth, so deleting/rejecting a
 // reading removes it on next render.
@@ -5622,9 +5623,27 @@ function addSubmissionTx(transactions,submission){
   }
   transactions.push(driverSubmissionTx(submission));
 }
+// cpk-fuel-fix Block 1: a driver reading shows only on its own period's tab.
+// Each reading belongs to the newest report whose month is on or before the
+// reading's month, so readings newer than the newest report stay on the
+// newest tab (today's readings never vanish). Month number = YYYY*100+MM.
+function periodMonthNum(scheduleDate){
+  const p=getPeriod(scheduleDate).split('.');
+  return p.length===2&&+p[0]&&+p[1]?(+p[1])*100+(+p[0]):null;
+}
+function readingInReportPeriod(sub,report){
+  const start=report&&!report.virtual?periodMonthNum(report.scheduleDate):null;
+  if(start==null)return true; // virtual readings-only view or unknown period: show all
+  const d=new Date(sub.created_at);
+  if(isNaN(d))return false;
+  const m=d.getFullYear()*100+d.getMonth()+1;
+  let end=Infinity; // first later report month (exclusive)
+  state.reports.forEach(r=>{const k=periodMonthNum(r.scheduleDate);if(k!=null&&k>start&&k<end)end=k;});
+  return m>=start&&m<end;
+}
 function vehiclesWithDriverSubmissions(){
   if(!currentReport)return[];
-  const approved=(approvedData||[]).filter(n=>n.status==='approved'&&n.plate&&n.odometer);
+  const approved=(approvedData||[]).filter(n=>n.status==='approved'&&n.plate&&n.odometer&&readingInReportPeriod(n,currentReport));
   const byPlate={};
   approved.forEach(s=>{(byPlate[s.plate]=byPlate[s.plate]||[]).push(s);});
   // Virtual readings-only report has no vehicles — null fleetAvg skips the
