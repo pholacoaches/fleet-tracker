@@ -4624,7 +4624,7 @@ async function renderCpkTab(){
     </div>
     <div class="stat-card">
       <div class="stat-label">Total Km</div>
-      <div class="stat-value cpk-num">${fleetKm>0?_grp(fleetKm):'\u2014'}</div>
+      <div class="stat-value cpk-num">${fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014'}</div>
       <div class="stat-sub">${scopeSub}, vehicles with known km</div>
     </div>
     <div class="stat-card">
@@ -4641,7 +4641,7 @@ async function renderCpkTab(){
     return b.spend-a.spend;
   });
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${
-    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong></td><td class="cpk-num">${r.km>0?_grp(r.km):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
+    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong></td><td class="cpk-num">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
   }</tbody></table>`;
 }
 
