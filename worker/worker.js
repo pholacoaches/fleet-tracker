@@ -113,6 +113,75 @@ import * as Sentry from '@sentry/cloudflare';
 // /driver/photo) send no model or max_tokens, and any they did send is ignored.
 const DASHBOARD_MODEL = 'claude-sonnet-4-6';
 const DASHBOARD_MAX_TOKENS = 4000;
+
+// CPK fuel fix B2 (2026-10-08): /ai/dashboard answers are forced into this
+// shape with structured output (output_config.format) — a PDF chunk once came
+// back as chat text ("Looking at ...") and failed the upload. Same field
+// meanings as dashboardPrompt(). Rules: every object additionalProperties
+// false, every key required; 3 nullable unions (limit 16). Dates stay plain
+// strings (DD.MM.YYYY — the "date" format would force YYYY-MM-DD).
+const nullableNumber = { anyOf: [{ type: 'number' }, { type: 'null' }] };
+const DASHBOARD_SCHEMA = {
+  type: 'object',
+  properties: {
+    customer: { type: 'string' },
+    scheduleDate: { type: 'string' },
+    accountNo: { type: 'string' },
+    fleetNo: { type: 'string' },
+    scheduleTotal: nullableNumber,
+    lastPlate: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    vehicles: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          plate: { type: 'string' },
+          transactions: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                date: { type: 'string' },
+                txnNo: { type: 'string' },
+                merchant: { type: 'string' },
+                odometer: { type: 'integer' },
+                litres: { type: 'number' },
+                amount: { type: 'number' },
+                isCompetitor: { type: 'boolean' },
+              },
+              required: ['date', 'txnNo', 'merchant', 'odometer', 'litres', 'amount', 'isCompetitor'],
+              additionalProperties: false,
+            },
+          },
+          fees: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { date: { type: 'string' }, amount: { type: 'number' } },
+              required: ['date', 'amount'],
+              additionalProperties: false,
+            },
+          },
+          subtotal: {
+            anyOf: [
+              {
+                type: 'object',
+                properties: { litres: { type: 'number' }, amount: { type: 'number' } },
+                required: ['litres', 'amount'],
+                additionalProperties: false,
+              },
+              { type: 'null' },
+            ],
+          },
+        },
+        required: ['plate', 'transactions', 'fees', 'subtotal'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['customer', 'scheduleDate', 'accountNo', 'fleetNo', 'scheduleTotal', 'lastPlate', 'vehicles'],
+  additionalProperties: false,
+};
 const DRIVER_MODEL = 'claude-sonnet-4-6';
 const DRIVER_MAX_TOKENS = 100;
 
@@ -899,9 +968,13 @@ async function handleDashboard(request, env, cors) {
   const docs = messages[0].content;
   if (docs.length !== 1) return jsonError(cors, 400, 'invalid_request_error', 'Request must contain exactly one PDF document.');
 
+  // CPK fuel fix B2: structured output — the API constrains the answer to
+  // DASHBOARD_SCHEMA, so it can no longer reply with chat text ("Looking at
+  // ..."). Assistant prefill was the other option, but Sonnet 4.6 refuses it (400).
   return callAnthropic(env, cors, {
     model: DASHBOARD_MODEL,
     max_tokens: DASHBOARD_MAX_TOKENS,
+    output_config: { format: { type: 'json_schema', schema: DASHBOARD_SCHEMA } },
     messages: [{ role: 'user', content: [docs[0], { type: 'text', text: dashboardPrompt(validPages(body.pages)) }] }],
   });
 }

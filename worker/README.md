@@ -18,6 +18,10 @@ the Cloudflare dashboard.
 | anything else (`/`, `/login`, `/auth/*`) | — | — | **404** |
 
 Pinned: `claude-sonnet-4-6`, `max_tokens` 4000 (dashboard) / 100 (driver).
+Since CPK fuel fix B2 (2026-10-08) the dashboard route also sends
+`output_config.format` = `DASHBOARD_SCHEMA` (JSON-schema structured output),
+so a PDF chunk can't come back as chat text. Assistant prefill was not an
+option: Sonnet 4.6 rejects it with a 400.
 The compliance route is the exception since 2026-09-04 (fix-scan-accuracy):
 `claude-opus-5`, `max_tokens` 1500 (thinking + answer), `output_config`
 effort `low` + JSON-schema structured output (all fields nullable, dates

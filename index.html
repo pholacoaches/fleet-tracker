@@ -3879,15 +3879,22 @@ async function extractWithAI(base64Data,filename){
     // CPK fuel fix B2: never lose fills. A chunk whose AI answer was cut off
     // (max_tokens) is read again one page at a time; a page that is still cut
     // off, or any chunk that fails, stops the whole upload with NOTHING saved.
+    // An answer that is not valid data (chat text instead of JSON) gets the
+    // same batch asked once more, then the one-page-at-a-time path too.
+    const why=r=>r.cutOff?'was cut off':'was not valid data';
     async function readPages(start,end){
-      const first=await extractChunkWithAI(await pagesBase64(start,end),start,end,totalPages);
-      if(!first.cutOff)return[first];
-      if(start===end)throw new Error(`The AI answer for page ${start} was cut off.`);
+      let first=await extractChunkWithAI(await pagesBase64(start,end),start,end,totalPages);
+      if(first.badAnswer){
+        updateLoading(`Re-reading pages ${start}–${end} of ${totalPages}…`,'The AI answer could not be read — asking again');
+        first=await extractChunkWithAI(await pagesBase64(start,end),start,end,totalPages);
+      }
+      if(!first.cutOff&&!first.badAnswer)return[first];
+      if(start===end)throw new Error(`The AI answer for page ${start} ${why(first)}.`);
       const perPage=[];
       for(let p=start;p<=end;p++){
-        updateLoading(`Re-reading page ${p} of ${totalPages}…`,'That batch was too long — reading one page at a time');
+        updateLoading(`Re-reading page ${p} of ${totalPages}…`,'Reading that batch one page at a time');
         const one=await extractChunkWithAI(await pagesBase64(p,p),p,p,totalPages);
-        if(one.cutOff)throw new Error(`The AI answer for page ${p} was cut off.`);
+        if(one.cutOff||one.badAnswer)throw new Error(`The AI answer for page ${p} ${why(one)}.`);
         perPage.push(one);
       }
       return perPage;
@@ -4082,9 +4089,15 @@ async function extractChunkWithAI(base64Data,startPage,endPage,totalPages){
   // CPK fuel fix B2: an answer cut off at the Worker's token limit is never
   // parsed — the caller re-reads those pages one at a time.
   if(data.stop_reason==='max_tokens')return{cutOff:true};
-  const text=data.content.map(i=>i.text||'').join('');
+  // CPK fuel fix B2: an answer that isn't a JSON object (chat text, a refusal)
+  // is reported as badAnswer, never thrown — the caller asks again. Text
+  // around the object ("Looking at ... {…}") is tolerated.
+  const text=(Array.isArray(data.content)?data.content:[]).map(i=>i.text||'').join('');
   const clean=text.replace(/```json|```/g,'').trim();
-  return JSON.parse(clean);
+  const tryParse=s=>{try{const o=JSON.parse(s);return o&&typeof o==='object'&&!Array.isArray(o)?o:null;}catch{return null;}};
+  const parsed=tryParse(clean)||tryParse(clean.slice(clean.indexOf('{'),clean.lastIndexOf('}')+1));
+  if(!parsed){console.warn('[FleetDesk] AI answer was not valid data for pages',startPage+'–'+endPage);return{badAnswer:true};}
+  return parsed;
 }
 
 // Pilot fix 2b: with no fuel report but approved driver readings on file, the
