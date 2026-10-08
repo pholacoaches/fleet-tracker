@@ -790,13 +790,14 @@ function jsonOk(cors, obj) {
 }
 
 // ── Route: POST /ai/dashboard ────────────────────────────────────────────────
-// P1 add-on (2026-09-09): the prompt is pinned HERE now — this was the one
+// P1 add-on (2026-09-09): the prompt is pinned HERE — this was the one
 // route that still accepted client text, which made it a general Claude
 // endpoint for any signed-in user. The client sends the PDF chunk plus its
-// page numbers ({ pages: { start, end, total } }); a text block it still
-// sends (the pre-P1 page does) is accepted by the whitelist and then
-// DROPPED. Text acceptance is removed entirely in the P1 cleanup.
-// The prompt text is the same one index.html sent, verbatim.
+// page numbers ({ pages: { start, end, total } }).
+// CPK fuel fix B2 (2026-10-08): text blocks are now REFUSED (400), no longer
+// accepted-then-dropped. The prompt also asks for each fill's Transaction
+// Number (txnNo) and no longer asks for per-vehicle totals (the app works
+// them out, and they cost answer tokens).
 function dashboardPrompt(pages) {
   const where = pages
     ? `This is pages ${pages.start}–${pages.end} of a ${pages.total}-page document.`
@@ -821,15 +822,14 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
       "transactions": [
         {
           "date": "DD.MM.YYYY",
+          "txnNo": "E0123456",
           "merchant": "MERCHANT NAME",
           "odometer": 123456,
           "litres": 123.45,
           "amount": 1234.56,
           "isCompetitor": false
         }
-      ],
-      "totalLitres": 123.45,
-      "totalAmount": 1234.56
+      ]
     }
   ]
 }
@@ -837,6 +837,7 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
 Important rules:
 - Only fuel transactions (litres > 0), exclude all admin rows
 - Sort transactions by date ascending within each vehicle
+- txnNo = the "Transaction Number" column exactly as printed (e.g. E0165411) — never the Document Number (DN ...)
 - odometer = integer
 - amount = final charged amount (after rebate if applicable)
 - isCompetitor = true if the transaction is marked with ? in the document (competitor fuel station)
@@ -877,12 +878,12 @@ async function handleDashboard(request, env, cors) {
   const messages = sanitiseMessages(body && body.messages, {
     allowDocument: true,
     allowImage: false,
-    allowText: true, // accepted for the pre-P1 page, then DROPPED just below
+    allowText: false, // CPK fuel fix B2: the prompt is pinned below, client text refused
   });
   if (!messages) return jsonError(cors, 400, 'invalid_request_error', 'Request must contain one user message with a PDF document.');
 
-  // P1 add-on: keep only the document block and append the pinned prompt.
-  const docs = messages[0].content.filter((b) => b.type === 'document');
+  // One document block, then the pinned prompt.
+  const docs = messages[0].content;
   if (docs.length !== 1) return jsonError(cors, 400, 'invalid_request_error', 'Request must contain exactly one PDF document.');
 
   return callAnthropic(env, cors, {
