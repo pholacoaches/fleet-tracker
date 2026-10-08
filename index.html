@@ -478,6 +478,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 }
 .vc-note.note-warn { background: var(--amber-light); border-top-color: #FFE066; color: var(--amber); }
 .vc-note.note-high { background: var(--red-light); border-top-color: #FFA8A8; color: var(--red); }
+.vc-note.note-muted { color: var(--text3); }
 .vc-note .icon { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; }
 .vc-note .status-dot { flex-shrink: 0; margin: 4px 0 0; }
 
@@ -3625,6 +3626,15 @@ function cpkMarkFuelMissing(list){
 }
 // The text shown instead of a rate, or null when the rate is usable.
 function cpkNoRate(c){return c.lowData?'Low data':c.fuelMissing?'Fuel missing?':null;}
+// plate -> 'Low data' / 'Fuel missing?' / null for one report's vehicles
+// (one view), marked against that report's whole fleet.
+function cpkNoRateByPlate(vehicles){
+  const fuel=(vehicles||[]).filter(v=>!v.readingsOnly);
+  const calcs=cpkMarkFuelMissing(fuel.map(v=>cpkCalc(v.transactions)));
+  const m=new Map();
+  fuel.forEach((v,i)=>m.set(v.plate,cpkNoRate(calcs[i])));
+  return m;
+}
 // "(16 low data, 2 fuel missing?)" for the "based on" lines.
 function cpkLeftOutNote(list){
   const low=list.filter(c=>c.lowData).length,miss=list.filter(c=>c.fuelMissing).length;
@@ -4181,21 +4191,16 @@ function filterVehicles(){
   // "Low data" / "Fuel missing?" exactly as the CPK tab's This period view:
   // one cpkCalc per fuel vehicle, marked against the whole period's fleet
   // (before the search filter). Kept in a Map, never on the stored vehicle.
-  const noRate=new Map();
-  {
-    const fuel=vehicles.filter(v=>!v.readingsOnly);
-    const calcs=cpkMarkFuelMissing(fuel.map(v=>cpkCalc(v.transactions)));
-    fuel.forEach((v,i)=>noRate.set(v,cpkNoRate(calcs[i])));
-  }
+  const noRate=cpkNoRateByPlate(vehicles);
   if(search)vehicles=vehicles.filter(v=>v.plate.toLowerCase().includes(search));
   if(sort==='spend')vehicles.sort((a,b)=>b.totalAmount-a.totalAmount);
   else if(sort==='litres')vehicles.sort((a,b)=>b.totalLitres-a.totalLitres);
   else if(sort==='plate')vehicles.sort((a,b)=>a.plate.localeCompare(b.plate));
-  else if(sort==='cons'){const k=v=>noRate.get(v)?0:v.avgKmPerLitre||0;vehicles.sort((a,b)=>k(b)-k(a));}
+  else if(sort==='cons'){const k=v=>noRate.get(v.plate)?0:v.avgKmPerLitre||0;vehicles.sort((a,b)=>k(b)-k(a));}
   if(currentView==='grid'){
     document.getElementById('vehiclesGrid').classList.remove('hidden');
     document.getElementById('vehiclesTableWrap').classList.add('hidden');
-    document.getElementById('vehiclesGrid').innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v))).join('');
+    document.getElementById('vehiclesGrid').innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v.plate))).join('');
   }else{
     document.getElementById('vehiclesGrid').classList.add('hidden');
     document.getElementById('vehiclesTableWrap').classList.remove('hidden');
@@ -4255,6 +4260,8 @@ function renderVehicleBlock(v,vi,noRate){
   }).join('');
 
   const odoNote=v.hasOdometerIssue?`<div class="vc-note note-warn">${svgIcon('alert-triangle')}<span>Odometer query: one or more readings are lower than the previous entry or jumped implausibly far. Please verify with the fuel supplier or the driver — may be a data capture error.</span></div>`:'';
+  // Per-fill km/L and R/km stay visible as evidence; this line warns they may be off.
+  const fuelNote=noRate==='Fuel missing?'?`<div class="vc-note note-muted"><span>Some fuel may be missing — figures may be off.</span></div>`:'';
   const highNote=v.isHighSpend?`<div class="vc-note note-high"><span class="status-dot"></span><span>High spend alert: this vehicle's fuel cost is significantly above the fleet average for this period. Please review.</span></div>`:'';
   const chevron=`<svg class="vc-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 8 10 13 15 8"/></svg>`;
 
@@ -4267,13 +4274,13 @@ function renderVehicleBlock(v,vi,noRate){
     ?`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat" style="font-style:italic;color:var(--text3);">No fuel data this period</span></div></div>`
     :`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat">Total: <strong>${fmtTotalL(v.totalLitres)}</strong></span><span class="footer-stat">Fills: <strong>${v.transactions.length}</strong></span><span class="footer-stat">Avg fill: <strong>${v.avgLitresPerFill} L</strong></span>${noRate||v.avgKmPerLitre?`<span class="footer-stat">Avg km/L: <strong>${cardKmlText(v,noRate)}</strong></span>`:''}</div><span class="footer-total">${fmtTotalR(v.totalAmount)}</span></div>`;
 
-  return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span><div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${odoNote}${highNote}${svcRowHtml}</div></div>`;
+  return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span><div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
 }
 
 function renderVehicleTable(vehicles,noRate){
   const rows=vehicles.map(v=>v.readingsOnly
     ?`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td colspan="5" style="font-style:italic;color:var(--text3);">No fuel data this period — ${v.transactions.length} approved reading${v.transactions.length!==1?'s':''}</td><td class="vtd-flag">${v.hasOdometerIssue?svgIcon('alert-triangle'):''}</td></tr>`
-    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
+    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
   return`<table class="vehicles-table"><thead><tr><th>Plate</th><th>Fills</th><th>Total Litres</th><th>Total Spend</th><th>Avg Litres/Fill</th><th>Avg km/L</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -7822,14 +7829,17 @@ function computeMaintFlags(){
   });
 
   // 8: fuel efficiency drop (early symptom of mechanical problems)
+  // A "Low data" / "Fuel missing?" figure (in its own report's view) is
+  // skipped on both sides, so missing fuel can never trigger or hide it.
   if(state.reports.length>=2&&currentReport){
+    const noRate=state.reports.map(rep=>cpkNoRateByPlate(rep.vehicles));
     currentReport.vehicles.forEach(v=>{
-      if(!v.avgKmPerLitre)return;
+      if(!v.avgKmPerLitre||noRate[activeReportIndex].get(v.plate))return;
       const prevVals=[];
       state.reports.forEach((rep,i)=>{
         if(i===activeReportIndex)return;
         const pv=rep.vehicles.find(x=>x.plate===v.plate);
-        if(pv&&pv.avgKmPerLitre)prevVals.push(pv.avgKmPerLitre);
+        if(pv&&pv.avgKmPerLitre&&!noRate[i].get(pv.plate))prevVals.push(pv.avgKmPerLitre);
       });
       if(prevVals.length===0)return;
       const prevAvg=prevVals.reduce((a,b)=>a+b,0)/prevVals.length;
