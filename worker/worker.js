@@ -800,7 +800,8 @@ function jsonOk(cors, obj) {
 // them out, and they cost answer tokens). Page-break fix: rows that run over
 // from a heading on an earlier chunk come back under plate "CONTINUED", and
 // lastPlate names the last heading on these pages — the app joins the two.
-// EDC ADMIN fee rows come back in "fees" (one amount per row), never as fills.
+// EDC ADMIN fee rows come back in "fees" ({plate, date, amount} per row so the
+// app can drop a row reported twice), never as fills.
 function dashboardPrompt(pages) {
   const where = pages
     ? `This is pages ${pages.start}–${pages.end} of a ${pages.total}-page document.`
@@ -820,7 +821,7 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
   "fleetNo": "fleet number",
   "scheduleTotal": 0.00,
   "lastPlate": "REGISTRATION NUMBER",
-  "fees": [29.30],
+  "fees": [{ "plate": "REGISTRATION NUMBER", "date": "DD.MM.YYYY", "amount": 29.30 }],
   "vehicles": [
     {
       "plate": "REGISTRATION NUMBER",
@@ -841,7 +842,7 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
 
 Important rules:
 - vehicles hold only fuel transactions (litres > 0) — never admin/fee rows
-- fees = the Amount of EVERY EDC ADMIN / fee row printed on these pages (0.00 litres), one number per row, wherever it is printed (including above the first heading); [] if none
+- fees = one entry for EVERY row on these pages whose merchant is "EDC ADMIN" (Transaction Number "ADMIN", 0.00 litres): plate = the registration heading it is printed under ("CONTINUED" if it is printed above the first heading on these pages), date = its Transaction Date, amount = its Amount. List each printed row exactly once, in fees only — never also in vehicles. NEVER list SUBTOTAL, SELECTED, NON-SELECTED, COMPETITOR or total lines as fees, even when they show 1.00 and 29.30. [] if none
 - Sort transactions by date ascending within each vehicle
 - txnNo = the "Transaction Number" column exactly as printed (e.g. E0165411) — never the Document Number (DN ...)
 - odometer = integer
