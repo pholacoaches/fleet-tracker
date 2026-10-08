@@ -3951,6 +3951,10 @@ async function extractWithAI(base64Data,filename){
       }
     }
 
+    // CPK fuel fix B2: count only (no plates or figures) — lets a re-upload
+    // that ends "already fully uploaded" still show nothing was dropped.
+    console.log(`[FleetDesk] PDF read: ${fills.length} fills`);
+
     const vehicles=fillsToVehicles(fills);
     if(vehicles.length===0){
       hideLoading();
