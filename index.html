@@ -3922,11 +3922,13 @@ async function extractWithAI(base64Data,filename){
     const feeList=[];
     const plateSums={};
     const sumsFor=p=>plateSums[p]||(plateSums[p]={fillC:0,litC:0,feeC:0,feeN:0,subN:0,subLitC:0,subAmtC:0});
+    const NO_HEADING='(NO HEADING)';
     const isFeeRow=tx=>/ADMIN/i.test(String(tx.txnNo||''))||/EDC ADMIN/i.test(String(tx.merchant||''))||!(money(tx.litres)>0);
     // CPK fuel fix B2: a vehicle's fills can run over onto the next chunk,
     // where its plate heading is not printed. The AI puts those rows under
     // "CONTINUED" and reports the last plate heading it saw (lastPlate); the
-    // run-over rows join that plate. '' = not known, so CONTINUED rows fail.
+    // run-over rows join that plate. '' = not known: CONTINUED rows then go
+    // under NO_HEADING and the statement check names them.
     let lastPlate='';
 
     for(let ci=0;ci<totalChunks;ci++){
@@ -3962,9 +3964,13 @@ async function extractWithAI(base64Data,filename){
               if(isFinite(money(tx.amount))&&!vFees.some(f=>f.date===d&&Math.round(f.amount*100)===c))vFees.push({date:d,amount:money(tx.amount)});
             });
             const sub=v.subtotal&&typeof v.subtotal==='object'?v.subtotal:null;
-            if(continued&&!plate&&txs.length)throw new Error('Fuel rows were found with no vehicle heading before them.');
             if(!continued&&plate)lastNamed=plate;
-            const p=plate||'(no heading)';
+            // An EMPTY carried-over (or plate-less) entry — no fills, no fees, no
+            // subtotal — is ignored: it is not a plate. One WITH rows but no
+            // earlier plate heading is kept under NO_HEADING, never dropped:
+            // the statement check below names it, so the money stays in view.
+            if((continued||!plate)&&!txs.length&&!vFees.length&&!sub)return;
+            const p=plate||NO_HEADING;
             const s=sumsFor(p.toUpperCase());
             txs.forEach(tx=>{
               s.fillC+=cents(tx.amount);s.litC+=cents(tx.litres);
@@ -4005,6 +4011,7 @@ async function extractWithAI(base64Data,filename){
     // Block 4's preview will show the same list as "Needs you".
     const statementMismatches=[];
     Object.entries(plateSums).forEach(([p,s])=>{
+      if(p===NO_HEADING){statementMismatches.push(`${p} (rows with no plate heading before them)`);return;}
       if(!s.subN){statementMismatches.push(`${p} (no SUBTOTAL read)`);return;}
       const why=[];
       if(s.fillC+s.feeC!==s.subAmtC)why.push('amount');
