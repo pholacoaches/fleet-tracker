@@ -3890,6 +3890,8 @@ async function extractWithAI(base64Data,filename){
       }
       if(!first.cutOff&&!first.badAnswer)return[first];
       if(start===end)throw new Error(`The AI answer for page ${start} ${why(first)}.`);
+      // Pages only — no plates or figures.
+      console.log(`[FleetDesk] Pages ${start}–${end}: answer ${why(first)} — reading one page at a time`);
       const perPage=[];
       for(let p=start;p<=end;p++){
         updateLoading(`Re-reading page ${p} of ${totalPages}…`,'Reading that batch one page at a time');
