@@ -3922,14 +3922,74 @@ async function extractWithAI(base64Data,filename){
     const feeList=[];
     const plateSums={};
     const sumsFor=p=>plateSums[p]||(plateSums[p]={fillC:0,litC:0,feeC:0,feeN:0,subN:0,subLitC:0,subAmtC:0});
-    const NO_HEADING='(NO HEADING)';
     const isFeeRow=tx=>/ADMIN/i.test(String(tx.txnNo||''))||/EDC ADMIN/i.test(String(tx.merchant||''))||!(money(tx.litres)>0);
     // CPK fuel fix B2: a vehicle's fills can run over onto the next chunk,
     // where its plate heading is not printed. The AI puts those rows under
     // "CONTINUED" and reports the last plate heading it saw (lastPlate); the
-    // run-over rows join that plate. '' = not known: CONTINUED rows then go
-    // under NO_HEADING and the statement check names them.
+    // run-over rows join that plate. When no earlier heading is known, the
+    // rows are "orphans" and are NEVER dropped and never get a made-up plate:
+    //   1. the page before is read again for its last plate heading, then the
+    //      batch is read one page at a time;
+    //   2. still orphaned after every page is read: they join the ONE plate
+    //      whose printed SUBTOTAL is short by exactly their fills + fees;
+    //   3. otherwise the upload stops with nothing saved (Block 4's preview
+    //      will turn this into a "Needs you" plate choice).
     let lastPlate='';
+    const orphans=[];
+    const isContinued=v=>String(v.plate||'').trim().toUpperCase()==='CONTINUED';
+    // One AI vehicle entry -> fuel rows, fee rows (a fee the AI also put in
+    // transactions counts once) and its printed SUBTOTAL.
+    function splitEntry(v){
+      const txs=[],vFees=[];
+      (Array.isArray(v.fees)?v.fees:[]).forEach(f=>{
+        if(f&&typeof f==='object'&&isFinite(money(f.amount)))vFees.push({date:String(f.date||'').trim(),amount:money(f.amount)});
+      });
+      (v.transactions||[]).forEach(tx=>{
+        if(!isFeeRow(tx)){txs.push(tx);return;}
+        const d=String(tx.date||'').trim(),c=cents(tx.amount);
+        if(isFinite(money(tx.amount))&&!vFees.some(f=>f.date===d&&Math.round(f.amount*100)===c))vFees.push({date:d,amount:money(tx.amount)});
+      });
+      const sub=v.subtotal&&typeof v.subtotal==='object'?v.subtotal:null;
+      return{txs,vFees,sub};
+    }
+    function addRows(p,{txs,vFees,sub}){
+      const s=sumsFor(p.toUpperCase());
+      txs.forEach(tx=>{
+        s.fillC+=cents(tx.amount);s.litC+=cents(tx.litres);
+        fills.push({
+          date:tx.date,plateRead:p,
+          odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
+          merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
+        });
+      });
+      vFees.forEach(f=>{s.feeC+=Math.round(f.amount*100);s.feeN++;feeList.push({plate:p,date:f.date,amount:f.amount});});
+      if(sub){s.subN++;s.subLitC+=cents(sub.litres);s.subAmtC+=cents(sub.amount);}
+    }
+    // The last plate heading printed in these answers (lastPlate, or the last
+    // named entry when the AI leaves it out — entries come in print order).
+    function headingAfter(results,start){
+      let lp=start;
+      (results||[]).forEach(r=>{
+        let named='';
+        (r.vehicles||[]).forEach(v=>{const p=String(v.plate||'').trim();if(!isContinued(v)&&p)named=p;});
+        const l=String(r.lastPlate||'').trim();
+        lp=(l&&l.toUpperCase()!=='CONTINUED'?l:named)||lp;
+      });
+      return lp;
+    }
+    // Dry run: would any entry here have fills or fees but no plate?
+    function hasOrphans(results){
+      let lp=lastPlate;
+      return results.some(r=>{
+        const found=(r.vehicles||[]).some(v=>{
+          const plate=isContinued(v)?lp:String(v.plate||'').trim();
+          const e=splitEntry(v);
+          return !plate&&(e.txs.length||e.vFees.length);
+        });
+        lp=headingAfter([r],lp);
+        return found;
+      });
+    }
 
     for(let ci=0;ci<totalChunks;ci++){
       const startPage=ci*CHUNK_SIZE+1;
@@ -3939,7 +3999,27 @@ async function extractWithAI(base64Data,filename){
         `Batch ${ci+1} of ${totalChunks} — please wait`
       );
       try{
-        const results=await readPages(startPage,endPage);
+        let results=await readPages(startPage,endPage);
+        const label=startPage===endPage?`Page ${startPage}`:`Pages ${startPage}–${endPage}`;
+        // Orphan step 1a: read the page before again, for its last plate heading.
+        if(hasOrphans(results)&&startPage>1){
+          updateLoading(`Re-reading page ${startPage-1} of ${totalPages}…`,'Looking for the plate heading of carried-over rows');
+          let h='';
+          try{h=headingAfter(await readPages(startPage-1,startPage-1),'');}catch(e){console.warn('[FleetDesk] Page before could not be read:',e.message);}
+          if(h)lastPlate=h;
+          console.log(`[FleetDesk] ${label}: rows with no plate heading — page ${startPage-1} read again: ${h?'heading found':'no heading found'}`);
+        }
+        // Orphan step 1b: still orphaned — read the batch one page at a time.
+        if(hasOrphans(results)&&results.length===1&&startPage<endPage){
+          console.log(`[FleetDesk] ${label}: still rows with no plate heading — reading one page at a time`);
+          const perPage=[];
+          for(let p=startPage;p<=endPage;p++){
+            updateLoading(`Re-reading page ${p} of ${totalPages}…`,'Reading that batch one page at a time');
+            perPage.push(...await readPages(p,p));
+          }
+          results=perPage;
+        }
+        if(hasOrphans(results))console.warn(`[FleetDesk] ${label}: rows with no plate heading kept aside for the SUBTOTAL match`);
         results.forEach((result,ri)=>{
           if(!headerData&&result.scheduleDate){
             headerData={customer:result.customer,scheduleDate:result.scheduleDate,accountNo:result.accountNo,fleetNo:result.fleetNo};
@@ -3948,46 +4028,21 @@ async function extractWithAI(base64Data,filename){
             const t=money(result.scheduleTotal);
             scheduleTotal=isFinite(t)?t:null;
           }
-          // "CONTINUED" (rows above the first heading) = the previous pages' lastPlate.
-          const resolve=p=>{p=String(p||'').trim();return p.toUpperCase()==='CONTINUED'?lastPlate:p;};
-          let lastNamed='';
           (result.vehicles||[]).forEach(v=>{
-            const continued=String(v.plate||'').trim().toUpperCase()==='CONTINUED';
-            const plate=resolve(v.plate);
-            const txs=[],vFees=[];
-            (Array.isArray(v.fees)?v.fees:[]).forEach(f=>{
-              if(f&&typeof f==='object'&&isFinite(money(f.amount)))vFees.push({date:String(f.date||'').trim(),amount:money(f.amount)});
-            });
-            (v.transactions||[]).forEach(tx=>{
-              if(!isFeeRow(tx)){txs.push(tx);return;}
-              const d=String(tx.date||'').trim(),c=cents(tx.amount);
-              if(isFinite(money(tx.amount))&&!vFees.some(f=>f.date===d&&Math.round(f.amount*100)===c))vFees.push({date:d,amount:money(tx.amount)});
-            });
-            const sub=v.subtotal&&typeof v.subtotal==='object'?v.subtotal:null;
-            if(!continued&&plate)lastNamed=plate;
-            // An EMPTY carried-over (or plate-less) entry — no fills, no fees, no
-            // subtotal — is ignored: it is not a plate. One WITH rows but no
-            // earlier plate heading is kept under NO_HEADING, never dropped:
-            // the statement check below names it, so the money stays in view.
-            if((continued||!plate)&&!txs.length&&!vFees.length&&!sub)return;
-            const p=plate||NO_HEADING;
-            const s=sumsFor(p.toUpperCase());
-            txs.forEach(tx=>{
-              s.fillC+=cents(tx.amount);s.litC+=cents(tx.litres);
-              fills.push({
-                date:tx.date,plateRead:p,
-                odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
-                merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
-              });
-            });
-            vFees.forEach(f=>{s.feeC+=Math.round(f.amount*100);s.feeN++;feeList.push({plate:p,date:f.date,amount:f.amount});});
-            if(sub){s.subN++;s.subLitC+=cents(sub.litres);s.subAmtC+=cents(sub.amount);}
+            const continued=isContinued(v);
+            const plate=continued?lastPlate:String(v.plate||'').trim();
+            const e=splitEntry(v);
+            const empty=!e.txs.length&&!e.vFees.length;
+            // An EMPTY carried-over (or plate-less) entry is ignored: not a plate.
+            if((continued||!plate)&&empty&&!e.sub)return;
+            if(!plate){
+              if(empty)console.log(`[FleetDesk] ${label}: a SUBTOTAL line with no plate heading was ignored`);
+              else orphans.push({pages:label,...e});
+              return;
+            }
+            addRows(plate,e);
           });
-          // Every heading is an entry in print order, so the last named entry
-          // is the fallback when the AI leaves lastPlate out.
-          const lp=String(result.lastPlate||'').trim();
-          if(lp&&lp.toUpperCase()!=='CONTINUED')lastPlate=lp;
-          else if(lastNamed)lastPlate=lastNamed;
+          lastPlate=headingAfter([result],lastPlate);
         });
       }catch(batchErr){
         if(batchErr.rateLimited||batchErr.aiDenied)throw batchErr; // stop now — nothing saved yet
@@ -3997,6 +4052,23 @@ async function extractWithAI(base64Data,filename){
         showErrorBanner(`${which} could not be read. Nothing was saved. Try again.\n\n(${batchErr.message})`);
         return;
       }
+    }
+
+    // Orphan step 2: every page is read, so every printed SUBTOTAL is known.
+    // Rows still without a heading join a plate ONLY when exactly one plate's
+    // SUBTOTAL is short by exactly their fills + fees, to the cent. Step 3:
+    // no such plate, or more than one (no guessing) — stop, nothing saved.
+    for(const o of orphans){
+      const amt=o.txs.reduce((s,t)=>s+cents(t.amount),0)+o.vFees.reduce((s,f)=>s+Math.round(f.amount*100),0);
+      const short=Object.keys(plateSums).filter(p=>{const s=plateSums[p];return s.subN&&s.subAmtC-(s.fillC+s.feeC)===amt;});
+      if(short.length!==1){
+        console.warn(`[FleetDesk] ${o.pages}: rows with no plate heading — ${short.length?short.length+' plates are short by that amount, no guess made':'no plate SUBTOTAL is short by that amount'}`);
+        hideLoading();
+        showErrorBanner(`${o.pages} ${o.pages.startsWith('Pages')?'have':'has'} fills with no plate heading. Nothing was saved. Try again.`);
+        return;
+      }
+      console.log(`[FleetDesk] ${o.pages}: rows with no plate heading matched to ${short[0]} by its SUBTOTAL`);
+      addRows(short[0],o);
     }
 
     // CPK fuel fix B2: counts and a yes/no only (no plates or figures) — lets
@@ -4011,7 +4083,6 @@ async function extractWithAI(base64Data,filename){
     // Block 4's preview will show the same list as "Needs you".
     const statementMismatches=[];
     Object.entries(plateSums).forEach(([p,s])=>{
-      if(p===NO_HEADING){statementMismatches.push(`${p} (rows with no plate heading before them)`);return;}
       if(!s.subN){statementMismatches.push(`${p} (no SUBTOTAL read)`);return;}
       const why=[];
       if(s.fillC+s.feeC!==s.subAmtC)why.push('amount');
