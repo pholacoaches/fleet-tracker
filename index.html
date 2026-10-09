@@ -4040,6 +4040,15 @@ async function extractWithAI(base64Data,filename){
               else orphans.push({pages:label,...e});
               return;
             }
+            // A carried-over entry holding ONLY a subtotal, for a plate that
+            // already has its SUBTOTAL: a page read alone can start with that
+            // plate's SELECTED / NON-SELECTED / COMPETITOR line, which the AI
+            // may take for a subtotal. Ignored. A real SUBTOTAL printed at the
+            // top of the next page still counts — the plate has none yet.
+            if(continued&&empty&&e.sub&&plateSums[plate.toUpperCase()]?.subN){
+              console.log(`[FleetDesk] ${label}: a carried-over subtotal line was ignored (that plate already has its SUBTOTAL)`);
+              return;
+            }
             addRows(plate,e);
           });
           lastPlate=headingAfter([result],lastPlate);
