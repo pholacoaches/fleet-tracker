@@ -914,12 +914,12 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
 Important rules:
 - transactions = fuel rows only (litres > 0). NEVER put EDC ADMIN rows in transactions.
 - fees = one entry for each row of this vehicle whose merchant is "EDC ADMIN" (Transaction Number "ADMIN", 0.00 litres): its Transaction Date and its Amount. Each printed row exactly once. [] if none.
-- subtotal = the litres and amount printed on this vehicle's "SUBTOTAL:" line, ONLY if that line is printed on these pages; otherwise null. Never work it out yourself. Ignore SELECTED, NON-SELECTED and COMPETITOR lines.
+- subtotal = the litres and amount printed on this vehicle's line labelled exactly "SUBTOTAL:", ONLY if that line is printed on these pages; otherwise null. Never work it out yourself. Lines labelled "SELECTED:", "NON-SELECTED:" or "COMPETITOR:" are NEVER a subtotal — not even when a page starts with one and no SUBTOTAL line is printed for that vehicle on these pages (then subtotal is null).
 - Sort transactions by date ascending within each vehicle
 - txnNo = the "Transaction Number" column exactly as printed (e.g. E0165411) — never the Document Number (DN ...)
 - odometer = integer
 - amount = final charged amount (after rebate if applicable)
-- isCompetitor = true if the transaction is marked with ? in the document (competitor fuel station)
+- isCompetitor = true ONLY if the transaction is marked with "?" in the document (competitor fuel station). A "*" mark means "Non Selected" and is NOT a competitor: isCompetitor = false. No mark: false.
 - "CONTINUED" is ONLY for rows (fuel, EDC ADMIN or SUBTOTAL) printed above the first heading on these pages. A row printed BELOW a registration heading always belongs to that heading — even when the page starts with a SUBTOTAL or admin row of an earlier vehicle. Never guess the plate of CONTINUED rows and never attach them to the next heading.
 - lastPlate = the LAST registration number heading printed on these pages; null if no heading is printed on these pages
 - scheduleTotal = the amount printed next to "Schedule Total" ONLY if that value is printed on these pages (normally the last page only); otherwise null. Never add it up yourself.
