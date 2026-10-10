@@ -3770,6 +3770,176 @@ function loadPdfJs(){
   return pdfjsLoading;
 }
 
+// CPK fuel fix B3: an Engen "Schedule of Purchases" read straight from the
+// PDF's own text with fixed layout rules — no AI. Every rule and check must
+// pass, or the answer is {ok:false,reason,page} and the caller uses the AI.
+// reason is a fixed phrase (never plates, figures or file names); page is
+// for the console only. On success: {ok:true,header,fills,fees,
+// scheduleTotal,plates} — fills in the same shape the AI path builds.
+async function readEngenText(pdfBytes){
+  let lib,task,doc;
+  try{lib=await loadPdfJs();}catch(e){return{ok:false,reason:'pdf.js could not load'};}
+  try{
+    // A copy: pdf.js hands its buffer to the worker, the AI fallback needs the bytes.
+    task=lib.getDocument({data:pdfBytes.slice(),isEvalSupported:false,disableFontFace:true,useSystemFonts:false,verbosity:0});
+    doc=await task.promise;
+  }catch(e){if(task)task.destroy().catch(()=>{});return{ok:false,reason:'the PDF could not be opened'};}
+  try{
+    const pages=[];
+    for(let i=1;i<=doc.numPages;i++){
+      const tc=await(await doc.getPage(i)).getTextContent();
+      pages.push(engenTextLines(tc.items));
+    }
+    return parseEngenPages(pages);
+  }catch(e){return{ok:false,reason:'the PDF text could not be read'};}
+  finally{task.destroy().catch(()=>{});}
+}
+
+// pdf.js text items -> printed lines (top to bottom), each a list of its
+// non-blank cells (left to right). Items within 2pt of a line's height
+// belong to that line.
+function engenTextLines(items){
+  const cells=items.filter(it=>typeof it.str==='string'&&it.str.trim())
+    .map(it=>({s:it.str.trim(),x:it.transform[4],y:it.transform[5]}))
+    .sort((a,b)=>b.y-a.y||a.x-b.x);
+  const lines=[];
+  cells.forEach(c=>{
+    const last=lines[lines.length-1];
+    if(last&&Math.abs(last.y-c.y)<=2)last.cells.push(c);else lines.push({y:c.y,cells:[c]});
+  });
+  return lines.map(l=>l.cells.sort((a,b)=>a.x-b.x).map(c=>c.s));
+}
+
+// The layout rules (pages = engenTextLines per page). Every page: title,
+// "Page N of M", header block down to the column headings (ending
+// "(C.P.L)"), body, footer legend ("# = VAT Incl … Volume Total … Schedule
+// Total", figures on the last page only). Body, until "Summary":
+//   plate heading   one cell, letters and digits
+//   fill row        [* | ?] Cd, date, E0000000, 01D, merchant, DN …, odometer,
+//                   litres, value, unit price, rebate, amount   (* = Non
+//                   Selected, ? = Competitor)
+//   fee row         Cd, date, ADMIN, EDC ADMIN, DN …, odometer, 0.00 L, value,
+//                   unit price, rebate, amount
+//   SUBTOTAL:       litres, amount — fills + fees, 1.00 L per fee row
+//   SELECTED: / NON-SELECTED: / COMPETITOR:   litres, amount — that plate's
+//                   blank / * / ? fills (never a subtotal)
+// Rows with no heading on a new page belong to the last plate printed.
+// After "Summary": Diesel totals (SELECTED / NON-SELECTED / COMPETITOR),
+// Fees ADMIN, NON-VATABLE, VATABLE 0, VAT 0. Never seen, so never guessed:
+// credit notes (CN), "#" rows, other products, VAT — all fall back.
+function parseEngenPages(pages){
+  const fail=(reason,page)=>({ok:false,reason,page});
+  if(!pages.length||pages.every(p=>!p.length))return fail('no text layer (scanned PDF)');
+  const MONEY=/^-?[\d,]+\.\d{2}$/,RATE=/^-?\d+\.\d{4}$/,DATE=/^\d{2}\.\d{2}\.\d{4}$/;
+  const c=s=>Math.round(parseFloat(s.replace(/,/g,''))*100);
+  const after=(lines,label)=>{for(const l of lines){const i=l.indexOf(label);if(i>=0&&i+1<l.length)return l[i+1];}return'';};
+  const plates=new Map(),fills=[],feeRows=[],summary={};
+  const header={scheduleDate:'',accountNo:'',fleetNo:''};
+  let cur=null,inSummary=false,foot=null;
+  for(let pi=0;pi<pages.length;pi++){
+    const lines=pages[pi],pg=pi+1;
+    if(!lines.length)return fail('a page has no text',pg);
+    if(!lines.some(l=>l.includes('Schedule of Purchases')))return fail('not an Engen Schedule of Purchases',pg);
+    const pn=lines.flat().map(s=>s.match(/^Page (\d+) of (\d+)$/)).find(Boolean);
+    if(!pn||+pn[1]!==pg||+pn[2]!==pages.length)return fail('page numbers do not match the pages in the file',pg);
+    const top=lines.findIndex(l=>l.includes('(C.P.L)'));
+    const bottom=lines.findIndex(l=>l.includes('# = VAT Incl'));
+    if(top<0||bottom<top)return fail('column headings or page footer not found',pg);
+    if(pg===1){
+      header.scheduleDate=after(lines.slice(0,top),'Schedule Date:');
+      header.accountNo=after(lines.slice(0,top),'Account No.');
+      header.fleetNo=after(lines.slice(0,top),'FLEET NUMBER:');
+      if(!DATE.test(header.scheduleDate))return fail('Schedule Date not found',pg);
+    }
+    const f=lines[bottom],vi=f.indexOf('Volume Total'),si=f.indexOf('Schedule Total');
+    if(vi<0||si<vi)return fail('page footer not found',pg);
+    const vol=f.slice(vi+1,si),sched=f.slice(si+1);
+    if(vol.length||sched.length){
+      if(pg!==pages.length||vol.length!==1||sched.length!==1||!MONEY.test(vol[0])||!MONEY.test(sched[0]))return fail('page footer not as expected',pg);
+      foot={vol:c(vol[0]),sched:c(sched[0])};
+    }
+    if(bottom!==lines.length-1)return fail('text below the page footer',pg);
+    for(const l of lines.slice(top+1,bottom)){
+      const k=l[0];
+      if(inSummary){
+        if(l.length===1&&(k==='Diesel totals'||k==='Fees'))continue;
+        if(['SELECTED','NON-SELECTED','COMPETITOR'].includes(k)&&l.length===3&&MONEY.test(l[1])&&MONEY.test(l[2])&&!summary[k]){summary[k]={lit:c(l[1]),amt:c(l[2])};continue;}
+        if(k==='ADMIN'&&summary.admin==null&&MONEY.test(l[l.length-1])&&(l.length===3||(l.length===4&&l[2]==='#'))){summary.admin=c(l[l.length-1]);continue;}
+        if(k==='NON-VATABLE'&&l.length===2&&MONEY.test(l[1])&&summary.nonVat==null){summary.nonVat=c(l[1]);continue;}
+        if((k==='VATABLE'||k==='VAT')&&l.length===2){if(!/^0(\.00)?$/.test(l[1]))return fail('VAT amounts on the statement',pg);continue;}
+        return fail('unknown line in the summary',pg);
+      }
+      if(l.length===1&&k==='Summary'){inSummary=true;cur=null;continue;}
+      if(l.length===1&&/^[A-Z0-9]{4,12}$/.test(k)&&/[A-Z]/.test(k)&&/\d/.test(k)){
+        if(plates.has(k))return fail('a plate heading is printed twice',pg);
+        cur={plate:k,fillC:0,litC:0,feeC:0,feeN:0,sub:null,brk:{},flagC:{'':[0,0],'*':[0,0],'?':[0,0]}};
+        plates.set(k,cur);continue;
+      }
+      if(l[0]==='SUBTOTAL:'){
+        if(l.length!==3||!MONEY.test(l[1])||!MONEY.test(l[2]))return fail('unknown line',pg);
+        if(!cur)return fail('a SUBTOTAL with no plate heading',pg);
+        if(cur.sub)return fail('a plate has two SUBTOTAL lines',pg);
+        cur.sub={lit:c(l[1]),amt:c(l[2])};continue;
+      }
+      const bk={'SELECTED:':'','NON-SELECTED:':'*','COMPETITOR:':'?'}[k];
+      if(bk!==undefined){
+        if(l.length!==3||!MONEY.test(l[1])||!MONEY.test(l[2]))return fail('unknown line',pg);
+        if(!cur||!cur.sub||cur.brk[bk])return fail('a SELECTED / NON-SELECTED / COMPETITOR line out of place',pg);
+        cur.brk[bk]={lit:c(l[1]),amt:c(l[2])};continue;
+      }
+      const flag=['*','?','#'].includes(k)?k:'';
+      const r=flag?l.slice(1):l;
+      if(!/^\d{2}$/.test(r[0]||'')||!DATE.test(r[1]||''))return fail('unknown line',pg);
+      if(flag==='#')return fail('a VAT-inclusive (#) row',pg);
+      const fee=r[2]==='ADMIN';
+      const t=fee?[...r.slice(0,3),'',...r.slice(3)]:r; // fee rows print no product
+      if(t.length!==12||(fee&&(t[4]!=='EDC ADMIN'||flag)))return fail('unknown row',pg);
+      const[,date,txnNo,prd,merchant,docNo,odo,litres,,unit,rebate,amount]=t;
+      if(!/^(DN|CN) \d+$/.test(docNo)||!/^\d+$/.test(odo)||!MONEY.test(litres)||!MONEY.test(t[8])||!RATE.test(unit)||!RATE.test(rebate)||!MONEY.test(amount))return fail('unknown row',pg);
+      if(docNo.startsWith('CN'))return fail('a credit note (CN) row',pg);
+      if(!cur)return fail('a row before any plate heading',pg);
+      if(fee){
+        if(c(litres)!==0)return fail('a fee row with litres',pg);
+        cur.feeC+=c(amount);cur.feeN++;
+        feeRows.push({plate:cur.plate,date,amount:c(amount)/100});
+        continue;
+      }
+      if(!/^E\d{7}$/.test(txnNo))return fail('unknown transaction number',pg);
+      if(prd!=='01D')return fail('a product other than diesel',pg);
+      cur.fillC+=c(amount);cur.litC+=c(litres);
+      cur.flagC[flag][0]+=c(litres);cur.flagC[flag][1]+=c(amount);
+      fills.push({date,plateRead:cur.plate,odometer:parseInt(odo,10),litres:c(litres)/100,amount:c(amount)/100,
+        merchant,isCompetitor:flag==='?',txnNo,source:'Engen'});
+    }
+  }
+  if(!inSummary)return fail('summary page not found');
+  if(!plates.size)return fail('no plates found');
+  // Every plate against its printed lines.
+  for(const p of plates.values()){
+    if(!p.sub)return fail('a plate has no SUBTOTAL');
+    if(p.fillC+p.feeC!==p.sub.amt||p.litC+100*p.feeN!==p.sub.lit)return fail('a plate does not match its SUBTOTAL');
+    for(const fl of['','*','?']){
+      const b=p.brk[fl]||{lit:0,amt:0};
+      if(b.lit!==p.flagC[fl][0]||b.amt!==p.flagC[fl][1])return fail('a plate does not match its SELECTED / NON-SELECTED / COMPETITOR lines');
+    }
+  }
+  // The whole statement against its totals.
+  const fillC=fills.reduce((s,t)=>s+Math.round(t.amount*100),0),fillL=fills.reduce((s,t)=>s+Math.round(t.litres*100),0);
+  const feeC=feeRows.reduce((s,f)=>s+Math.round(f.amount*100),0);
+  if(!foot)return fail('Schedule Total not found');
+  if(fillC+feeC!==foot.sched)return fail('fills + fees do not equal the Schedule Total');
+  if(fillL+100*feeRows.length!==foot.vol)return fail('the Volume Total does not match');
+  const byFlag={'SELECTED':'','NON-SELECTED':'*','COMPETITOR':'?'};
+  for(const[k,fl]of Object.entries(byFlag)){
+    const want=[...plates.values()].reduce((s,p)=>[s[0]+p.flagC[fl][0],s[1]+p.flagC[fl][1]],[0,0]);
+    const got=summary[k]||{lit:0,amt:0};
+    if(got.lit!==want[0]||got.amt!==want[1])return fail('the Diesel totals do not match');
+  }
+  if((summary.admin??0)!==feeC)return fail('the Fees total does not match');
+  if(summary.nonVat!=null&&summary.nonVat!==foot.sched)return fail('NON-VATABLE does not equal the Schedule Total');
+  return{ok:true,header,fills,fees:{count:feeRows.length,total:feeC/100,rows:feeRows},scheduleTotal:foot.sched/100,plates:plates.size};
+}
+
 // CPK fuel fix B2: the one upload path — the file button and drag-and-drop
 // both come here.
 function uploadFile(file){
