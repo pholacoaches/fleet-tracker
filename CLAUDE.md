@@ -19,8 +19,9 @@ xlsx.full.min.js (self-hosted SheetJS 0.20.3 — patched, do not
 downgrade to npm/CDN 0.18.5), pdf-lib.min.js (self-hosted 1.17.1),
 pdfjs.min.mjs + pdfjs.worker.min.mjs (self-hosted pdf.js, pdfjs-dist
 6.3.289 legacy build, pinned — loaded only when a statement upload
-starts, NOT in the sw.js precache; licence in pdfjs-LICENSE.txt,
-back it up with them),
+starts, NOT in the sw.js precache; sw.js still keeps a runtime copy
+after the first upload — by design, Greg OK; licence in
+pdfjs-LICENSE.txt, back it up with them),
 hero.jpg (default hero background image),
 savika-hero.jpg (Savika per-tenant branding hero image),
 demo-hero.jpg (Demo Fleet per-tenant branding hero image).
