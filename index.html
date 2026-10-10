@@ -4043,6 +4043,73 @@ async function parseFreightExcel(file){
   }
 }
 
+// CPK fuel fix B3: the one "check and save" end of an Engen PDF read.
+//   fills         [{date,plateRead,odometer,litres,amount,merchant,isCompetitor,txnNo,source}]
+//   feeList       [{plate,date,amount}] — EDC ADMIN fee rows, never fills
+//   plateSums     {PLATE:{fillC,litC,feeC,feeN,subN,subLitC,subAmtC}} — cents
+//                 (litres x100) read per plate, for the SUBTOTAL check
+//   scheduleTotal the printed Schedule Total, or null
+//   headerData    {scheduleDate,accountNo,fleetNo} or null
+// Logs the totals and per-plate checks, drops fills already uploaded
+// (upload_ids), then saves. Errors go up to the caller's catch.
+async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename}){
+  const money=x=>parseFloat(String(x??'').replace(/[R,\s]/g,''));
+  const cents=x=>Math.round((money(x)||0)*100);
+  // CPK fuel fix B2: counts and a yes/no only (no plates or figures) — lets
+  // a re-upload that ends "already fully uploaded" still show nothing was dropped.
+  const feeCents=feeList.reduce((s,f)=>s+Math.round(f.amount*100),0);
+  const fees={count:feeList.length,total:feeCents/100,rows:feeList};
+  const fillCents=fills.reduce((s,f)=>s+cents(f.amount),0);
+  const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+feeCents===Math.round(scheduleTotal*100)?'yes':'NO');
+  console.log(`[FleetDesk] PDF read: ${fills.length} fills, ${fees.count} fees, fills + fees = Schedule Total: ${totalsMatch}`);
+  // Per-plate check against the printed SUBTOTAL lines (plates named here,
+  // in the browser console only — Sentry keeps no console breadcrumbs).
+  // Block 4's preview will show the same list as "Needs you".
+  const statementMismatches=[];
+  Object.entries(plateSums).forEach(([p,s])=>{
+    if(!s.subN){statementMismatches.push(`${p} (no SUBTOTAL read)`);return;}
+    const why=[];
+    if(s.fillC+s.feeC!==s.subAmtC)why.push('amount');
+    if(s.litC+100*s.feeN!==s.subLitC)why.push('litres');
+    if(why.length)statementMismatches.push(`${p} (${why.join(' + ')})`);
+  });
+  if(statementMismatches.length)console.warn(`[FleetDesk] Statement check: ${statementMismatches.length} of ${Object.keys(plateSums).length} plates don't match the statement: ${statementMismatches.join(', ')}`);
+  else console.log(`[FleetDesk] Statement check: all ${Object.keys(plateSums).length} plates match the statement`);
+
+  const vehicles=fillsToVehicles(fills);
+  if(vehicles.length===0){
+    hideLoading();
+    showErrorBanner('Could not extract any vehicle data from this PDF.\n\nPlease check your internet connection and try again.');
+    return;
+  }
+
+  // Filter-based deduplication: skip already-seen transactions so partial re-uploads work correctly
+  const existingEngenIds=await fetchUploadIdsFromDb('engen');
+  const newVehicles=[];
+  const newEngenIds=[];
+  vehicles.forEach(v=>{
+    const newTxs=v.transactions.filter(tx=>!existingEngenIds.has(`${tx.date}|${v.plate}|${tx.litres.toFixed(2)}`));
+    if(newTxs.length>0){
+      newVehicles.push({...v,transactions:newTxs});
+      newTxs.forEach(tx=>newEngenIds.push(`${tx.date}|${v.plate}|${tx.litres.toFixed(2)}`));
+    }
+  });
+  if(newVehicles.length===0){
+    hideLoading();
+    alert('This report has already been fully uploaded. Please check your upload history.');
+    return;
+  }
+
+  finaliseAndSave({
+    scheduleDate:headerData?.scheduleDate||'',
+    customer:TENANT?.display_name||'—',
+    accountNo:headerData?.accountNo||'—',
+    fleetNo:headerData?.fleetNo||'—',
+    scheduleTotal,fees,
+    filename,sources:['Engen'],vehicles:newVehicles
+  },newEngenIds,[]);
+}
+
 async function extractWithAI(base64Data,filename){
   updateLoading('Detecting PDF size…','Splitting into chunks for processing');
   try{
@@ -4269,59 +4336,7 @@ async function extractWithAI(base64Data,filename){
       addRows(short[0],o);
     }
 
-    // CPK fuel fix B2: counts and a yes/no only (no plates or figures) — lets
-    // a re-upload that ends "already fully uploaded" still show nothing was dropped.
-    const feeCents=feeList.reduce((s,f)=>s+Math.round(f.amount*100),0);
-    const fees={count:feeList.length,total:feeCents/100,rows:feeList};
-    const fillCents=fills.reduce((s,f)=>s+cents(f.amount),0);
-    const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+feeCents===Math.round(scheduleTotal*100)?'yes':'NO');
-    console.log(`[FleetDesk] PDF read: ${fills.length} fills, ${fees.count} fees, fills + fees = Schedule Total: ${totalsMatch}`);
-    // Per-plate check against the printed SUBTOTAL lines (plates named here,
-    // in the browser console only — Sentry keeps no console breadcrumbs).
-    // Block 4's preview will show the same list as "Needs you".
-    const statementMismatches=[];
-    Object.entries(plateSums).forEach(([p,s])=>{
-      if(!s.subN){statementMismatches.push(`${p} (no SUBTOTAL read)`);return;}
-      const why=[];
-      if(s.fillC+s.feeC!==s.subAmtC)why.push('amount');
-      if(s.litC+100*s.feeN!==s.subLitC)why.push('litres');
-      if(why.length)statementMismatches.push(`${p} (${why.join(' + ')})`);
-    });
-    if(statementMismatches.length)console.warn(`[FleetDesk] Statement check: ${statementMismatches.length} of ${Object.keys(plateSums).length} plates don't match the statement: ${statementMismatches.join(', ')}`);
-    else console.log(`[FleetDesk] Statement check: all ${Object.keys(plateSums).length} plates match the statement`);
-
-    const vehicles=fillsToVehicles(fills);
-    if(vehicles.length===0){
-      hideLoading();
-      showErrorBanner('Could not extract any vehicle data from this PDF.\n\nPlease check your internet connection and try again.');
-      return;
-    }
-
-    // Filter-based deduplication: skip already-seen transactions so partial re-uploads work correctly
-    const existingEngenIds=await fetchUploadIdsFromDb('engen');
-    const newVehicles=[];
-    const newEngenIds=[];
-    vehicles.forEach(v=>{
-      const newTxs=v.transactions.filter(tx=>!existingEngenIds.has(`${tx.date}|${v.plate}|${tx.litres.toFixed(2)}`));
-      if(newTxs.length>0){
-        newVehicles.push({...v,transactions:newTxs});
-        newTxs.forEach(tx=>newEngenIds.push(`${tx.date}|${v.plate}|${tx.litres.toFixed(2)}`));
-      }
-    });
-    if(newVehicles.length===0){
-      hideLoading();
-      alert('This report has already been fully uploaded. Please check your upload history.');
-      return;
-    }
-
-    finaliseAndSave({
-      scheduleDate:headerData?.scheduleDate||'',
-      customer:TENANT?.display_name||'—',
-      accountNo:headerData?.accountNo||'—',
-      fleetNo:headerData?.fleetNo||'—',
-      scheduleTotal,fees,
-      filename,sources:['Engen'],vehicles:newVehicles
-    },newEngenIds,[]);
+    await checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename});
 
   }catch(err){
     hideLoading();
