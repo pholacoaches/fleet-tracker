@@ -3754,12 +3754,29 @@ function fillsToVehicles(fills){
   return vehicles;
 }
 
+// CPK fuel fix B3: pdf.js (pdfjs-dist 6.3.289 legacy build, Apache-2.0, see
+// pdfjs-LICENSE.txt) reads an Engen statement's own text in the browser.
+// Loaded only when a statement upload starts, never at page load, and kept
+// out of the sw.js offline list. A failed load is not kept, so the next
+// upload tries again; the caller falls back to the AI.
+let pdfjsLoading=null;
+function loadPdfJs(){
+  if(!pdfjsLoading){
+    pdfjsLoading=import('./pdfjs.min.mjs').then(lib=>{
+      lib.GlobalWorkerOptions.workerSrc=new URL('pdfjs.worker.min.mjs',location.href).href;
+      return lib;
+    }).catch(err=>{pdfjsLoading=null;throw err;});
+  }
+  return pdfjsLoading;
+}
+
 // CPK fuel fix B2: the one upload path — the file button and drag-and-drop
 // both come here.
 function uploadFile(file){
   if(!guardWrite())return;
   const ext=file.name.split('.').pop().toLowerCase();
   if(ext==='pdf'){
+    loadPdfJs().catch(()=>{}); // B3: start loading now; not used yet
     showLoading('Reading PDF...','Sending to AI for extraction');
     const reader=new FileReader();
     reader.onload=async(e)=>{await extractWithAI(e.target.result.split(',')[1],file.name);};
