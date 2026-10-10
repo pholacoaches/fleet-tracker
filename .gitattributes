@@ -1,0 +1,8 @@
+# Pinned third-party library files: git must never change their bytes
+# (no line-ending conversion), so their hashes always match the published ones.
+pdfjs.min.mjs -text
+pdfjs.worker.min.mjs -text
+pdfjs-LICENSE.txt -text
+xlsx.full.min.js -text
+pdf-lib.min.js -text
+sentry.bundle.min.js -text
