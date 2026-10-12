@@ -256,6 +256,21 @@
         });
       }catch(e){}
     },
+    // CPK fuel fix B3: a note, not an error (level warning) — e.g. why a PDF
+    // statement was read with the AI instead of from its own text. `message`
+    // must be a fixed phrase; it is still scrubbed, and the tenant tag is
+    // left off this event.
+    reportNote:function(message){
+      if(!ready)return;
+      try{
+        S.withScope(function(scope){
+          scope.setLevel('warning');
+          scope.setFingerprint(['note',String(message)]);
+          scope.addEventProcessor(function(event){if(event.tags)delete event.tags.tenant;return event;});
+          S.captureMessage(String(message));
+        });
+      }catch(e){}
+    },
     // Console test hook. FleetDesk.testSentry() throws a genuine uncaught
     // error from a timer (an error thrown directly in the console never
     // reaches the global handler); FleetDesk.testSentry('rejection') fires an

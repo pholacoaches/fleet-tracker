@@ -3937,7 +3937,45 @@ function parseEngenPages(pages){
   }
   if((summary.admin??0)!==feeC)return fail('the Fees total does not match');
   if(summary.nonVat!=null&&summary.nonVat!==foot.sched)return fail('NON-VATABLE does not equal the Schedule Total');
-  return{ok:true,header,fills,fees:{count:feeRows.length,total:feeC/100,rows:feeRows},scheduleTotal:foot.sched/100,plates:plates.size};
+  // Per-plate sums in the shape checkAndSaveEngen checks.
+  const plateSums={};
+  for(const p of plates.values())plateSums[p.plate]={fillC:p.fillC,litC:p.litC,feeC:p.feeC,feeN:p.feeN,subN:1,subLitC:p.sub.lit,subAmtC:p.sub.amt};
+  return{ok:true,header,fills,fees:{count:feeRows.length,total:feeC/100,rows:feeRows},scheduleTotal:foot.sched/100,plates:plates.size,plateSums};
+}
+
+// CPK fuel fix B3: every PDF statement upload. An Engen Schedule of Purchases
+// is read from its own text on this device — nothing is sent to the Worker or
+// the AI. Anything else (a scan, another layout, a failed check, pdf.js not
+// loading, an old browser, too slow) goes to the AI path, which runs the same
+// checks. The reason goes to the console, and as a reason-only note to Sentry.
+const PDF_TEXT_TIMEOUT_MS=30000;
+async function readStatementPdf(file){
+  showLoading('Reading PDF...','Reading the statement on this device');
+  let text;
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    text=await Promise.race([
+      readEngenText(bytes),
+      new Promise(r=>setTimeout(()=>r({ok:false,reason:'the text reader took too long'}),PDF_TEXT_TIMEOUT_MS))
+    ]);
+  }catch(e){text={ok:false,reason:'the text reader stopped'};}
+  if(text.ok){
+    try{
+      await checkAndSaveEngen({fills:text.fills,feeList:text.fees.rows,plateSums:text.plateSums,
+        scheduleTotal:text.scheduleTotal,headerData:text.header,filename:file.name,how:'text'});
+    }catch(err){
+      hideLoading();
+      console.error(err);
+      showErrorBanner('Error processing PDF:\n\n'+err.message+'\n\nPlease check your internet connection and try again.');
+    }
+    return;
+  }
+  console.log(`[FleetDesk] PDF text reader not used — ${text.reason}${text.page?` (page ${text.page})`:''} — reading with AI`);
+  window.FleetDesk?.reportNote?.('PDF read with AI: '+text.reason);
+  updateLoading('Reading PDF with AI...','This statement could not be read directly — sending it to AI');
+  const reader=new FileReader();
+  reader.onload=async(e)=>{await extractWithAI(e.target.result.split(',')[1],file.name);};
+  reader.readAsDataURL(file);
 }
 
 // CPK fuel fix B2: the one upload path — the file button and drag-and-drop
@@ -3946,11 +3984,7 @@ function uploadFile(file){
   if(!guardWrite())return;
   const ext=file.name.split('.').pop().toLowerCase();
   if(ext==='pdf'){
-    loadPdfJs().catch(()=>{}); // B3: start loading now; not used yet
-    showLoading('Reading PDF...','Sending to AI for extraction');
-    const reader=new FileReader();
-    reader.onload=async(e)=>{await extractWithAI(e.target.result.split(',')[1],file.name);};
-    reader.readAsDataURL(file);
+    readStatementPdf(file);
   }else if(ext==='xlsx'){
     parseFreightExcel(file);
   }else{
@@ -4050,9 +4084,10 @@ async function parseFreightExcel(file){
 //                 (litres x100) read per plate, for the SUBTOTAL check
 //   scheduleTotal the printed Schedule Total, or null
 //   headerData    {scheduleDate,accountNo,fleetNo} or null
+//   how           'text' or 'AI' — which reader, for the console line
 // Logs the totals and per-plate checks, drops fills already uploaded
 // (upload_ids), then saves. Errors go up to the caller's catch.
-async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename}){
+async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how}){
   const money=x=>parseFloat(String(x??'').replace(/[R,\s]/g,''));
   const cents=x=>Math.round((money(x)||0)*100);
   // CPK fuel fix B2: counts and a yes/no only (no plates or figures) — lets
@@ -4061,7 +4096,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   const fees={count:feeList.length,total:feeCents/100,rows:feeList};
   const fillCents=fills.reduce((s,f)=>s+cents(f.amount),0);
   const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+feeCents===Math.round(scheduleTotal*100)?'yes':'NO');
-  console.log(`[FleetDesk] PDF read: ${fills.length} fills, ${fees.count} fees, fills + fees = Schedule Total: ${totalsMatch}`);
+  console.log(`[FleetDesk] PDF read (${how}): ${fills.length} fills, ${fees.count} fees, fills + fees = Schedule Total: ${totalsMatch}`);
   // Per-plate check against the printed SUBTOTAL lines (plates named here,
   // in the browser console only — Sentry keeps no console breadcrumbs).
   // Block 4's preview will show the same list as "Needs you".
@@ -4336,7 +4371,7 @@ async function extractWithAI(base64Data,filename){
       addRows(short[0],o);
     }
 
-    await checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename});
+    await checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how:'AI'});
 
   }catch(err){
     hideLoading();
