@@ -4028,6 +4028,100 @@ function parseTrojanRef(ref){
   return{kind:'unknown'};
 }
 
+// CPK fuel fix B3: a Trojan account export read with fixed rules — no AI.
+// rows = XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:''}), read
+// WITHOUT cellDates, so each Date stays the raw Excel serial: the date and
+// time are taken from it as printed, with no timezone shift.
+// Layout: the header row (exact column names below), a "Running Total" row
+// (opening balance), one row per purchase or payment with its running
+// Balance, then footer rows ("---- Period Subtotal", "Total:") left empty.
+//   payment   store TRJO0003, "Payment:" — skipped (still in the Balance check)
+//   purchase  store TRJO0001, "Purchase: Ref.:<ref> Pump:<n> Ref.:Diesel 50ppm"
+//   reversal  a purchase with negative litres (e.g. "MOVED TO …"): it and the
+//             ONE fill with the same litres and price (opposite sign) are both
+//             dropped, with a note; no single exact match -> "Check before saving"
+//   A fill whose Ref gives no plate (no Ref, a name only, not understood) is
+//   a "Check before saving" item — no plate is guessed.
+// Checks: every Balance = the Balance before + its Value; opening + every
+// Value = final Balance; Invoice# never repeats; Value within R0.50 of Qty x
+// Price (the price is printed rounded). amount = the Value column.
+// Anything unknown (column, row, store, product, number) ->
+// {ok:false,reason,row} (row = spreadsheet row number). On success:
+// {ok:true,fills,checkItems:[{row,reason,fill}],notes,payments:{count,total},
+//  balance:{opening,final},zeroOdometer} — fills in the Engen fill shape.
+const TROJAN_COLUMNS=['Date','Invoice#','Store','Description','Qty','Price','Odo Meter','Odo Variance','Mileage','Value','Balance'];
+function isTrojanSheet(rows){
+  return Array.isArray(rows?.[0])&&TROJAN_COLUMNS.every((h,i)=>String(rows[0][i]??'').trim()===h);
+}
+function readTrojanSheet(rows){
+  const fail=(reason,row)=>({ok:false,reason,row});
+  if(!isTrojanSheet(rows))return fail('columns not as expected (not a Trojan account export)',1);
+  if(rows[0].slice(TROJAN_COLUMNS.length).some(v=>String(v??'').trim()))return fail('an extra column',1);
+  const txt=v=>String(v??'').trim();
+  const cents=v=>{const t=txt(v).replace(/,/g,'');return /^-?\d+(\.\d+)?$/.test(t)?Math.round(parseFloat(t)*100):NaN;};
+  const pad=n=>String(n).padStart(2,'0');
+  const blank=r=>!r||r.every(v=>!txt(v));
+  if(txt(rows[1]?.[3])!=='Running Total'||isNaN(cents(rows[1][10])))return fail('opening "Running Total" row not found',2);
+  const opening=cents(rows[1][10]);
+  let bal=opening,valueSum=0,inFooter=false;
+  const seen=new Set(),buys=[],payments={count:0,total:0};
+  for(let i=2;i<rows.length;i++){
+    const r=rows[i],row=i+1;
+    if(blank(r))continue;
+    const[date,inv,store,desc,qty,price,odo,,,value,balance]=r.map(txt);
+    if(/^-+ Period Subtotal/.test(desc)||r.some(v=>txt(v)==='Total:')){
+      // Footer: its total cells are printed empty; any figure there is a layout we do not know.
+      if(!isNaN(cents(value))||!isNaN(cents(balance)))return fail('footer totals present (layout not known)',row);
+      inFooter=true;continue;
+    }
+    if(inFooter)return fail('a row after the footer',row);
+    if(typeof r[0]!=='number'||!(r[0]>0))return fail('a date not understood',row);
+    const v=cents(value),b=cents(balance);
+    if(isNaN(v)||isNaN(b))return fail('a Value or Balance not understood',row);
+    if(bal+v!==b)return fail('the running Balance does not add up',row);
+    bal=b;valueSum+=v;
+    if(!inv)return fail('a row with no Invoice#',row);
+    if(seen.has(inv))return fail('an Invoice# appears twice',row);
+    seen.add(inv);
+    if(store==='TRJO0003'&&desc==='Payment:'){payments.count++;payments.total+=v;continue;}
+    if(store!=='TRJO0001')return fail('a store code not known',row);
+    const m=desc.match(/^Purchase: (?:Ref\.:(.*?) )?Pump:\d+ Ref\.:(.+)$/);
+    if(!m)return fail('a Description not understood',row);
+    if(m[2]!=='Diesel 50ppm')return fail('a product other than diesel',row);
+    const q=cents(qty),p=parseFloat(txt(price).replace(/,/g,''));
+    if(isNaN(q)||!q||!isFinite(p)||!/^-?[\d,]+\.\d+$/.test(price))return fail('a Qty or Price not understood',row);
+    if(Math.abs(q*p/100+v/100)>0.5)return fail('a Value does not match Qty x Price',row);
+    const om=odo.match(/^([\d,]+)(?:\.\d+)? Km$/);
+    if(!om)return fail('an odometer not understood',row);
+    const ref=parseTrojanRef(m[1]);
+    if(ref.kind==='reversal'&&q>0)return fail('a MOVED row with positive litres',row);
+    const mins=Math.round(r[0]*1440),d=new Date(Date.UTC(1899,11,30)+mins*60000);
+    buys.push({row,q,priceKey:Math.round(p*1000),v,ref,fill:{
+      date:`${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}.${d.getUTCFullYear()}`,time:`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`,
+      plateRead:ref.kind==='plate'?ref.plate:'',odometer:parseInt(om[1].replace(/,/g,''),10),
+      litres:q/100,amount:-v/100,merchant:'Trojan',isCompetitor:false,txnNo:inv,source:'Trojan'}});
+  }
+  if(!inFooter)return fail('footer not found (the file may be cut short)');
+  if(opening+valueSum!==bal)return fail('opening + every Value does not equal the final Balance');
+  // Reversals: drop it and its ONE exact opposite fill; otherwise ask.
+  const notes=[],checkItems=[],dropped=new Set();
+  const pretty=l=>l.toLowerCase().replace(/\bto\s+(.+)$/,(x,place)=>'to '+place.replace(/\b\w/g,ch=>ch.toUpperCase()));
+  buys.filter(x=>x.q<0).forEach(rev=>{
+    dropped.add(rev);
+    const match=buys.filter(x=>x.q===-rev.q&&x.priceKey===rev.priceKey&&x.v===-rev.v&&!dropped.has(x));
+    const why=rev.ref.kind==='reversal'?pretty(rev.ref.label):'no reason given';
+    if(match.length===1){dropped.add(match[0]);notes.push(`1 fill reversed (${why}), not counted`);}
+    else checkItems.push({row:rev.row,reason:`a reversal (${why}) with ${match.length?'more than one':'no'} exact matching fill`,fill:rev.fill});
+  });
+  const fills=[];
+  buys.filter(x=>!dropped.has(x)).forEach(x=>{
+    if(x.ref.kind==='plate'){fills.push(x.fill);return;}
+    checkItems.push({row:x.row,reason:{none:'a fill with no Ref',label:'a fill with a name but no plate',unknown:'a fill whose Ref is not understood'}[x.ref.kind]||'a fill with no plate',fill:x.fill});
+  });
+  return{ok:true,fills,checkItems,notes,payments:{count:payments.count,total:payments.total/100},
+    balance:{opening:opening/100,final:bal/100},zeroOdometer:fills.filter(f=>!f.odometer).length};
+}
+
 async function parseFreightExcel(file){
   showLoading('Reading Excel file...','Parsing Excel report');
   try{
