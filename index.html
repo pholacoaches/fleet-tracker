@@ -3992,6 +3992,42 @@ function uploadFile(file){
   }
 }
 
+// CPK fuel fix B3: a Trojan account "Ref" (typed by the pump attendant) ->
+// plate / fleet number. Spaces are ignored and case does not matter.
+//   plate                AB12CDGP, XYZ123MP
+//   plate + fleet no     123-AB12CDGP  AB12CDGP-123  123/AB12CDGP  AB12CDGP/123
+//                        AB12CDGP.123  123.AB12CDGP  AB12CDGP[123]  123[AB12CDGP]
+//                        123AB12CDGP  AB12CDGP123 (run together)
+//   plate + name label   AB12CDGP/TECH2  TORNEO-AB12CDGP — the label is ignored
+//   reversal label       MOVED TO … (on a negative-litre row)
+// Returns {kind:'plate',plate,fleet} (fleet '' when none), {kind:'none'},
+// {kind:'label',label} (a name with no plate), {kind:'reversal',label} or
+// {kind:'unknown'} — never a guessed plate.
+function parseTrojanRef(ref){
+  const raw=String(ref??'').trim().toUpperCase();
+  if(!raw)return{kind:'none'};
+  if(/^MOVED\b/.test(raw))return{kind:'reversal',label:raw.replace(/\s+/g,' ')};
+  const r=raw.replace(/\s+/g,'');
+  // A name label starts with a letter and has no run of 2+ digits (TECH2,
+  // TORNEO) — so a broken plate or number is never taken for a label.
+  const PLATE=/^[A-Z]{2,3}\d{2,3}[A-Z]{2,4}$/,FLEET=/^\d{3,4}$/,LABEL=/^[A-Z](?!.*\d\d)[A-Z0-9]*$/;
+  if(PLATE.test(r))return{kind:'plate',plate:r,fleet:''};
+  let m=r.match(/^(\d{3,4})([A-Z]{2,3}\d{2,3}[A-Z]{2,4})$/)||r.match(/^([A-Z]{2,3}\d{2,3}[A-Z]{2,4})(\d{3,4})$/);
+  if(m){const[a,b]=[m[1],m[2]];return FLEET.test(a)?{kind:'plate',plate:b,fleet:a}:{kind:'plate',plate:a,fleet:b};}
+  m=r.match(/^([A-Z0-9]+)\[([A-Z0-9]+)\]$/)||r.match(/^([A-Z0-9]+)[-\/.]([A-Z0-9]+)$/);
+  if(m){
+    const[a,b]=[m[1],m[2]];
+    if(PLATE.test(a)&&FLEET.test(b))return{kind:'plate',plate:a,fleet:b};
+    if(FLEET.test(a)&&PLATE.test(b))return{kind:'plate',plate:b,fleet:a};
+    // A name label with the plate: the plate counts, the label is ignored.
+    if(PLATE.test(a)&&LABEL.test(b)&&!PLATE.test(b))return{kind:'plate',plate:a,fleet:''};
+    if(PLATE.test(b)&&LABEL.test(a)&&!PLATE.test(a))return{kind:'plate',plate:b,fleet:''};
+    return{kind:'unknown'};
+  }
+  if(LABEL.test(r)&&!FLEET.test(r))return{kind:'label',label:r};
+  return{kind:'unknown'};
+}
+
 async function parseFreightExcel(file){
   showLoading('Reading Excel file...','Parsing Excel report');
   try{
