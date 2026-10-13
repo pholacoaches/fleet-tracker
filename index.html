@@ -3992,21 +3992,25 @@ function uploadFile(file){
   }
 }
 
-// CPK fuel fix B3: an Excel statement whose header row is a Trojan account
-// export goes to readTrojanSheet; every other Excel file goes to
-// parseFreightExcel exactly as before (it reads the file itself). The Trojan
-// path is read-only for now: nothing is saved or sent anywhere — saving comes
-// with the upload preview (Block 4).
+// CPK fuel fix B3: an Excel statement with a sheet that is — or looks like —
+// a Trojan account export goes to readTrojanSheet (an exact header wins; a
+// look-alike is refused there with the reason). Every other Excel file goes
+// to parseFreightExcel exactly as before (it reads the file itself). The
+// Trojan path is read-only for now: nothing is saved or sent anywhere —
+// saving comes with the upload preview (Block 4).
 async function readExcelStatement(file){
   let rows=null;
   try{
     if(typeof XLSX!=='undefined'){
       // No cellDates: Trojan dates stay raw Excel serials (no timezone shift).
       const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+      let lookAlike=null;
       for(const n of wb.SheetNames){
         const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
         if(isTrojanSheet(r)){rows=r;break;}
+        if(!lookAlike&&looksLikeTrojan(r))lookAlike=r;
       }
+      rows=rows||lookAlike;
     }
   }catch(e){rows=null;}
   if(!rows){parseFreightExcel(file);return;}
@@ -4085,10 +4089,25 @@ const TROJAN_COLUMNS=['Date','Invoice#','Store','Description','Qty','Price','Odo
 function isTrojanSheet(rows){
   return Array.isArray(rows?.[0])&&TROJAN_COLUMNS.every((h,i)=>String(rows[0][i]??'').trim()===h);
 }
+// Looks like a Trojan export even if a column was renamed, moved, added or
+// removed: 6+ of the Trojan column names in the first row, or a Trojan store
+// code (TRJO0001) in the first 20 rows. Such a sheet is never sent to the
+// Freight reader — readTrojanSheet refuses it with the reason.
+function looksLikeTrojan(rows){
+  if(!Array.isArray(rows))return false;
+  const first=(rows[0]||[]).map(v=>String(v??'').trim());
+  if(TROJAN_COLUMNS.filter(h=>first.includes(h)).length>=6)return true;
+  return rows.slice(0,20).some(r=>Array.isArray(r)&&r.some(v=>/^TRJO\d{4}$/.test(String(v??'').trim())));
+}
 function readTrojanSheet(rows){
   const fail=(reason,row)=>({ok:false,reason,row});
-  if(!isTrojanSheet(rows))return fail('columns not as expected (not a Trojan account export)',1);
-  if(rows[0].slice(TROJAN_COLUMNS.length).some(v=>String(v??'').trim()))return fail('an extra column',1);
+  if(!isTrojanSheet(rows)){
+    const first=(Array.isArray(rows?.[0])?rows[0]:[]).map(v=>String(v??'').trim().slice(0,40));
+    const i=TROJAN_COLUMNS.findIndex((h,k)=>first[k]!==h);
+    return fail(`a Trojan column was renamed or moved (expected '${TROJAN_COLUMNS[i]}', found ${first[i]?`'${first[i]}'`:'nothing'})`,1);
+  }
+  const extra=rows[0].slice(TROJAN_COLUMNS.length).map(v=>String(v??'').trim()).find(Boolean);
+  if(extra)return fail(`an extra column ('${extra}')`,1);
   const txt=v=>String(v??'').trim();
   const cents=v=>{const t=txt(v).replace(/,/g,'');return /^-?\d+(\.\d+)?$/.test(t)?Math.round(parseFloat(t)*100):NaN;};
   const pad=n=>String(n).padStart(2,'0');
