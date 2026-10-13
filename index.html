@@ -1435,7 +1435,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
   </div>
 </div>
 
-<input type="file" id="fileInput" accept=".pdf,.xlsx" onchange="handleFileUpload(event)">
+<input type="file" id="fileInput" accept=".pdf,.xlsx,.xlsb" onchange="handleFileUpload(event)">
 
 <div class="loading-overlay hidden" id="loadingOverlay">
   <div class="loading-spinner"></div>
@@ -3985,11 +3985,43 @@ function uploadFile(file){
   const ext=file.name.split('.').pop().toLowerCase();
   if(ext==='pdf'){
     readStatementPdf(file);
-  }else if(ext==='xlsx'){
-    parseFreightExcel(file);
+  }else if(ext==='xlsx'||ext==='xlsb'){
+    readExcelStatement(file);
   }else{
-    alert('Unsupported file type. Please upload a PDF or XLSX fuel statement.');
+    alert('Unsupported file type. Please upload a PDF, XLSX or XLSB fuel statement.');
   }
+}
+
+// CPK fuel fix B3: an Excel statement whose header row is a Trojan account
+// export goes to readTrojanSheet; every other Excel file goes to
+// parseFreightExcel exactly as before (it reads the file itself). The Trojan
+// path is read-only for now: nothing is saved or sent anywhere — saving comes
+// with the upload preview (Block 4).
+async function readExcelStatement(file){
+  let rows=null;
+  try{
+    if(typeof XLSX!=='undefined'){
+      // No cellDates: Trojan dates stay raw Excel serials (no timezone shift).
+      const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+      for(const n of wb.SheetNames){
+        const r=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});
+        if(isTrojanSheet(r)){rows=r;break;}
+      }
+    }
+  }catch(e){rows=null;}
+  if(!rows){parseFreightExcel(file);return;}
+  showLoading('Reading Excel file...','Reading the Trojan statement');
+  let r;
+  try{r=readTrojanSheet(rows);}catch(e){r={ok:false,reason:'the Trojan reader stopped'};}
+  hideLoading();
+  // Counts and the reason only — no plates or amounts.
+  if(!r.ok){
+    console.warn(`[FleetDesk] Trojan read: refused — ${r.reason}${r.row?` (row ${r.row})`:''}`);
+    showErrorBanner(`This Trojan statement could not be read: ${r.reason}${r.row?` (row ${r.row})`:''}.\n\nNothing was saved.`);
+    return;
+  }
+  console.log(`[FleetDesk] Trojan read: ${r.fills.length} fills, ${r.checkItems.length} to check, ${r.notes.length} reversed fill(s) not counted, ${r.payments.count} payments skipped, Balance check: yes`);
+  alert(`Trojan statement read: ${r.fills.length} fills, ${r.checkItems.length} to check. Saving comes with the upload preview - nothing was saved.`);
 }
 
 // CPK fuel fix B3: a Trojan account "Ref" (typed by the pump attendant) ->
