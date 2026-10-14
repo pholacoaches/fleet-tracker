@@ -4336,16 +4336,35 @@ async function parseFreightExcel(file){
 //   fills        new fills with a plate (fill shape of fillsToVehicles)
 //   alreadySaved fills dropped because an earlier upload saved them
 //   totals       {state:'ok'|'fail'|'none', text}
-//   mismatches   [plate] whose printed SUBTOTAL doesn't match (AI path)
-//   plateChoices [{reason, fill}] — no plate read: pick a vehicle or skip it
+//   mismatches   [plate] whose printed SUBTOTAL doesn't match (fixed list)
+//   plateCheck   {sums, groups} — instead of mismatches, the per-plate check
+//                redone live: sums as plateMismatches(); groups = rows with no
+//                plate heading [{label, fills, fees, sums:{fillC,litC,feeC,feeN}}],
+//                each ONE plate choice; the chosen plate gets its fills + fees
+//   plateChoices [{reason, fill, ref}] — no plate read: pick a vehicle or skip it
 //   notCounted   [text] e.g. payments skipped, a reversed fill
 //   saveOffNote  '' or why Save stays off for this kind of file
 // returns {source,how,filename,ownMonth,totals,notCounted,info,items,blocks,fills}
-//   items  [{id,kind,text,required,fill}]: kind 'plate' (Save waits for a
-//          choice), 'mismatch' / 'period' (Save off), 'odometer' (optional,
-//          Block 7)
+//   items  [{id,kind,text,required,fill|fills}]: kind 'plate' (Save waits for
+//          a choice), 'period' (Save off), 'odometer' (optional, Block 7).
+//          Plates that don't match come from previewSummary (live).
 //   blocks [text] — why Save is off whatever is chosen
 const PREVIEW_SKIP='__skip__';
+const MISMATCH_BLOCK="Some plates don't match the statement. Nothing can be saved — please upload the file again.";
+// Per-plate statement check: each plate's fills + fees must equal its printed
+// SUBTOTAL (litres: +1.00 per fee row). sums = {PLATE:{fillC,litC,feeC,feeN,
+// subN,subLitC,subAmtC}} in cents. Returns ["PLATE (amount + litres)", …].
+function plateMismatches(sums){
+  const out=[];
+  Object.entries(sums||{}).forEach(([p,s])=>{
+    if(!s.subN){out.push(`${p} (no SUBTOTAL read)`);return;}
+    const why=[];
+    if(s.fillC+s.feeC!==s.subAmtC)why.push('amount');
+    if(s.litC+100*s.feeN!==s.subLitC)why.push('litres');
+    if(why.length)out.push(`${p} (${why.join(' + ')})`);
+  });
+  return out;
+}
 function monthLabel(mmYYYY){
   const[m,y]=String(mmYYYY||'').split('.');
   const names=['January','February','March','April','May','June','July','August','September','October','November','December'];
@@ -4353,15 +4372,17 @@ function monthLabel(mmYYYY){
 }
 function buildUploadPreview(input){
   const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
-    totals={state:'none',text:''},mismatches=[],plateChoices=[],notCounted=[],saveOffNote=''}=input;
+    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote=''}=input;
   const monthOf=f=>String(f.date||'').slice(3);
   let prevMonth='';
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
   const items=[],blocks=[],info=[],nc=[...notCounted];
   let n=0;const id=()=>'i'+(++n);
   plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
-  mismatches.forEach(p=>items.push({id:id(),kind:'mismatch',required:true,text:`${p} doesn't match the statement`}));
-  const all=[...fills,...plateChoices.map(c=>c.fill)];
+  const groups=plateCheck?.groups||[];
+  groups.forEach(g=>items.push({id:id(),kind:'plate',required:true,fills:g.fills,fees:g.fees,sums:g.sums,
+    text:`${g.label}: ${g.fills.length} fill${g.fills.length===1?'':'s'}${g.fees.length?` + ${g.fees.length} admin fee${g.fees.length===1?'':'s'}`:''} with no plate heading`}));
+  const all=[...fills,...plateChoices.map(c=>c.fill),...groups.flatMap(g=>g.fills)];
   if(periodCheck&&ownMonth){
     const before=all.filter(f=>monthOf(f)===prevMonth);
     if(before.length&&prevMonthOk)info.push(`${before.length} fill${before.length===1?'':'s'} from ${monthLabel(prevMonth)} (the month before) — saved with this statement`);
@@ -4372,25 +4393,37 @@ function buildUploadPreview(input){
     items.push({id:id(),kind:'odometer',required:false,fill:f,text:'no odometer reading (checked in a later update)'}));
   if(alreadySaved>0)nc.unshift(`${alreadySaved} already saved, not counted`);
   if(totals.state==='fail')blocks.push("The totals don't match the statement. Nothing can be saved — please upload the file again.");
-  if(mismatches.length)blocks.push("Some plates don't match the statement. Nothing can be saved — please upload the file again.");
+  if(!plateCheck&&mismatches.length)blocks.push(MISMATCH_BLOCK);
   const outside=items.filter(i=>i.kind==='period').length;
   if(outside)blocks.push(`${outside} fill${outside===1?' is':'s are'} dated outside ${monthLabel(ownMonth)}. Saving these comes in a later update.`);
   if(saveOffNote)blocks.push(saveOffNote);
   if(!all.length)blocks.push('Nothing new to save — everything in this file is already saved.');
-  return{source,how,filename,ownMonth,totals,notCounted:nc,info,items,blocks,fills};
+  return{source,how,filename,ownMonth,totals,notCounted:nc,info,items,blocks,fills,
+    mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null};
 }
 // Live recount for the preview: choices = {itemId: plate | PREVIEW_SKIP}.
 // Returns the fills Save would save (choices applied), the counts and month
 // split, how many plate choices are still open, and whether Save may run.
 function previewSummary(preview,choices={}){
-  const out=[...preview.fills];
+  const out=[...preview.fills],fees=[];
+  // Live per-plate check: a chosen plate gets the group's fills + fees.
+  const sums=preview.plateSums?Object.fromEntries(Object.entries(preview.plateSums).map(([p,s])=>[p,{...s}])):null;
   let open=0,skipped=0;
   preview.items.filter(i=>i.kind==='plate').forEach(i=>{
     const c=choices[i.id];
-    if(!c)open++;
-    else if(c===PREVIEW_SKIP)skipped++;
-    else out.push({...i.fill,plateRead:String(c).trim().toUpperCase()});
+    if(!c){open++;return;}
+    if(c===PREVIEW_SKIP){skipped++;return;}
+    const plate=String(c).trim().toUpperCase();
+    (i.fills||[i.fill]).forEach(f=>out.push({...f,plateRead:plate}));
+    (i.fees||[]).forEach(f=>fees.push({plate,date:f.date,amount:f.amount}));
+    if(sums&&i.sums){
+      const s=sums[plate]||(sums[plate]={fillC:0,litC:0,feeC:0,feeN:0,subN:0,subLitC:0,subAmtC:0});
+      s.fillC+=i.sums.fillC;s.litC+=i.sums.litC;s.feeC+=i.sums.feeC;s.feeN+=i.sums.feeN;
+    }
   });
+  const mismatches=sums?plateMismatches(sums):(preview.mismatches||[]);
+  const blocks=[...preview.blocks];
+  if(sums&&mismatches.length)blocks.unshift(MISMATCH_BLOCK);
   const cents=x=>Math.round((Number(x)||0)*100);
   const byMonth={};
   out.forEach(f=>{const m=String(f.date||'').slice(3);const b=byMonth[m]||(byMonth[m]={month:m,label:monthLabel(m),fills:0,litresC:0,amountC:0});b.fills++;b.litresC+=cents(f.litres);b.amountC+=cents(f.amount);});
@@ -4399,9 +4432,9 @@ function previewSummary(preview,choices={}){
   const counts={fills:out.length,litres:out.reduce((s,f)=>s+cents(f.litres),0)/100,amount:out.reduce((s,f)=>s+cents(f.amount),0)/100,
     vehicles:new Set(out.map(f=>String(f.plateRead||'').trim().toUpperCase()).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
-  const why=[...preview.blocks,open?`Choose a vehicle or "Skip this fill" for ${open} fill${open===1?'':'s'}.`:'',
-    !preview.blocks.length&&!open&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
-  return{fills:out,counts,months,open,skipped,canSave:!why,why};
+  const why=[...blocks,open?`Choose a vehicle or "Skip this fill" for ${open} item${open===1?'':'s'} to check.`:'',
+    !blocks.length&&!open&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
+  return{fills:out,fees,mismatches,counts,months,open,skipped,canSave:!why,why};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
@@ -4422,12 +4455,13 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
-  const order={plate:0,mismatch:1,period:2,odometer:3};
+  const order={plate:0,period:2,odometer:3};
   const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
   const itemHtml=i=>{
     const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
     return`<div class="up-item${off?' up-item-off':''}${opt?' up-item-opt':''}">
-      ${i.fill?`<div class="up-item-fill">${fillLine(i.fill)}</div>`:''}
+      ${(i.fills||(i.fill?[i.fill]:[])).map(f=>`<div class="up-item-fill">${fillLine(f)}</div>`).join('')}
+      ${i.fees?.length?`<div class="up-item-why">${i.fees.map(f=>`<span class="up-nw">admin fee ${e(f.date)} · ${e(fmtRand(f.amount))}</span>`).join(' · ')}</div>`:''}
       <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Save off</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
       ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}<option value="${a(PREVIEW_SKIP)}">Skip this fill</option></select>`:''}
@@ -4449,7 +4483,8 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
       </div>
       <div class="up-col">
         <div class="up-h">Check before saving <span class="up-count" id="upCount"></span></div>
-        ${items.length?items.map(itemHtml).join(''):'<div class="up-note">Nothing to check.</div>'}
+        <div id="upMism"></div>
+        ${items.length?items.map(itemHtml).join(''):'<div class="up-note" id="upNothing">Nothing to check.</div>'}
         <details class="up-all"><summary id="upAllSum"></summary><div id="upAll"></div></details>
       </div>
     </div>
@@ -4463,6 +4498,9 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
     $('#upStats').innerHTML=[[s.counts.fills,'Fills'],[fmtLitres(s.counts.litres),'Litres'],[fmtRand(s.counts.amount),'Rand'],[s.counts.vehicles,'Vehicles']]
       .map(([n,l])=>`<div class="up-stat"><div class="up-stat-n">${e(n)}</div><div class="up-stat-l">${l}</div></div>`).join('');
     $('#upMonths').innerHTML=s.months.length?s.months.map(m=>`<div class="up-line"><span>${e(m.label)}</span><span>${m.fills} fill${m.fills===1?'':'s'} · ${e(fmtRand(m.amount))}</span></div>`).join(''):'<div class="up-note">No fills.</div>';
+    // Plates that don't match their SUBTOTAL — redone live from the plate choices.
+    $('#upMism').innerHTML=s.mismatches.map(m=>`<div class="up-item up-item-off"><div class="up-item-why">${e(m)} doesn't match the statement<span class="up-tag up-tag-off">Save off</span></div></div>`).join('');
+    $('#upNothing')?.toggleAttribute('hidden',s.mismatches.length>0);
     const cnt=$('#upCount');cnt.textContent=s.open?`${s.open} to check`:'all checked';cnt.className='up-count'+(s.open?'':' up-count-done');
     $('#upAllSum').textContent=`View all fills (${s.counts.fills})`;
     $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(f.date)}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
@@ -4482,7 +4520,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
       const s=refresh();
       if(locked||!s.canSave)return;
       locked=true;ov.querySelectorAll('button,select').forEach(b=>b.disabled=true);
-      close();onSave?.(s.fills);
+      close();onSave?.(s.fills,s);
     }
   });
   document.addEventListener('keydown',onKey);
@@ -4500,10 +4538,12 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
 //   scheduleTotal the printed Schedule Total, or null
 //   headerData    {scheduleDate,reportDate,accountNo,fleetNo} or null
 //   how           'text' or 'AI' — which reader, for the console line
+//   orphanGroups  AI path: rows with no plate heading no SUBTOTAL could place
+//                 [{label,fills,fees,sums}] — plate choices in the preview
 // Logs the totals and per-plate checks, drops fills already uploaded
 // (upload_ids), then shows "Check before saving"; only its Save saves.
 // Errors go up to the caller's catch.
-async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how}){
+async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how,orphanGroups=[]}){
   const money=x=>parseFloat(String(x??'').replace(/[R,\s]/g,''));
   const cents=x=>Math.round((money(x)||0)*100);
   // CPK fuel fix B2: counts and a yes/no only (no plates or figures) — lets
@@ -4511,24 +4551,21 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   const feeCents=feeList.reduce((s,f)=>s+Math.round(f.amount*100),0);
   const fees={count:feeList.length,total:feeCents/100,rows:feeList};
   const fillCents=fills.reduce((s,f)=>s+cents(f.amount),0);
-  const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+feeCents===Math.round(scheduleTotal*100)?'yes':'NO');
-  console.log(`[FleetDesk] PDF read (${how}): ${fills.length} fills, ${fees.count} fees, fills + fees = Schedule Total: ${totalsMatch}`);
+  // B4: rows with no plate heading (AI path) are still on the statement, so
+  // they count towards its Schedule Total whatever plate they end up with.
+  const orphanCents=orphanGroups.reduce((s,g)=>s+g.sums.fillC+g.sums.feeC,0);
+  const orphanRows=orphanGroups.reduce((s,g)=>s+g.fills.length+g.fees.length,0);
+  const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+feeCents+orphanCents===Math.round(scheduleTotal*100)?'yes':'NO');
+  console.log(`[FleetDesk] PDF read (${how}): ${fills.length} fills, ${fees.count} fees${orphanRows?`, ${orphanRows} rows with no plate heading`:''}, fills + fees = Schedule Total: ${totalsMatch}`);
   // Per-plate check against the printed SUBTOTAL lines (plates named here,
   // in the browser console only — Sentry keeps no console breadcrumbs).
-  // The "Check before saving" preview lists the same plates and blocks Save.
-  const statementMismatches=[];
-  Object.entries(plateSums).forEach(([p,s])=>{
-    if(!s.subN){statementMismatches.push(`${p} (no SUBTOTAL read)`);return;}
-    const why=[];
-    if(s.fillC+s.feeC!==s.subAmtC)why.push('amount');
-    if(s.litC+100*s.feeN!==s.subLitC)why.push('litres');
-    if(why.length)statementMismatches.push(`${p} (${why.join(' + ')})`);
-  });
+  // The "Check before saving" preview redoes it live and blocks Save.
+  const statementMismatches=plateMismatches(plateSums);
   if(statementMismatches.length)console.warn(`[FleetDesk] Statement check: ${statementMismatches.length} of ${Object.keys(plateSums).length} plates don't match the statement: ${statementMismatches.join(', ')}`);
   else console.log(`[FleetDesk] Statement check: all ${Object.keys(plateSums).length} plates match the statement`);
 
   const vehicles=fillsToVehicles(fills);
-  if(vehicles.length===0){
+  if(vehicles.length===0&&!orphanGroups.length){
     hideLoading();
     showErrorBanner('Could not extract any vehicle data from this PDF.\n\nPlease check your internet connection and try again.');
     return;
@@ -4551,25 +4588,31 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
     fills:newFills,alreadySaved:fills.length-newFills.length,
     totals:totalsMatch==='yes'?{state:'ok',text:`Totals match — fills + fees = Schedule Total ${fmtRand(scheduleTotal)}`}
       :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
-    mismatches:statementMismatches,
+    plateCheck:{sums:plateSums,groups:orphanGroups},
     notCounted:fees.count?[`${fees.count} admin fee${fees.count===1?'':'s'} (${fmtRand(fees.total)}) — on the statement, not fills`]:[],
     saveOffNote:reportDate?'':"The statement's Report Date could not be read. Nothing can be saved — please upload the file again."
   });
   hideLoading();
   showUploadPreview(preview,{
+    vehicles:Object.keys(plateSums), // a plate choice is one of this statement's plates
     onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
     // B4: the report is saved under the month the screen shows — the Report
     // Date month. scheduleDate is what every period key, tab and CPK range
     // reads (Freight stores 01.MM.YYYY there too); the printed Schedule Date
     // is kept as printDate.
-    onSave:saveFills=>finaliseAndSave({
-      scheduleDate:reportDate,reportDate,printDate:headerData?.scheduleDate||'',
-      customer:TENANT?.display_name||'—',
-      accountNo:headerData?.accountNo||'—',
-      fleetNo:headerData?.fleetNo||'—',
-      scheduleTotal,fees,
-      filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills)
-    },saveFills.map(f=>idOf(f,String(f.plateRead||'').trim().toUpperCase())),[])
+    onSave:(saveFills,sum)=>{
+      // Fee rows of a plate choice join the report's fee rows under that plate.
+      const rows=[...fees.rows,...(sum?.fees||[])];
+      const allFees={count:rows.length,total:rows.reduce((s,f)=>s+Math.round(f.amount*100),0)/100,rows};
+      finaliseAndSave({
+        scheduleDate:reportDate,reportDate,printDate:headerData?.scheduleDate||'',
+        customer:TENANT?.display_name||'—',
+        accountNo:headerData?.accountNo||'—',
+        fleetNo:headerData?.fleetNo||'—',
+        scheduleTotal,fees:allFees,
+        filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills)
+      },saveFills.map(f=>idOf(f,String(f.plateRead||'').trim().toUpperCase())),[]);
+    }
   });
 }
 
@@ -4793,23 +4836,31 @@ async function extractWithAI(base64Data,filename){
 
     // Orphan step 2: every page is read, so every printed SUBTOTAL is known.
     // Rows still without a heading join a plate ONLY when exactly one plate's
-    // SUBTOTAL is short by exactly their fills + fees, to the cent. Step 3:
-    // no such plate, or more than one (no guessing) — stop, nothing saved.
+    // SUBTOTAL is short by exactly their fills + fees, to the cent. Step 3
+    // (B4): no such plate, or more than one (no guessing) — the rows become a
+    // plate choice in "Check before saving" (pick a vehicle or skip); the
+    // SUBTOTAL check there is redone with the choice, so Save stays off
+    // until every plate matches.
+    const orphanGroups=[];
     for(const o of orphans){
       const amt=o.txs.reduce((s,t)=>s+cents(t.amount),0)+o.vFees.reduce((s,f)=>s+Math.round(f.amount*100),0);
       const short=Object.keys(plateSums).filter(p=>{const s=plateSums[p];return s.subN&&s.subAmtC-(s.fillC+s.feeC)===amt;});
       if(short.length!==1){
-        console.warn(`[FleetDesk] ${o.pages}: rows with no plate heading — ${short.length?short.length+' plates are short by that amount, no guess made':'no plate SUBTOTAL is short by that amount'}`);
-        hideLoading();
-        showErrorBanner(`${o.pages} ${o.pages.startsWith('Pages')?'have':'has'} fills with no plate heading. Nothing was saved. Try again.`);
-        return;
+        console.warn(`[FleetDesk] ${o.pages}: rows with no plate heading — ${short.length?short.length+' plates are short by that amount, no guess made':'no plate SUBTOTAL is short by that amount'} — kept for a plate choice`);
+        orphanGroups.push({label:o.pages,
+          fills:o.txs.map(tx=>({date:tx.date,plateRead:'',odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
+            merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'})),
+          fees:o.vFees.map(f=>({date:f.date,amount:f.amount})),
+          sums:{fillC:o.txs.reduce((s,t)=>s+cents(t.amount),0),litC:o.txs.reduce((s,t)=>s+cents(t.litres),0),
+            feeC:o.vFees.reduce((s,f)=>s+Math.round(f.amount*100),0),feeN:o.vFees.length}});
+        continue;
       }
       console.log(`[FleetDesk] ${o.pages}: rows with no plate heading matched to ${short[0]} by its SUBTOTAL`);
       addRows(short[0],o);
     }
 
     if(headerData)headerData.reportDate=reportDateRead||'';
-    await checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how:'AI'});
+    await checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how:'AI',orphanGroups});
 
   }catch(err){
     hideLoading();
