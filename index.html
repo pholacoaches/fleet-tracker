@@ -4780,7 +4780,11 @@ function previewSummary(preview,choices={}){
   const periodN=preview.items.filter(i=>i.kind==='period').length;
   const staticMism=!preview.plateSums&&(preview.mismatches||[]).length?1:0;
   const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+(!blocks.length&&!open&&!out.length?1:0);
-  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,skipped,canSave:!why,why};
+  // The badge shows only what the list shows: outside-the-month fills and
+  // plates that don't match. Other reasons (nothing new, totals, a note) are
+  // explained by the footer.
+  const blockingListed=periodN+mismatches.length;
+  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,canSave:!why,why};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
@@ -4848,11 +4852,14 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     // Plates that don't match their SUBTOTAL — redone live from the plate choices.
     $('#upMism').innerHTML=s.mismatches.map(m=>`<div class="up-item up-item-off"><div class="up-item-why">${e(m)} doesn't match the statement<span class="up-tag up-tag-off">Blocks saving</span></div></div>`).join('');
     $('#upNothing')?.toggleAttribute('hidden',s.mismatches.length>0);
-    // Amber "N to check" while choices are open; red "N blocking saving" when
-    // something still stops Save; green "all checked" only when Save can run.
+    // Amber "N to check" while choices are open; red "N blocking saving" for
+    // blocking items in the list; green "all checked" only when Save can run;
+    // no badge when Save is off for a reason the list doesn't hold (the
+    // footer says why, e.g. "Nothing new to save").
     const cnt=$('#upCount');
-    cnt.textContent=s.pending?`${s.pending} to check`:s.canSave?'all checked':`${s.blocking} blocking saving`;
-    cnt.className='up-count'+(s.pending?'':s.canSave?' up-count-done':' up-count-block');
+    cnt.textContent=s.pending?`${s.pending} to check`:s.blockingListed?`${s.blockingListed} blocking saving`:s.canSave?'all checked':'';
+    cnt.className='up-count'+(s.pending?'':s.blockingListed?' up-count-block':s.canSave?' up-count-done':'');
+    cnt.hidden=!cnt.textContent;
     $('#upAllSum').textContent=`View all fills (${s.counts.fills})`;
     $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(f.date)}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
     $('#upWhy').textContent=s.why;
