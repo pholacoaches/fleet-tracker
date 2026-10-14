@@ -4414,8 +4414,21 @@ function buildUploadPreview(input){
   if(outside)blocks.push(`${outside} fill${outside===1?' is':'s are'} dated outside ${monthLabel(ownMonth)}. Saving these comes in a later update.`);
   if(saveOffNote)blocks.push(saveOffNote);
   if(!all.length)blocks.push('Nothing new to save — everything in this file is already saved.');
-  return{source,how,filename,ownMonth,totals,notCounted:nc,info,items,blocks,fills,
+  return{source,how,filename,ownMonth,periodLabel:periodLabel(ownMonth,all),totals,notCounted:nc,info,items,blocks,fills,
     mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null};
+}
+// The statement period for the top line: its own month ("May 2026"), or —
+// for a file that covers several months — its first to last fill date
+// ("1 Jun - 28 Aug 2026").
+function periodLabel(ownMonth,fills){
+  if(ownMonth)return monthLabel(ownMonth);
+  const mon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const ds=(fills||[]).map(f=>String(f.date||'').match(/^(\d{2})\.(\d{2})\.(\d{4})$/)).filter(Boolean)
+    .map(m=>({d:+m[1],m:+m[2],y:+m[3],k:m[3]+m[2]+m[1]})).filter(x=>x.m>=1&&x.m<=12).sort((a,b)=>a.k.localeCompare(b.k));
+  if(!ds.length)return'';
+  const a=ds[0],b=ds[ds.length-1];
+  if(a.k===b.k)return`${a.d} ${mon[a.m-1]} ${a.y}`;
+  return a.y===b.y?`${a.d} ${mon[a.m-1]} - ${b.d} ${mon[b.m-1]} ${b.y}`:`${a.d} ${mon[a.m-1]} ${a.y} - ${b.d} ${mon[b.m-1]} ${b.y}`;
 }
 // Live recount for the preview: choices = {itemId: plate | PREVIEW_SKIP}.
 // Returns the fills Save would save (choices applied), the counts and month
@@ -4480,14 +4493,14 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
       ${i.fees?.length?`<div class="up-item-why">${i.fees.map(f=>`<span class="up-nw">admin fee ${e(f.date)} · ${e(fmtRand(f.amount))}</span>`).join(' · ')}</div>`:''}
       <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Save off</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
-      ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}<option value="${a(PREVIEW_SKIP)}">Skip this fill</option></select>`:''}
+      ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option><option value="${a(PREVIEW_SKIP)}">Skip this fill</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
     </div>`;
   };
   const ov=document.createElement('div');
   ov.id='uploadPreview';ov.className='up-overlay';
   ov.innerHTML=`<div class="up-card" role="dialog" aria-modal="true" aria-labelledby="upTitle">
     <div class="up-header"><div style="min-width:0;"><div class="up-title" id="upTitle">Check before saving</div>
-      <div class="up-sub">${e(preview.filename)} · ${e(preview.source)}${e(how)}${preview.ownMonth?' · '+e(monthLabel(preview.ownMonth)):''}</div></div>
+      <div class="up-sub">${e(preview.filename)} · ${e(preview.source)}${e(how)}${preview.periodLabel?' · '+e(preview.periodLabel):''}</div></div>
       <button class="up-close" type="button" data-act="cancel" aria-label="Cancel">×</button></div>
     <div class="up-body">
       <div class="up-col">
