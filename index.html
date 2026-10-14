@@ -706,6 +706,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-h { font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.6px; margin:12px 0 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .up-count { background:var(--amber-light); color:var(--text); border:1px solid var(--amber-border); border-radius:10px; padding:1px 8px; font-size:11px; text-transform:none; letter-spacing:0; }
 .up-count-done { background:#EBFBEE; border-color:#B2F2BB; color:#2B8A3E; }
+.up-count-block { background:#FFF5F5; border-color:#FFA8A8; color:#C92A2A; }
 .up-line { font-size:12px; color:var(--text2); padding:5px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px; overflow-wrap:anywhere; }
 .up-line span + span { white-space:nowrap; }
 .up-note { font-size:12px; color:var(--text2); background:var(--surface2); border-radius:8px; padding:8px 10px; margin-top:6px; overflow-wrap:anywhere; }
@@ -4557,7 +4558,7 @@ async function showFreightPreview(file,wb,sheetName){
 //   saveOffNote  '' or why Save stays off for this kind of file
 // returns {source,how,filename,ownMonth,totals,notCounted,info,items,blocks,fills}
 //   items  [{id,kind,text,required,fill|fills}]: kind 'plate' (Save waits for
-//          a choice), 'period' (Save off), 'odometer' (optional, Block 7).
+//          a choice), 'period' (blocks saving), 'odometer' (optional, Block 7).
 //          Plates that don't match come from previewSummary (live).
 //   blocks [text] — why Save is off whatever is chosen
 const PREVIEW_SKIP='__skip__';
@@ -4670,7 +4671,13 @@ function previewSummary(preview,choices={}){
     !blocks.length&&!open&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
   // Still to check: open plate choices + a sheet still to pick.
   const pending=open+preview.items.filter(i=>i.kind==='sheet').length;
-  return{fills:out,fees,mismatches,counts,months,open,pending,skipped,canSave:!why,why};
+  // How many things block saving: each outside-the-month fill and each plate
+  // that doesn't match counts once; every other reason (totals, note, nothing
+  // new …) counts once.
+  const periodN=preview.items.filter(i=>i.kind==='period').length;
+  const staticMism=!preview.plateSums&&(preview.mismatches||[]).length?1:0;
+  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+(!blocks.length&&!open&&!out.length?1:0);
+  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,skipped,canSave:!why,why};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
@@ -4698,7 +4705,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     return`<div class="up-item${off?' up-item-off':''}${opt?' up-item-opt':''}">
       ${(i.fills||(i.fill?[i.fill]:[])).map(f=>`<div class="up-item-fill">${fillLine(f)}</div>`).join('')}
       ${i.fees?.length?`<div class="up-item-why">${i.fees.map(f=>`<span class="up-nw">admin fee ${e(f.date)} · ${e(fmtRand(f.amount))}</span>`).join(' · ')}</div>`:''}
-      <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Save off</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
+      <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Blocks saving</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
       ${i.kind==='sheet'?`<select data-sheet="1" aria-label="This company's sheet"><option value="">Choose sheet…</option>${i.sheets.map(n=>`<option value="${a(n)}">${e(n)}</option>`).join('')}</select>`:''}
       ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option><option value="${a(PREVIEW_SKIP)}">Skip this fill</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
@@ -4736,9 +4743,13 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       .map(([n,l])=>`<div class="up-stat"><div class="up-stat-n">${e(n)}</div><div class="up-stat-l">${l}</div></div>`).join('');
     $('#upMonths').innerHTML=s.months.length?s.months.map(m=>`<div class="up-line"><span>${e(m.label)}</span><span>${m.fills} fill${m.fills===1?'':'s'} · ${e(fmtRand(m.amount))}</span></div>`).join(''):'<div class="up-note">No fills.</div>';
     // Plates that don't match their SUBTOTAL — redone live from the plate choices.
-    $('#upMism').innerHTML=s.mismatches.map(m=>`<div class="up-item up-item-off"><div class="up-item-why">${e(m)} doesn't match the statement<span class="up-tag up-tag-off">Save off</span></div></div>`).join('');
+    $('#upMism').innerHTML=s.mismatches.map(m=>`<div class="up-item up-item-off"><div class="up-item-why">${e(m)} doesn't match the statement<span class="up-tag up-tag-off">Blocks saving</span></div></div>`).join('');
     $('#upNothing')?.toggleAttribute('hidden',s.mismatches.length>0);
-    const cnt=$('#upCount');cnt.textContent=s.pending?`${s.pending} to check`:'all checked';cnt.className='up-count'+(s.pending?'':' up-count-done');
+    // Amber "N to check" while choices are open; red "N blocking saving" when
+    // something still stops Save; green "all checked" only when Save can run.
+    const cnt=$('#upCount');
+    cnt.textContent=s.pending?`${s.pending} to check`:s.canSave?'all checked':`${s.blocking} blocking saving`;
+    cnt.className='up-count'+(s.pending?'':s.canSave?' up-count-done':' up-count-block');
     $('#upAllSum').textContent=`View all fills (${s.counts.fills})`;
     $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(f.date)}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
     $('#upWhy').textContent=s.why;
