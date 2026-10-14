@@ -4060,8 +4060,8 @@ function uploadFile(file){
 // a Trojan account export goes to readTrojanSheet (an exact header wins; a
 // look-alike is refused there with the reason). Every other Excel file goes
 // to parseFreightExcel exactly as before (it reads the file itself). The
-// Trojan path is read-only for now: nothing is saved or sent anywhere —
-// saving comes with the upload preview (Block 4).
+// Trojan path shows "Check before saving" with Save off for now: nothing is
+// saved or sent anywhere (saving Trojan files comes with Blocks 5 + 8).
 async function readExcelStatement(file){
   let rows=null;
   try{
@@ -4089,7 +4089,22 @@ async function readExcelStatement(file){
     return;
   }
   console.log(`[FleetDesk] Trojan read: ${r.fills.length} fills, ${r.checkItems.length} to check, ${r.notes.length} reversed fill(s) not counted, ${r.payments.count} payments skipped, Balance check: yes`);
-  alert(`Trojan statement read: ${r.fills.length} fills, ${r.checkItems.length} to check. Saving comes with the upload preview - nothing was saved.`);
+  // B4: "Check before saving" with Save OFF — one Trojan file covers several
+  // months, and saving by real month comes later (Blocks 5 + 8). Nothing is
+  // saved or sent anywhere from here.
+  const months=new Set([...r.fills,...r.checkItems.map(c=>c.fill)].map(f=>String(f.date||'').slice(3)).filter(Boolean)).size;
+  const preview=buildUploadPreview({
+    source:'Trojan',filename:file.name,periodCheck:false,fills:r.fills,
+    totals:{state:'ok',text:'Totals match — the running balance adds up from start to end'},
+    plateChoices:r.checkItems,
+    notCounted:[...(r.payments.count?[`${r.payments.count} payment${r.payments.count===1?'':'s'} (${fmtRand(r.payments.total)}) — not fills`]:[]),...r.notes],
+    saveOffNote:`This file covers ${months} month${months===1?'':'s'}. Saving Trojan files comes in a later update.`
+  });
+  showUploadPreview(preview,{
+    vehicles:[...fleetPlates,...r.fills.map(f=>f.plateRead)],
+    onCancel:()=>console.log('[FleetDesk] Trojan preview closed — nothing saved'),
+    onSave:()=>{} // never reached: Save stays off for Trojan files for now
+  });
 }
 
 // CPK fuel fix B3: a Trojan account "Ref" (typed by the pump attendant) ->
@@ -4389,7 +4404,8 @@ function buildUploadPreview(input){
     all.filter(f=>monthOf(f)!==ownMonth&&!(prevMonthOk&&monthOf(f)===prevMonth)).forEach(f=>
       items.push({id:id(),kind:'period',required:true,fill:f,text:`dated ${f.date} — outside ${monthLabel(ownMonth)}`}));
   }
-  all.filter(f=>!(Number(f.odometer)>0)).forEach(f=>
+  // A reversal row (negative litres) never has an odometer reading — not an item.
+  all.filter(f=>Number(f.litres)>0&&!(Number(f.odometer)>0)).forEach(f=>
     items.push({id:id(),kind:'odometer',required:false,fill:f,text:'no odometer reading (checked in a later update)'}));
   if(alreadySaved>0)nc.unshift(`${alreadySaved} already saved, not counted`);
   if(totals.state==='fail')blocks.push("The totals don't match the statement. Nothing can be saved — please upload the file again.");
