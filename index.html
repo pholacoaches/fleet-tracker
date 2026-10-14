@@ -4258,6 +4258,86 @@ async function parseFreightExcel(file){
   }
 }
 
+// CPK fuel fix B4: "Check before saving" — the one preview every statement
+// upload goes through before anything is saved. buildUploadPreview() only
+// works out what to show and what stops Save; it saves nothing and draws
+// nothing (showUploadPreview draws it, previewSummary recounts it live).
+// input:
+//   source       'Engen' | 'Trojan' | 'Freight';  how: 'text' | 'AI' | ''
+//   filename
+//   ownMonth     'MM.YYYY' — the statement's own month ('' = unknown)
+//   prevMonthOk  fills from the month before ownMonth are a note, not an item
+//   periodCheck  false = skip the outside-the-month check (a file that covers
+//                several months, e.g. Trojan, carries a saveOffNote instead)
+//   fills        new fills with a plate (fill shape of fillsToVehicles)
+//   alreadySaved fills dropped because an earlier upload saved them
+//   totals       {state:'ok'|'fail'|'none', text}
+//   mismatches   [plate] whose printed SUBTOTAL doesn't match (AI path)
+//   plateChoices [{reason, fill}] — no plate read: pick a vehicle or skip it
+//   notCounted   [text] e.g. payments skipped, a reversed fill
+//   saveOffNote  '' or why Save stays off for this kind of file
+// returns {source,how,filename,ownMonth,totals,notCounted,info,items,blocks,fills}
+//   items  [{id,kind,text,required,fill}]: kind 'plate' (Save waits for a
+//          choice), 'mismatch' / 'period' (Save off), 'odometer' (optional,
+//          Block 7)
+//   blocks [text] — why Save is off whatever is chosen
+const PREVIEW_SKIP='__skip__';
+function monthLabel(mmYYYY){
+  const[m,y]=String(mmYYYY||'').split('.');
+  const names=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  return names[+m-1]?`${names[+m-1]} ${y}`:String(mmYYYY||'');
+}
+function buildUploadPreview(input){
+  const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
+    totals={state:'none',text:''},mismatches=[],plateChoices=[],notCounted=[],saveOffNote=''}=input;
+  const monthOf=f=>String(f.date||'').slice(3);
+  let prevMonth='';
+  if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
+  const items=[],blocks=[],info=[],nc=[...notCounted];
+  let n=0;const id=()=>'i'+(++n);
+  plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill}));
+  mismatches.forEach(p=>items.push({id:id(),kind:'mismatch',required:true,text:`${p} doesn't match the statement`}));
+  const all=[...fills,...plateChoices.map(c=>c.fill)];
+  if(periodCheck&&ownMonth){
+    const before=all.filter(f=>monthOf(f)===prevMonth);
+    if(before.length&&prevMonthOk)info.push(`${before.length} fill${before.length===1?'':'s'} from ${monthLabel(prevMonth)} (the month before) — saved with this statement`);
+    all.filter(f=>monthOf(f)!==ownMonth&&!(prevMonthOk&&monthOf(f)===prevMonth)).forEach(f=>
+      items.push({id:id(),kind:'period',required:true,fill:f,text:`dated ${f.date} — outside ${monthLabel(ownMonth)}`}));
+  }
+  all.filter(f=>!(Number(f.odometer)>0)).forEach(f=>
+    items.push({id:id(),kind:'odometer',required:false,fill:f,text:'no odometer reading (checked in a later update)'}));
+  if(alreadySaved>0)nc.unshift(`${alreadySaved} already saved, not counted`);
+  if(totals.state==='fail')blocks.push("The totals don't match the statement. Nothing can be saved — please upload the file again.");
+  if(mismatches.length)blocks.push("Some plates don't match the statement. Nothing can be saved — please upload the file again.");
+  const outside=items.filter(i=>i.kind==='period').length;
+  if(outside)blocks.push(`${outside} fill${outside===1?' is':'s are'} dated outside ${monthLabel(ownMonth)}. Saving these comes in a later update.`);
+  if(saveOffNote)blocks.push(saveOffNote);
+  if(!all.length)blocks.push('Nothing new to save — everything in this file is already saved.');
+  return{source,how,filename,ownMonth,totals,notCounted:nc,info,items,blocks,fills};
+}
+// Live recount for the preview: choices = {itemId: plate | PREVIEW_SKIP}.
+// Returns the fills Save would save (choices applied), the counts and month
+// split, how many plate choices are still open, and whether Save may run.
+function previewSummary(preview,choices={}){
+  const out=[...preview.fills];
+  let open=0,skipped=0;
+  preview.items.filter(i=>i.kind==='plate').forEach(i=>{
+    const c=choices[i.id];
+    if(!c)open++;
+    else if(c===PREVIEW_SKIP)skipped++;
+    else out.push({...i.fill,plateRead:String(c).trim().toUpperCase()});
+  });
+  const cents=x=>Math.round((Number(x)||0)*100);
+  const byMonth={};
+  out.forEach(f=>{const m=String(f.date||'').slice(3);const b=byMonth[m]||(byMonth[m]={month:m,label:monthLabel(m),fills:0,litresC:0,amountC:0});b.fills++;b.litresC+=cents(f.litres);b.amountC+=cents(f.amount);});
+  const months=Object.values(byMonth).sort((a,b)=>a.month.split('.').reverse().join('').localeCompare(b.month.split('.').reverse().join('')))
+    .map(b=>({month:b.month,label:b.label,fills:b.fills,litres:b.litresC/100,amount:b.amountC/100}));
+  const counts={fills:out.length,litres:out.reduce((s,f)=>s+cents(f.litres),0)/100,amount:out.reduce((s,f)=>s+cents(f.amount),0)/100,
+    vehicles:new Set(out.map(f=>String(f.plateRead||'').toUpperCase())).size};
+  const why=preview.blocks[0]||(open?`Choose a vehicle or "Skip this fill" for ${open} fill${open===1?'':'s'} first.`:(!out.length?'Nothing to save.':''));
+  return{fills:out,counts,months,open,skipped,canSave:!why,why};
+}
+
 // CPK fuel fix B3: the one "check and save" end of an Engen PDF read.
 //   fills         [{date,plateRead,odometer,litres,amount,merchant,isCompetitor,txnNo,source}]
 //   feeList       [{plate,date,amount}] — EDC ADMIN fee rows, never fills
