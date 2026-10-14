@@ -3504,7 +3504,6 @@ async function fetchUploadIdsFromDb(source){
   return new Set((await res.json()).map(r=>r.upload_id));
 }
 
-async function checkFreightDuplicates(nums){const s=await fetchUploadIdsFromDb('freight');return nums.filter(n=>s.has(n));}
 
 // After a report save: record its ids so a re-upload is caught on every
 // device. The ids were pre-filtered as new, so 0 rows back = nothing was
@@ -4293,7 +4292,7 @@ function readFreightSheet(rows){
   const val=(r,k)=>k in at?r[at[k]]:undefined;
   const num=v=>typeof v==='number'?v:parseFloat(String(v??'').replace(/[R,\s]/g,''));
   const near=(a,b)=>Math.abs(a-b)<0.011;
-  const data=[];let noPlate=0,finalSum=0;
+  const data=[],noPlateRows=[];let noPlate=0,finalSum=0;
   for(let i=1;i<rows.length;i++){
     const r=rows[i],row=i+1;
     if(!r||r.every(v=>!String(v??'').trim()))continue;
@@ -4309,27 +4308,36 @@ function readFreightSheet(rows){
     if('rebateValue' in at&&isFinite(charged)&&!near(charged+num(val(r,'rebateValue')),fp))return fail('Final Price is not Amount + Rebate Value',row);
     finalSum+=fp;
     const plate=String(val(r,'plate')??'').trim();
-    if(!plate){noPlate++;continue;}
+    if(!plate){
+      noPlate++;
+      noPlateRows.push({date:val(r,'date'),month:val(r,'month'),plate:'',odometer:val(r,'odometer'),volume,finalPrice:fp,
+        order:String(val(r,'order')??'').trim(),row});
+      continue;
+    }
     // A plate always has letters; digits only = a fleet number in the Reg Nr column.
     if(/^[\d\s.-]+$/.test(plate))return fail('a Reg Nr with no letters (it looks like a fleet number)',row);
     data.push({date:val(r,'date'),month:val(r,'month'),plate,odometer:val(r,'odometer'),volume,finalPrice:fp,
       order:String(val(r,'order')??'').trim(),row});
   }
-  return{ok:true,data,noPlate,finalSum};
+  return{ok:true,data,noPlate,noPlateRows,finalSum};
 }
 // Picks the company's sheet and checks its total against "<sheet> Pivot":
-// the sheet named after the company, else the only sheet that looks like
-// Freight data; a file with several companies' sheets and none named after
-// this company is refused (no guessing — it could be another company's fuel).
-function readFreightWorkbook(wb,companyName){
+// the sheet named `sheetName` (the user's pick), else the one named after the
+// company, else the only sheet that looks like Freight data. A file with
+// several companies' sheets and none named after this company is never
+// guessed: {ok:false,needSheet:true,sheets} — "Check before saving" asks the
+// user to pick (a saved per-company sheet name comes with CPK settings).
+function readFreightWorkbook(wb,companyName,sheetName){
   const fail=(reason,row)=>({ok:false,reason,row});
   const rowsOf=n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:true});
   const lc=s=>String(s??'').trim().toLowerCase();
   const looksFreight=n=>{const h=(rowsOf(n)[0]||[]).map(lc);return h.includes('transaction date')&&(h.includes('reg nr')||h.includes('registrationnumber'));};
   const dataSheets=wb.SheetNames.filter(n=>!/ pivot$/i.test(n.trim())&&looksFreight(n));
-  let name=wb.SheetNames.find(n=>lc(n)===lc(companyName)&&lc(companyName));
+  let name=sheetName&&dataSheets.includes(sheetName)?sheetName:wb.SheetNames.find(n=>lc(n)===lc(companyName)&&lc(companyName));
   if(!name&&dataSheets.length===1)name=dataSheets[0];
-  if(!name)return fail(dataSheets.length?`this file has sheets for ${dataSheets.length} companies and none is named "${String(companyName).slice(0,40)}"`:'no Freight data sheet found (no "Transaction Date" + "Reg Nr" columns)');
+  if(!name&&dataSheets.length>1)return{ok:false,needSheet:true,sheets:dataSheets,
+    reason:`this file has sheets for ${dataSheets.length} companies and none is named "${String(companyName).slice(0,40)}"`};
+  if(!name)return fail('no Freight data sheet found (no "Transaction Date" + "Reg Nr" columns)');
   const r=readFreightSheet(rowsOf(name));
   if(!r.ok)return r;
   // Totals check against the pivot's Grand Total "Sum of Final Price".
@@ -4345,9 +4353,9 @@ function readFreightWorkbook(wb,companyName){
       const pivotTotal=Number(g[ci]);
       if(!(Math.abs(pivotTotal-r.finalSum)<0.01))return fail("the fills don't add up to the Pivot sheet's Grand Total (Sum of Final Price)");
       totals={state:'ok',pivotTotal};
-    }else totals={state:'none',note:'the Pivot sheet has no Grand Total "Sum of Final Price"'};
+    }
   }
-  return{...r,sheet:name,totals};
+  return{...r,sheet:name,otherSheets:dataSheets.filter(n=>n!==name).length,totals};
 }
 
 async function parseFreightExcel(file){
@@ -4355,25 +4363,60 @@ async function parseFreightExcel(file){
   try{
     if(typeof XLSX==='undefined')throw new Error('SheetJS library not loaded. Please check your internet connection and refresh.');
     const buf=await file.arrayBuffer();
-    const wb=XLSX.read(buf,{type:'array',cellDates:true});
+    // CPK fuel fix B4: no cellDates — a date stored as an Excel number stays
+    // the raw serial and is converted by SSF.parse_date_code below (no
+    // timezone shift); dates stored as text ("21/03/2026") are read as text.
+    const wb=XLSX.read(buf,{type:'array'});
+    await showFreightPreview(file,wb,'');
+  }catch(err){
+    hideLoading();
+    console.error(err);
+    let msg='';
+    if(!navigator.onLine){
+      msg='No internet connection detected.\n\nPlease check your connection and try again.';
+    }else if(err.message&&err.message.includes('sheet')){
+      msg='Could not find the correct sheet in this Excel file.\n\nPlease make sure this is a supported Excel fuel statement.';
+    }else if(err.message&&err.message.includes('No valid')){
+      msg='No valid fuel rows were found in this Excel file.\n\nPlease check the file format and try again.';
+    }else{
+      msg='Something went wrong reading your Excel file.\n\n'+err.message;
+    }
+    showErrorBanner(msg);
+  }
+}
+
+// CPK fuel fix B4 (4-6): a Freight statement goes through "Check before
+// saving" like every upload. sheetName = the company sheet the user picked
+// there ('' = not picked yet). Fills already saved (their Order Number is in
+// upload_ids) are "already saved, not counted"; the rest can be saved.
+async function showFreightPreview(file,wb,sheetName){
     // CPK fuel fix B4 (4-6a): columns found by NAME, every row's money
     // checked, the total checked against the "<sheet> Pivot" Grand Total;
     // an unknown layout is refused with the column named — never misread.
-    const read=readFreightWorkbook(wb,TENANT?.display_name||'');
+    const read=readFreightWorkbook(wb,TENANT?.display_name||'',sheetName);
+    if(!read.ok&&read.needSheet){
+      // Several companies' sheets, none named after this company: the user picks.
+      console.log(`[FleetDesk] Freight read: ${read.sheets.length} company sheets — waiting for the sheet to be picked`);
+      hideLoading();
+      showUploadPreview(buildUploadPreview({source:'Freight',filename:file.name,periodCheck:false,fills:[],
+        totals:{state:'none',text:'Pick the company sheet to read the file'},sheetChoice:read.sheets}),{
+        onSheet:name=>showFreightPreview(file,wb,name).catch(err=>{
+          const ov=document.getElementById('uploadPreview');if(ov){ov.__close?.();ov.remove();}
+          console.error(err);showErrorBanner('Something went wrong reading your Excel file.\n\n'+err.message);}),
+        onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved')});
+      return;
+    }
     if(!read.ok){
       hideLoading();
+      const open=document.getElementById('uploadPreview');if(open){open.__close?.();open.remove();} // a sheet-pick screen still open
       console.warn(`[FleetDesk] Freight read: refused — ${read.reason}${read.row?` (row ${read.row})`:''}`);
       showErrorBanner(`This Freight statement could not be read: ${read.reason}${read.row?` (row ${read.row})`:''}.\n\nNothing was saved.`);
       return;
     }
-    console.log(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr not counted, Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
+    console.log(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
     function parseOdo(v){return parseInt(String(v).replace(/[^0-9]/g,''))||0;}
     const data=read.data;
-    if(data.length===0) throw new Error('No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
-
-    const orderNums=data.map(r=>r.order).filter(Boolean);
-    const dupes=await checkFreightDuplicates(orderNums);
-    if(dupes.length>0){ hideLoading(); alert('This file has already been uploaded. Please check your upload history.'); return; }
+    if(data.length===0&&!read.noPlateRows.length) throw new Error('No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
 
     function fmtDate(raw){
       if(raw instanceof Date){const d=raw;return`${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;}
@@ -4388,12 +4431,14 @@ async function parseFreightExcel(file){
     // orderNumber is the older name for txnNo, still saved so nothing is lost.
     // amount = the Final Price column: what is charged after the rebate
     // (Final Price = Amount + Rebate Value, Rebate Value = Volume x Rebate CPL).
-    const vehicles=fillsToVehicles(data.map(r=>({
+    const toFill=r=>({
       date:fmtDate(r.date),plateRead:r.plate,
       odometer:parseOdo(r.odometer),litres:r.volume,amount:r.finalPrice,
       merchant:'Freight',isCompetitor:false,txnNo:r.order,source:'Freight',
       orderNumber:r.order
-    })));
+    });
+    const fills=data.map(toFill);
+    const vehicles=fillsToVehicles(fills);
 
     const MONTH_MAP={january:'01',february:'02',march:'03',april:'04',may:'05',june:'06',july:'07',august:'08',september:'09',october:'10',november:'11',december:'12'};
     const monthFreq={};
@@ -4411,23 +4456,28 @@ async function parseFreightExcel(file){
     }
     if(!scheduleDate)scheduleDate=fmtDDMMYYYY(new Date());
 
-    finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',filename:file.name,sources:['Freight'],vehicles},[],orderNums);
-
-  }catch(err){
+    // Partly uploaded file: only fills whose Order Number isn't saved yet.
+    const saved=await fetchUploadIdsFromDb('freight');
+    const isNew=f=>!saved.has(String(f.txnNo||''));
+    const newFills=fills.filter(isNew);
+    const choices=read.noPlateRows.map(toFill).filter(isNew).map(f=>({reason:'a fill with no Reg Nr',fill:f,ref:''}));
+    const alreadySaved=fills.length+read.noPlateRows.length-newFills.length-choices.length;
+    const pivotTotal=read.totals.state==='ok'?Math.round(read.totals.pivotTotal*100)/100:null;
+    const preview=buildUploadPreview({
+      source:'Freight',filename:file.name,ownMonth:scheduleDate.slice(3),prevMonthOk:true,
+      fills:newFills,alreadySaved,plateChoices:choices,
+      totals:pivotTotal!=null?{state:'ok',text:`Totals match — Final Price adds up to the file's grand total ${fmtRand(pivotTotal)}`}
+        :{state:'none',text:'No grand total in this file to check against'},
+      notCounted:read.otherSheets?[`${read.otherSheets} other compan${read.otherSheets===1?'y':'ies'}' sheet${read.otherSheets===1?'':'s'} in the file — not read (only "${read.sheet}")`]:[]
+    });
     hideLoading();
-    console.error(err);
-    let msg='';
-    if(!navigator.onLine){
-      msg='No internet connection detected.\n\nPlease check your connection and try again.';
-    }else if(err.message&&err.message.includes('sheet')){
-      msg='Could not find the correct sheet in this Excel file.\n\nPlease make sure this is a supported Excel fuel statement.';
-    }else if(err.message&&err.message.includes('No valid')){
-      msg='No valid fuel rows were found in this Excel file.\n\nPlease check the file format and try again.';
-    }else{
-      msg='Something went wrong reading your Excel file.\n\n'+err.message;
-    }
-    showErrorBanner(msg);
-  }
+    showUploadPreview(preview,{
+      vehicles:[...fleetPlates,...fills.map(f=>f.plateRead)],
+      onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
+      onSave:saveFills=>finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
+        scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills)},
+        [],saveFills.map(f=>String(f.txnNo||'')).filter(Boolean))
+    });
 }
 
 // CPK fuel fix B4: "Check before saving" — the one preview every statement
@@ -4480,12 +4530,19 @@ function monthLabel(mmYYYY){
 }
 function buildUploadPreview(input){
   const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
-    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote=''}=input;
+    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null}=input;
   const monthOf=f=>String(f.date||'').slice(3);
   let prevMonth='';
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
   const items=[],blocks=[],info=[],nc=[...notCounted];
   let n=0;const id=()=>'i'+(++n);
+  // A file with several companies' sheets: the user picks the sheet first
+  // (the screen is then built again from that sheet).
+  if(sheetChoice?.length){
+    items.push({id:id(),kind:'sheet',required:true,sheets:[...sheetChoice],
+      text:`This file has sheets for ${sheetChoice.length} companies and none has this company's name. Pick this company's sheet.`});
+    blocks.push("Pick this company's sheet first.");
+  }
   plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
   const groups=plateCheck?.groups||[];
   groups.forEach(g=>items.push({id:id(),kind:'plate',required:true,fills:g.fills,fees:g.fees,sums:g.sums,
@@ -4506,7 +4563,7 @@ function buildUploadPreview(input){
   const outside=items.filter(i=>i.kind==='period').length;
   if(outside)blocks.push(`${outside} fill${outside===1?' is':'s are'} dated outside ${monthLabel(ownMonth)}. Saving these comes in a later update.`);
   if(saveOffNote)blocks.push(saveOffNote);
-  if(!all.length)blocks.push('Nothing new to save — everything in this file is already saved.');
+  if(!all.length&&!sheetChoice?.length)blocks.push('Nothing new to save — everything in this file is already saved.');
   return{source,how,filename,ownMonth,periodLabel:periodLabel(ownMonth,all),totals,notCounted:nc,info,items,blocks,fills,
     mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null};
 }
@@ -4546,17 +4603,21 @@ function previewSummary(preview,choices={}){
   const mismatches=sums?plateMismatches(sums):(preview.mismatches||[]);
   const blocks=[...preview.blocks];
   if(sums&&mismatches.length)blocks.unshift(MISMATCH_BLOCK);
-  const cents=x=>Math.round((Number(x)||0)*100);
+  // Totals are added unrounded and rounded once (Freight prices carry 4
+  // decimals; rounding each fill first would drift from the file's total).
+  const n=x=>Number(x)||0,r2=x=>Math.round(x*100)/100;
   const byMonth={};
-  out.forEach(f=>{const m=String(f.date||'').slice(3);const b=byMonth[m]||(byMonth[m]={month:m,label:monthLabel(m),fills:0,litresC:0,amountC:0});b.fills++;b.litresC+=cents(f.litres);b.amountC+=cents(f.amount);});
+  out.forEach(f=>{const m=String(f.date||'').slice(3);const b=byMonth[m]||(byMonth[m]={month:m,label:monthLabel(m),fills:0,litres:0,amount:0});b.fills++;b.litres+=n(f.litres);b.amount+=n(f.amount);});
   const months=Object.values(byMonth).sort((a,b)=>a.month.split('.').reverse().join('').localeCompare(b.month.split('.').reverse().join('')))
-    .map(b=>({month:b.month,label:b.label,fills:b.fills,litres:b.litresC/100,amount:b.amountC/100}));
-  const counts={fills:out.length,litres:out.reduce((s,f)=>s+cents(f.litres),0)/100,amount:out.reduce((s,f)=>s+cents(f.amount),0)/100,
+    .map(b=>({month:b.month,label:b.label,fills:b.fills,litres:r2(b.litres),amount:r2(b.amount)}));
+  const counts={fills:out.length,litres:r2(out.reduce((s,f)=>s+n(f.litres),0)),amount:r2(out.reduce((s,f)=>s+n(f.amount),0)),
     vehicles:new Set(out.map(f=>String(f.plateRead||'').trim().toUpperCase()).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
   const why=[...blocks,open?`Choose a vehicle or "Skip this fill" for ${open} item${open===1?'':'s'} to check.`:'',
     !blocks.length&&!open&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
-  return{fills:out,fees,mismatches,counts,months,open,skipped,canSave:!why,why};
+  // Still to check: open plate choices + a sheet still to pick.
+  const pending=open+preview.items.filter(i=>i.kind==='sheet').length;
+  return{fills:out,fees,mismatches,counts,months,open,pending,skipped,canSave:!why,why};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
@@ -4565,7 +4626,7 @@ function previewSummary(preview,choices={}){
 // left out); onCancel(). Every value that came from a file is escaped. Save
 // stays off while previewSummary says so and locks after one press. Nothing
 // here saves — onSave does.
-function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
+function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   // A preview still open is replaced silently (its key handler removed too).
   const old=document.getElementById('uploadPreview');
   if(old){old.__close?.();old.remove();}
@@ -4577,7 +4638,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
-  const order={plate:0,period:2,odometer:3};
+  const order={sheet:-1,plate:0,period:2,odometer:3};
   const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
   const itemHtml=i=>{
     const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
@@ -4586,6 +4647,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
       ${i.fees?.length?`<div class="up-item-why">${i.fees.map(f=>`<span class="up-nw">admin fee ${e(f.date)} · ${e(fmtRand(f.amount))}</span>`).join(' · ')}</div>`:''}
       <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Save off</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
+      ${i.kind==='sheet'?`<select data-sheet="1" aria-label="This company's sheet"><option value="">Choose sheet…</option>${i.sheets.map(n=>`<option value="${a(n)}">${e(n)}</option>`).join('')}</select>`:''}
       ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option><option value="${a(PREVIEW_SKIP)}">Skip this fill</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
     </div>`;
   };
@@ -4623,7 +4685,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
     // Plates that don't match their SUBTOTAL — redone live from the plate choices.
     $('#upMism').innerHTML=s.mismatches.map(m=>`<div class="up-item up-item-off"><div class="up-item-why">${e(m)} doesn't match the statement<span class="up-tag up-tag-off">Save off</span></div></div>`).join('');
     $('#upNothing')?.toggleAttribute('hidden',s.mismatches.length>0);
-    const cnt=$('#upCount');cnt.textContent=s.open?`${s.open} to check`:'all checked';cnt.className='up-count'+(s.open?'':' up-count-done');
+    const cnt=$('#upCount');cnt.textContent=s.pending?`${s.pending} to check`:'all checked';cnt.className='up-count'+(s.pending?'':' up-count-done');
     $('#upAllSum').textContent=`View all fills (${s.counts.fills})`;
     $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(f.date)}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
     $('#upWhy').textContent=s.why;
@@ -4634,7 +4696,11 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
   ov.__close=close;
   const cancel=()=>{if(locked)return;close();onCancel?.();};
   const onKey=ev=>{if(ev.key==='Escape')cancel();};
-  ov.addEventListener('change',ev=>{const id=ev.target?.dataset?.item;if(!id)return;if(ev.target.value)choices[id]=ev.target.value;else delete choices[id];refresh();});
+  ov.addEventListener('change',ev=>{
+    // A picked sheet: the caller reads that sheet and draws a new preview (this one is replaced).
+    if(ev.target?.dataset?.sheet){if(ev.target.value&&onSheet)onSheet(ev.target.value);return;}
+    const id=ev.target?.dataset?.item;if(!id)return;if(ev.target.value)choices[id]=ev.target.value;else delete choices[id];refresh();
+  });
   ov.addEventListener('click',ev=>{
     const act=ev.target?.closest?.('[data-act]')?.dataset.act;
     if(act==='cancel')cancel();
