@@ -3746,11 +3746,63 @@ function computeVehicleStats(v,fleetAvg){
   return v;
 }
 
+// CPK fuel fix B4 (4-7): one statement inside a month report. A month can
+// hold several (e.g. Engen + Freight); each keeps its own file, total and
+// fee rows here — nothing is dropped when a second statement merges in.
+//   {filename, source, month:'MM.YYYY', scheduleTotal|null, fees|null, uploadedAt}
+function statementOf(reportData){
+  return{filename:reportData.filename||'',source:(reportData.sources||[])[0]||'',month:getPeriod(reportData.scheduleDate),
+    scheduleTotal:reportData.scheduleTotal??null,fees:reportData.fees??null,uploadedAt:new Date().toISOString()};
+}
+// The statements of a month report saved before 4-7: one entry for the whole
+// report. Its month = its Report Date month if it has one, else the month
+// most of its fills fall in (older Engen reports were saved under the month
+// they were PRINTED, so their label can't be trusted).
+function statementsOf(report){
+  if(Array.isArray(report.statements)&&report.statements.length)return report.statements;
+  let month=getPeriod(report.reportDate||'');
+  if(!month){
+    const n={};(report.vehicles||[]).forEach(v=>(v.transactions||[]).forEach(t=>{const m=String(t.date||'').slice(3);if(m)n[m]=(n[m]||0)+1;}));
+    month=Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]||getPeriod(report.scheduleDate);
+  }
+  return[{filename:report.filename||'',source:(report.sources||[])[0]||'',month,scheduleTotal:report.scheduleTotal??null,fees:report.fees??null,
+    uploadedAt:report.uploadedAt||null,legacy:true}];
+}
+// The merge guard: '' when a statement for `scheduleDate`'s month may join
+// that month's report, else the reason it may not — the report holds a
+// statement for a DIFFERENT month (an older report saved under its print
+// month). Nothing is saved then; Block 9 relabels those reports.
+function mergeConflict(scheduleDate){
+  const period=getPeriod(scheduleDate);
+  const ex=(state.reports||[]).find(r=>getPeriod(r.scheduleDate)===period);
+  if(!ex)return'';
+  const other=statementsOf(ex).find(s=>s.month&&s.month!==period);
+  if(!other)return'';
+  return`The ${monthLabel(period)} report already holds a statement for ${monthLabel(other.month)}${other.legacy?' (an older upload saved under the wrong month)':''}. Nothing can be saved into it until that report is corrected.`;
+}
+
 function finaliseAndSave(reportData,newEngenIds,newFreightIds){
   const period=getPeriod(reportData.scheduleDate);
+  // B4 (4-7): never merge into a month report that holds another month's statement.
+  const conflict=mergeConflict(reportData.scheduleDate);
+  if(conflict){
+    hideLoading();
+    console.warn('[FleetDesk] Save refused — month report holds another month\'s statement');
+    showErrorBanner(conflict);
+    return;
+  }
+  const stmt=statementOf(reportData);
   const existingIdx=state.reports.findIndex(r=>getPeriod(r.scheduleDate)===period);
   if(existingIdx>=0){
     const ex=state.reports[existingIdx];
+    // B4 (4-7): each statement keeps its own total + fee rows; the report's
+    // fees = all statements' fee rows together, and its scheduleTotal = the
+    // SUM of all statements' totals (null if any statement has none).
+    ex.statements=[...statementsOf(ex),stmt];
+    const feeRows=ex.statements.flatMap(s=>s.fees?.rows||[]);
+    if(feeRows.length)ex.fees={count:feeRows.length,total:Math.round(feeRows.reduce((s,f)=>s+Math.round(f.amount*100),0))/100,rows:feeRows};
+    ex.scheduleTotal=ex.statements.every(s=>s.scheduleTotal!=null&&isFinite(Number(s.scheduleTotal)))
+      ?ex.statements.reduce((s,x)=>s+Math.round(Number(x.scheduleTotal)*100),0)/100:null;
     reportData.vehicles.forEach(nv=>{
       const ei=ex.vehicles.findIndex(ev=>ev.plate===nv.plate);
       if(ei>=0){
@@ -3764,7 +3816,7 @@ function finaliseAndSave(reportData,newEngenIds,newFreightIds){
     ex.vehicles=ex.vehicles.map(v=>computeVehicleStats(v,fa));
     activeReportIndex=existingIdx;
   }else{
-    const report={id:Date.now(),uploadedAt:new Date().toISOString(),...reportData};
+    const report={id:Date.now(),uploadedAt:new Date().toISOString(),...reportData,statements:[stmt]};
     const fa=report.vehicles.reduce((s,v)=>s+v.totalAmount,0)/report.vehicles.length;
     report.vehicles=report.vehicles.map(v=>computeVehicleStats(v,fa));
     state.reports.push(report);
@@ -4468,6 +4520,7 @@ async function showFreightPreview(file,wb,sheetName){
       fills:newFills,alreadySaved,plateChoices:choices,
       totals:pivotTotal!=null?{state:'ok',text:`Totals match — Final Price adds up to the file's grand total ${fmtRand(pivotTotal)}`}
         :{state:'none',text:'No grand total in this file to check against'},
+      saveOffNote:mergeConflict(scheduleDate),
       notCounted:read.otherSheets?[`${read.otherSheets} other compan${read.otherSheets===1?'y':'ies'}' sheet${read.otherSheets===1?'':'s'} in the file — not read (only "${read.sheet}")`]:[]
     });
     hideLoading();
@@ -4778,7 +4831,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
       :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
     plateCheck:{sums:plateSums,groups:orphanGroups},
     notCounted:fees.count?[`${fees.count} admin fee${fees.count===1?'':'s'} (${fmtRand(fees.total)}) — on the statement, not fills`]:[],
-    saveOffNote:reportDate?'':"The statement's Report Date could not be read. Nothing can be saved — please upload the file again."
+    saveOffNote:reportDate?mergeConflict(reportDate):"The statement's Report Date could not be read. Nothing can be saved — please upload the file again."
   });
   hideLoading();
   showUploadPreview(preview,{
