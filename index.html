@@ -677,6 +677,65 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .account-email strong { color:var(--text); }
 .account-email-sub { font-size:11px; color:var(--text3); margin-top:3px; }
 .account-email-sub:empty { display:none; }
+/* CPK fuel fix B4: "Check before saving" upload preview — Change log modal
+   pattern; two columns on desktop, stacked full-screen at 600px and below */
+.up-overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:10000;
+  display:flex; align-items:center; justify-content:center; padding:20px;
+}
+.up-card {
+  background:#fff; border-radius:16px; max-width:1000px; width:100%; max-height:92vh;
+  display:flex; flex-direction:column; box-shadow:0 24px 80px rgba(0,0,0,0.45); overflow:hidden;
+}
+.up-header { background:var(--accent); padding:16px 22px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-shrink:0; }
+.up-title { font-size:15px; font-weight:700; color:white; }
+.up-sub { font-size:12px; color:rgba(255,255,255,0.85); margin-top:3px; overflow-wrap:anywhere; }
+.up-close { background:rgba(255,255,255,0.2); border:none; border-radius:6px; color:white; font-size:18px; width:28px; height:28px; cursor:pointer; flex-shrink:0; line-height:1; }
+.up-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:20px; padding:18px 22px; overflow-y:auto; flex:1; min-height:0; }
+.up-col { min-width:0; }
+.up-totals { border-radius:10px; padding:10px 12px; font-size:13px; font-weight:700; margin-bottom:12px; overflow-wrap:anywhere; }
+.up-totals-ok { background:#EBFBEE; color:#2B8A3E; border:1.5px solid #B2F2BB; }
+.up-totals-fail { background:#FFF5F5; color:#C92A2A; border:1.5px solid #FFA8A8; }
+.up-totals-none { background:var(--surface2); color:var(--text2); border:1.5px solid var(--border); }
+.up-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+.up-stat { background:var(--surface2); border-radius:8px; padding:8px; min-width:0; }
+.up-stat-n { font-size:15px; font-weight:700; color:var(--text); overflow-wrap:anywhere; }
+.up-stat-l { font-size:10px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
+.up-h { font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.6px; margin:12px 0 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.up-count { background:var(--amber-light); color:var(--text); border:1px solid var(--amber-border); border-radius:10px; padding:1px 8px; font-size:11px; text-transform:none; letter-spacing:0; }
+.up-count-done { background:#EBFBEE; border-color:#B2F2BB; color:#2B8A3E; }
+.up-line { font-size:12px; color:var(--text2); padding:5px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px; overflow-wrap:anywhere; }
+.up-line span + span { white-space:nowrap; }
+.up-note { font-size:12px; color:var(--text2); background:var(--surface2); border-radius:8px; padding:8px 10px; margin-top:6px; overflow-wrap:anywhere; }
+.up-item { border:1.5px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:12px; color:var(--text2); }
+.up-item-off { border-color:#FFA8A8; background:#FFF5F5; }
+.up-item-opt { border-style:dashed; }
+.up-item-fill { font-weight:700; color:var(--text); overflow-wrap:anywhere; }
+.up-item-why { margin-top:3px; overflow-wrap:anywhere; }
+.up-item select { margin-top:8px; width:100%; max-width:100%; padding:7px 8px; border:1.5px solid var(--border); border-radius:var(--radius-sm); font-family:var(--font); font-size:13px; background:#fff; color:var(--text); }
+.up-tag { display:inline-block; font-size:10px; font-weight:700; border-radius:6px; padding:1px 6px; margin-left:6px; }
+.up-tag-off { background:#FFE3E3; color:#C92A2A; }
+.up-tag-opt { background:var(--surface2); color:var(--text3); }
+.up-all { margin-top:12px; }
+.up-all summary { font-size:12px; font-weight:700; color:var(--accent); cursor:pointer; padding:6px 0; }
+.up-fill { display:grid; grid-template-columns:82px minmax(0,1fr) auto auto; gap:8px; font-size:11px; padding:5px 0; border-bottom:1px solid var(--border); color:var(--text2); }
+.up-fill span { min-width:0; overflow-wrap:anywhere; }
+.up-footer { padding:12px 22px; border-top:1px solid var(--border); display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap; }
+.up-why { flex:1; min-width:0; font-size:12px; color:#C92A2A; overflow-wrap:anywhere; }
+.up-btn { padding:9px 18px; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; }
+.up-cancel { background:transparent; border:1.5px solid #CED4DA; color:#495057; }
+.up-save { background:var(--accent); color:white; border:none; }
+.up-save:disabled { background:#ADB5BD; cursor:not-allowed; }
+@media (max-width:600px) {
+  .up-overlay { padding:0; }
+  .up-card { max-width:none; max-height:none; height:100%; border-radius:0; }
+  .up-header, .up-footer { padding-left:14px; padding-right:14px; }
+  .up-body { grid-template-columns:minmax(0,1fr); gap:4px; padding:14px; }
+  .up-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .up-fill { grid-template-columns:minmax(0,1fr) auto; }
+  .up-why { flex-basis:100%; }
+  .up-btn { flex:1; }
+}
 /* Change log (gap A) — Driver History modal pattern, widened */
 .cl-overlay {
   display:none; position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:10000;
@@ -4083,7 +4142,7 @@ function parseTrojanRef(ref){
 // Price (the price is printed rounded). amount = the Value column.
 // Anything unknown (column, row, store, product, number) ->
 // {ok:false,reason,row} (row = spreadsheet row number). On success:
-// {ok:true,fills,checkItems:[{row,reason,fill}],notes,payments:{count,total},
+// {ok:true,fills,checkItems:[{row,reason,fill,ref}],notes,payments:{count,total},
 //  balance:{opening,final},zeroOdometer} — fills in the Engen fill shape.
 const TROJAN_COLUMNS=['Date','Invoice#','Store','Description','Qty','Price','Odo Meter','Odo Variance','Mileage','Value','Balance'];
 function isTrojanSheet(rows){
@@ -4147,7 +4206,7 @@ function readTrojanSheet(rows){
     const ref=parseTrojanRef(m[1]);
     if(ref.kind==='reversal'&&q>0)return fail('a MOVED row with positive litres',row);
     const mins=Math.round(r[0]*1440),d=new Date(Date.UTC(1899,11,30)+mins*60000);
-    buys.push({row,q,priceKey:Math.round(p*1000),v,ref,fill:{
+    buys.push({row,q,priceKey:Math.round(p*1000),v,ref,refRaw:txt(m[1]).slice(0,60),fill:{
       date:`${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}.${d.getUTCFullYear()}`,time:`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`,
       plateRead:ref.kind==='plate'?ref.plate:'',odometer:parseInt(om[1].replace(/,/g,''),10),
       litres:q/100,amount:-v/100,merchant:'Trojan',isCompetitor:false,txnNo:inv,source:'Trojan'}});
@@ -4162,12 +4221,12 @@ function readTrojanSheet(rows){
     const match=buys.filter(x=>x.q===-rev.q&&x.priceKey===rev.priceKey&&x.v===-rev.v&&!dropped.has(x));
     const why=rev.ref.kind==='reversal'?pretty(rev.ref.label):'no reason given';
     if(match.length===1){dropped.add(match[0]);notes.push(`1 fill reversed (${why}), not counted`);}
-    else checkItems.push({row:rev.row,reason:`a reversal (${why}) with ${match.length?'more than one':'no'} exact matching fill`,fill:rev.fill});
+    else checkItems.push({row:rev.row,reason:`a reversal (${why}) with ${match.length?'more than one':'no'} exact matching fill`,fill:rev.fill,ref:rev.refRaw});
   });
   const fills=[];
   buys.filter(x=>!dropped.has(x)).forEach(x=>{
     if(x.ref.kind==='plate'){fills.push(x.fill);return;}
-    checkItems.push({row:x.row,reason:{none:'a fill with no Ref',label:'a fill with a name but no plate',unknown:'a fill whose Ref is not understood'}[x.ref.kind]||'a fill with no plate',fill:x.fill});
+    checkItems.push({row:x.row,reason:{none:'a fill with no Ref',label:'a fill with a name but no plate',unknown:'a fill whose Ref is not understood'}[x.ref.kind]||'a fill with no plate',fill:x.fill,ref:x.refRaw});
   });
   return{ok:true,fills,checkItems,notes,payments:{count:payments.count,total:payments.total/100},
     balance:{opening:opening/100,final:bal/100},zeroOdometer:fills.filter(f=>!f.odometer).length};
@@ -4295,7 +4354,7 @@ function buildUploadPreview(input){
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
   const items=[],blocks=[],info=[],nc=[...notCounted];
   let n=0;const id=()=>'i'+(++n);
-  plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill}));
+  plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
   mismatches.forEach(p=>items.push({id:id(),kind:'mismatch',required:true,text:`${p} doesn't match the statement`}));
   const all=[...fills,...plateChoices.map(c=>c.fill)];
   if(periodCheck&&ownMonth){
@@ -4334,8 +4393,97 @@ function previewSummary(preview,choices={}){
     .map(b=>({month:b.month,label:b.label,fills:b.fills,litres:b.litresC/100,amount:b.amountC/100}));
   const counts={fills:out.length,litres:out.reduce((s,f)=>s+cents(f.litres),0)/100,amount:out.reduce((s,f)=>s+cents(f.amount),0)/100,
     vehicles:new Set(out.map(f=>String(f.plateRead||'').toUpperCase())).size};
-  const why=preview.blocks[0]||(open?`Choose a vehicle or "Skip this fill" for ${open} fill${open===1?'':'s'} first.`:(!out.length?'Nothing to save.':''));
+  // Every reason Save is off, not just the first one.
+  const why=[...preview.blocks,open?`Choose a vehicle or "Skip this fill" for ${open} fill${open===1?'':'s'}.`:'',
+    !preview.blocks.length&&!open&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
   return{fills:out,counts,months,open,skipped,canSave:!why,why};
+}
+
+// CPK fuel fix B4: draws the "Check before saving" screen for a preview from
+// buildUploadPreview. opts: vehicles [plate] for the plate picker; onSave(fills)
+// is called ONCE with the fills to save (plate choices applied, skipped ones
+// left out); onCancel(). Every value that came from a file is escaped. Save
+// stays off while previewSummary says so and locks after one press. Nothing
+// here saves — onSave does.
+function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
+  // A preview still open is replaced silently (its key handler removed too).
+  const old=document.getElementById('uploadPreview');
+  if(old){old.__close?.();old.remove();}
+  const e=escapeHtml,a=escAttr,choices={};
+  let locked=false;
+  const plates=[...new Set(vehicles.map(p=>String(p??'').trim().toUpperCase()).filter(Boolean))].sort();
+  const fillLine=f=>f?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateRead||'no plate',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(e).join(' · '):'';
+  const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
+  const tot=preview.totals||{state:'none',text:''};
+  const state=['ok','fail'].includes(tot.state)?tot.state:'none';
+  const order={plate:0,mismatch:1,period:2,odometer:3};
+  const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
+  const itemHtml=i=>{
+    const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
+    return`<div class="up-item${off?' up-item-off':''}${opt?' up-item-opt':''}">
+      ${i.fill?`<div class="up-item-fill">${fillLine(i.fill)}</div>`:''}
+      <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Save off</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
+      ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
+      ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}<option value="${a(PREVIEW_SKIP)}">Skip this fill</option></select>`:''}
+    </div>`;
+  };
+  const ov=document.createElement('div');
+  ov.id='uploadPreview';ov.className='up-overlay';
+  ov.innerHTML=`<div class="up-card" role="dialog" aria-modal="true" aria-labelledby="upTitle">
+    <div class="up-header"><div style="min-width:0;"><div class="up-title" id="upTitle">Check before saving</div>
+      <div class="up-sub">${e(preview.filename)} · ${e(preview.source)}${e(how)}${preview.ownMonth?' · '+e(monthLabel(preview.ownMonth)):''}</div></div>
+      <button class="up-close" type="button" data-act="cancel" aria-label="Cancel">×</button></div>
+    <div class="up-body">
+      <div class="up-col">
+        <div class="up-totals up-totals-${state}">${state==='ok'?'✓ ':state==='fail'?'⚠️ ':''}${e(tot.text||(state==='none'?'No printed total to check against':''))}</div>
+        <div class="up-stats" id="upStats"></div>
+        <div class="up-h">By month</div><div id="upMonths"></div>
+        ${preview.info.map(t=>`<div class="up-note">${e(t)}</div>`).join('')}
+        ${preview.notCounted.length?`<div class="up-h">Not counted</div>${preview.notCounted.map(t=>`<div class="up-line"><span>${e(t)}</span></div>`).join('')}`:''}
+      </div>
+      <div class="up-col">
+        <div class="up-h">Check before saving <span class="up-count" id="upCount"></span></div>
+        ${items.length?items.map(itemHtml).join(''):'<div class="up-note">Nothing to check.</div>'}
+        <details class="up-all"><summary id="upAllSum"></summary><div id="upAll"></div></details>
+      </div>
+    </div>
+    <div class="up-footer"><div class="up-why" id="upWhy" role="status"></div>
+      <button class="up-btn up-cancel" type="button" data-act="cancel">Cancel</button>
+      <button class="up-btn up-save" type="button" id="upSave" data-act="save"></button></div>
+  </div>`;
+  const $=s=>ov.querySelector(s);
+  const refresh=()=>{
+    const s=previewSummary(preview,choices);
+    $('#upStats').innerHTML=[[s.counts.fills,'Fills'],[fmtLitres(s.counts.litres),'Litres'],[fmtRand(s.counts.amount),'Rand'],[s.counts.vehicles,'Vehicles']]
+      .map(([n,l])=>`<div class="up-stat"><div class="up-stat-n">${e(n)}</div><div class="up-stat-l">${l}</div></div>`).join('');
+    $('#upMonths').innerHTML=s.months.length?s.months.map(m=>`<div class="up-line"><span>${e(m.label)}</span><span>${m.fills} fill${m.fills===1?'':'s'} · ${e(fmtRand(m.amount))}</span></div>`).join(''):'<div class="up-note">No fills.</div>';
+    const cnt=$('#upCount');cnt.textContent=s.open?`${s.open} to check`:'all checked';cnt.className='up-count'+(s.open?'':' up-count-done');
+    $('#upAllSum').textContent=`View all fills (${s.counts.fills})`;
+    $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(f.date)}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
+    $('#upWhy').textContent=s.why;
+    const btn=$('#upSave');btn.textContent=`Save ${s.counts.fills} fill${s.counts.fills===1?'':'s'}`;btn.disabled=locked||!s.canSave;
+    return s;
+  };
+  const close=()=>{document.removeEventListener('keydown',onKey);ov.remove();};
+  ov.__close=close;
+  const cancel=()=>{if(locked)return;close();onCancel?.();};
+  const onKey=ev=>{if(ev.key==='Escape')cancel();};
+  ov.addEventListener('change',ev=>{const id=ev.target?.dataset?.item;if(!id)return;if(ev.target.value)choices[id]=ev.target.value;else delete choices[id];refresh();});
+  ov.addEventListener('click',ev=>{
+    const act=ev.target?.closest?.('[data-act]')?.dataset.act;
+    if(act==='cancel')cancel();
+    if(act==='save'){
+      const s=refresh();
+      if(locked||!s.canSave)return;
+      locked=true;ov.querySelectorAll('button,select').forEach(b=>b.disabled=true);
+      close();onSave?.(s.fills);
+    }
+  });
+  document.addEventListener('keydown',onKey);
+  document.body.appendChild(ov);
+  refresh();
+  $('#upSave').focus();
+  return ov;
 }
 
 // CPK fuel fix B3: the one "check and save" end of an Engen PDF read.
