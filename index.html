@@ -691,15 +691,17 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-title { font-size:15px; font-weight:700; color:white; }
 .up-sub { font-size:12px; color:rgba(255,255,255,0.85); margin-top:3px; overflow-wrap:anywhere; }
 .up-close { background:rgba(255,255,255,0.2); border:none; border-radius:6px; color:white; font-size:18px; width:28px; height:28px; cursor:pointer; flex-shrink:0; line-height:1; }
-.up-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:20px; padding:18px 22px; overflow-y:auto; flex:1; min-height:0; }
+.up-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:20px; padding:18px 22px; overflow-y:auto; flex:1; min-height:0; align-content:start; align-items:start; }
 .up-col { min-width:0; }
 .up-totals { border-radius:10px; padding:10px 12px; font-size:13px; font-weight:700; margin-bottom:12px; overflow-wrap:anywhere; }
 .up-totals-ok { background:#EBFBEE; color:#2B8A3E; border:1.5px solid #B2F2BB; }
 .up-totals-fail { background:#FFF5F5; color:#C92A2A; border:1.5px solid #FFA8A8; }
 .up-totals-none { background:var(--surface2); color:var(--text2); border:1.5px solid var(--border); }
-.up-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin-bottom:14px; }
-.up-stat { background:var(--surface2); border-radius:8px; padding:8px; min-width:0; }
-.up-stat-n { font-size:15px; font-weight:700; color:var(--text); overflow-wrap:anywhere; }
+/* Numbers never split: 2 x 2 boxes, each number on one line; a box too narrow for its number takes the whole row instead */
+.up-stats { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.up-stat { flex:1 1 calc(50% - 4px); min-width:max-content; background:var(--surface2); border-radius:8px; padding:8px 10px; }
+.up-stat-n { font-size:15px; font-weight:700; color:var(--text); white-space:nowrap; }
+.up-nw { white-space:nowrap; }
 .up-stat-l { font-size:10px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
 .up-h { font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.6px; margin:12px 0 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .up-count { background:var(--amber-light); color:var(--text); border:1px solid var(--amber-border); border-radius:10px; padding:1px 8px; font-size:11px; text-transform:none; letter-spacing:0; }
@@ -720,6 +722,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-all summary { font-size:12px; font-weight:700; color:var(--accent); cursor:pointer; padding:6px 0; }
 .up-fill { display:grid; grid-template-columns:82px minmax(0,1fr) auto auto; gap:8px; font-size:11px; padding:5px 0; border-bottom:1px solid var(--border); color:var(--text2); }
 .up-fill span { min-width:0; overflow-wrap:anywhere; }
+.up-fill span:nth-child(n+3), .up-fill span:first-child { white-space:nowrap; overflow-wrap:normal; }
 .up-footer { padding:12px 22px; border-top:1px solid var(--border); display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap; }
 .up-why { flex:1; min-width:0; font-size:12px; color:#C92A2A; overflow-wrap:anywhere; }
 .up-btn { padding:9px 18px; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; }
@@ -731,7 +734,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   .up-card { max-width:none; max-height:none; height:100%; border-radius:0; }
   .up-header, .up-footer { padding-left:14px; padding-right:14px; }
   .up-body { grid-template-columns:minmax(0,1fr); gap:4px; padding:14px; }
-  .up-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .up-fill { grid-template-columns:minmax(0,1fr) auto; }
   .up-why { flex-basis:100%; }
   .up-btn { flex:1; }
@@ -4415,7 +4417,8 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
   const e=escapeHtml,a=escAttr,choices={};
   let locked=false;
   const plates=[...new Set(vehicles.map(p=>String(p??'').trim().toUpperCase()).filter(Boolean))].sort();
-  const fillLine=f=>f?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateRead||'no plate',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(e).join(' · '):'';
+  // Each part on one line (a number never splits); the line wraps between parts.
+  const fillLine=f=>f?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateRead||'no plate',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(x=>`<span class="up-nw">${e(x)}</span>`).join(' · '):'';
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
@@ -4555,8 +4558,12 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   hideLoading();
   showUploadPreview(preview,{
     onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
+    // B4: the report is saved under the month the screen shows — the Report
+    // Date month. scheduleDate is what every period key, tab and CPK range
+    // reads (Freight stores 01.MM.YYYY there too); the printed Schedule Date
+    // is kept as printDate.
     onSave:saveFills=>finaliseAndSave({
-      scheduleDate:headerData?.scheduleDate||'',reportDate,
+      scheduleDate:reportDate,reportDate,printDate:headerData?.scheduleDate||'',
       customer:TENANT?.display_name||'—',
       accountNo:headerData?.accountNo||'—',
       fleetNo:headerData?.fleetNo||'—',
