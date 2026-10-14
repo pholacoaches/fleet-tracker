@@ -126,6 +126,7 @@ const DASHBOARD_SCHEMA = {
   properties: {
     customer: { type: 'string' },
     scheduleDate: { type: 'string' },
+    reportDate: { type: 'string' },
     accountNo: { type: 'string' },
     fleetNo: { type: 'string' },
     scheduleTotal: nullableNumber,
@@ -179,7 +180,7 @@ const DASHBOARD_SCHEMA = {
       },
     },
   },
-  required: ['customer', 'scheduleDate', 'accountNo', 'fleetNo', 'scheduleTotal', 'lastPlate', 'vehicles'],
+  required: ['customer', 'scheduleDate', 'reportDate', 'accountNo', 'fleetNo', 'scheduleTotal', 'lastPlate', 'vehicles'],
   additionalProperties: false,
 };
 const DRIVER_MODEL = 'claude-sonnet-4-6';
@@ -872,6 +873,8 @@ function jsonOk(cors, obj) {
 // EDC ADMIN fee rows and each vehicle's printed SUBTOTAL come back INSIDE that
 // vehicle's entry (fees: [{date, amount}], subtotal: {litres, amount}) — never
 // as fills — so the app can check every plate: fills + fees = its subtotal.
+// CPK fuel fix B4 (2026-10-14): reportDate = the header's "Report Date:" —
+// the statement's own month for the app's "Check before saving" preview.
 function dashboardPrompt(pages) {
   const where = pages
     ? `This is pages ${pages.start}–${pages.end} of a ${pages.total}-page document.`
@@ -887,6 +890,7 @@ Return ONLY valid JSON with no markdown, no explanation, no backticks:
 {
   "customer": "customer name from document",
   "scheduleDate": "DD.MM.YYYY",
+  "reportDate": "DD.MM.YYYY",
   "accountNo": "account number",
   "fleetNo": "fleet number",
   "scheduleTotal": 0.00,
@@ -921,6 +925,7 @@ Important rules:
 - amount = final charged amount (after rebate if applicable)
 - isCompetitor = true ONLY if the transaction is marked with "?" in the document (competitor fuel station). A "*" mark means "Non Selected" and is NOT a competitor: isCompetitor = false. No mark: false.
 - "CONTINUED" is ONLY for rows (fuel, EDC ADMIN or SUBTOTAL) printed above the first heading on these pages. A row printed BELOW a registration heading always belongs to that heading — even when the page starts with a SUBTOTAL or admin row of an earlier vehicle. Never guess the plate of CONTINUED rows and never attach them to the next heading.
+- reportDate = the date printed next to "Report Date:" in the page header, exactly as printed (DD.MM.YYYY); "" if it is not printed on these pages. Never use the Schedule Date or any other date for it.
 - lastPlate = the LAST registration number heading printed on these pages; null if no heading is printed on these pages
 - scheduleTotal = the amount printed next to "Schedule Total" ONLY if that value is printed on these pages (normally the last page only); otherwise null. Never add it up yourself.
 - If no headings or rows appear on these pages, return an empty vehicles array: []`;

@@ -3893,7 +3893,7 @@ function parseEngenPages(pages){
   const c=s=>Math.round(parseFloat(s.replace(/,/g,''))*100);
   const after=(lines,label)=>{for(const l of lines){const i=l.indexOf(label);if(i>=0&&i+1<l.length)return l[i+1];}return'';};
   const plates=new Map(),fills=[],feeRows=[],summary={};
-  const header={scheduleDate:'',accountNo:'',fleetNo:''};
+  const header={scheduleDate:'',reportDate:'',accountNo:'',fleetNo:''};
   let cur=null,inSummary=false,foot=null;
   for(let pi=0;pi<pages.length;pi++){
     const lines=pages[pi],pg=pi+1;
@@ -3909,6 +3909,9 @@ function parseEngenPages(pages){
       header.accountNo=after(lines.slice(0,top),'Account No.');
       header.fleetNo=after(lines.slice(0,top),'FLEET NUMBER:');
       if(!DATE.test(header.scheduleDate))return fail('Schedule Date not found',pg);
+      // B4: the statement's own month (the Schedule Date is when it was printed).
+      header.reportDate=after(lines.slice(0,top),'Report Date:');
+      if(!DATE.test(header.reportDate))return fail('Report Date not found',pg);
     }
     const f=lines[bottom],vi=f.indexOf('Volume Total'),si=f.indexOf('Schedule Total');
     if(vi<0||si<vi)return fail('page footer not found',pg);
@@ -4392,7 +4395,7 @@ function previewSummary(preview,choices={}){
   const months=Object.values(byMonth).sort((a,b)=>a.month.split('.').reverse().join('').localeCompare(b.month.split('.').reverse().join('')))
     .map(b=>({month:b.month,label:b.label,fills:b.fills,litres:b.litresC/100,amount:b.amountC/100}));
   const counts={fills:out.length,litres:out.reduce((s,f)=>s+cents(f.litres),0)/100,amount:out.reduce((s,f)=>s+cents(f.amount),0)/100,
-    vehicles:new Set(out.map(f=>String(f.plateRead||'').toUpperCase())).size};
+    vehicles:new Set(out.map(f=>String(f.plateRead||'').trim().toUpperCase()).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
   const why=[...preview.blocks,open?`Choose a vehicle or "Skip this fill" for ${open} fill${open===1?'':'s'}.`:'',
     !preview.blocks.length&&!open&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
@@ -4492,10 +4495,11 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel}={}){
 //   plateSums     {PLATE:{fillC,litC,feeC,feeN,subN,subLitC,subAmtC}} — cents
 //                 (litres x100) read per plate, for the SUBTOTAL check
 //   scheduleTotal the printed Schedule Total, or null
-//   headerData    {scheduleDate,accountNo,fleetNo} or null
+//   headerData    {scheduleDate,reportDate,accountNo,fleetNo} or null
 //   how           'text' or 'AI' — which reader, for the console line
 // Logs the totals and per-plate checks, drops fills already uploaded
-// (upload_ids), then saves. Errors go up to the caller's catch.
+// (upload_ids), then shows "Check before saving"; only its Save saves.
+// Errors go up to the caller's catch.
 async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how}){
   const money=x=>parseFloat(String(x??'').replace(/[R,\s]/g,''));
   const cents=x=>Math.round((money(x)||0)*100);
@@ -4508,7 +4512,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   console.log(`[FleetDesk] PDF read (${how}): ${fills.length} fills, ${fees.count} fees, fills + fees = Schedule Total: ${totalsMatch}`);
   // Per-plate check against the printed SUBTOTAL lines (plates named here,
   // in the browser console only — Sentry keeps no console breadcrumbs).
-  // Block 4's preview will show the same list as "Needs you".
+  // The "Check before saving" preview lists the same plates and blocks Save.
   const statementMismatches=[];
   Object.entries(plateSums).forEach(([p,s])=>{
     if(!s.subN){statementMismatches.push(`${p} (no SUBTOTAL read)`);return;}
@@ -4529,29 +4533,37 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
 
   // Filter-based deduplication: skip already-seen transactions so partial re-uploads work correctly
   const existingEngenIds=await fetchUploadIdsFromDb('engen');
-  const newVehicles=[];
-  const newEngenIds=[];
-  vehicles.forEach(v=>{
-    const newTxs=v.transactions.filter(tx=>!existingEngenIds.has(`${tx.date}|${v.plate}|${tx.litres.toFixed(2)}`));
-    if(newTxs.length>0){
-      newVehicles.push({...v,transactions:newTxs});
-      newTxs.forEach(tx=>newEngenIds.push(`${tx.date}|${v.plate}|${tx.litres.toFixed(2)}`));
-    }
-  });
-  if(newVehicles.length===0){
-    hideLoading();
-    alert('This report has already been fully uploaded. Please check your upload history.');
-    return;
-  }
+  const idOf=(tx,plate)=>`${tx.date}|${plate}|${Number(tx.litres).toFixed(2)}`;
+  const newFills=[];
+  vehicles.forEach(v=>v.transactions.forEach(tx=>{if(!existingEngenIds.has(idOf(tx,v.plate)))newFills.push({...tx,plateRead:v.plate});}));
 
-  finaliseAndSave({
-    scheduleDate:headerData?.scheduleDate||'',
-    customer:TENANT?.display_name||'—',
-    accountNo:headerData?.accountNo||'—',
-    fleetNo:headerData?.fleetNo||'—',
-    scheduleTotal,fees,
-    filename,sources:['Engen'],vehicles:newVehicles
-  },newEngenIds,[]);
+  // CPK fuel fix B4: nothing is saved without "Check before saving". The
+  // statement's own month is its Report Date month (fills from the month
+  // before are a note); Save is refused when the totals don't match, the
+  // Schedule Total or Report Date is missing, or a plate doesn't match its
+  // SUBTOTAL (AI path) — the user is told to upload again.
+  const reportDate=/^\d{2}\.\d{2}\.\d{4}$/.test(headerData?.reportDate||'')?headerData.reportDate:'';
+  const preview=buildUploadPreview({
+    source:'Engen',how,filename,ownMonth:reportDate.slice(3),prevMonthOk:true,
+    fills:newFills,alreadySaved:fills.length-newFills.length,
+    totals:totalsMatch==='yes'?{state:'ok',text:`Totals match — fills + fees = Schedule Total ${fmtRand(scheduleTotal)}`}
+      :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
+    mismatches:statementMismatches,
+    notCounted:fees.count?[`${fees.count} admin fee${fees.count===1?'':'s'} (${fmtRand(fees.total)}) — on the statement, not fills`]:[],
+    saveOffNote:reportDate?'':"The statement's Report Date could not be read. Nothing can be saved — please upload the file again."
+  });
+  hideLoading();
+  showUploadPreview(preview,{
+    onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
+    onSave:saveFills=>finaliseAndSave({
+      scheduleDate:headerData?.scheduleDate||'',reportDate,
+      customer:TENANT?.display_name||'—',
+      accountNo:headerData?.accountNo||'—',
+      fleetNo:headerData?.fleetNo||'—',
+      scheduleTotal,fees,
+      filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills)
+    },saveFills.map(f=>idOf(f,String(f.plateRead||'').trim().toUpperCase())),[])
+  });
 }
 
 async function extractWithAI(base64Data,filename){
@@ -4603,6 +4615,7 @@ async function extractWithAI(base64Data,filename){
     // Process chunks in page order and merge results
     const fills=[];
     let headerData=null;
+    let reportDateRead=null; // B4: null = none read yet, '' = two different ones read
     // CPK fuel fix B2: the Schedule Total is printed once, on the last page —
     // taken from the answer for that page only, never added up across chunks
     // (null when the AI did not find it). Block 4's totals check reads it.
@@ -4721,6 +4734,14 @@ async function extractWithAI(base64Data,filename){
         }
         if(hasOrphans(results))console.warn(`[FleetDesk] ${label}: rows with no plate heading kept aside for the SUBTOTAL match`);
         results.forEach((result,ri)=>{
+          // B4: the Report Date is printed on every page; the first one read
+          // counts, and two different ones mean it was misread — then none
+          // counts and Save stays off.
+          const rd=String(result.reportDate||'').trim();
+          if(/^\d{2}\.\d{2}\.\d{4}$/.test(rd)){
+            if(reportDateRead===null)reportDateRead=rd;
+            else if(reportDateRead!==rd)reportDateRead='';
+          }
           if(!headerData&&result.scheduleDate){
             headerData={customer:result.customer,scheduleDate:result.scheduleDate,accountNo:result.accountNo,fleetNo:result.fleetNo};
           }
@@ -4780,6 +4801,7 @@ async function extractWithAI(base64Data,filename){
       addRows(short[0],o);
     }
 
+    if(headerData)headerData.reportDate=reportDateRead||'';
     await checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how:'AI'});
 
   }catch(err){
