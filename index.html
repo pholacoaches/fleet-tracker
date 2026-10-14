@@ -4252,35 +4252,126 @@ function readTrojanSheet(rows){
     balance:{opening:opening/100,final:bal/100},zeroOdometer:fills.filter(f=>!f.odometer).length};
 }
 
+// CPK fuel fix B4 (4-6a): a Freight / IGV bulk-diesel export read by COLUMN
+// NAME (case and spaces don't matter), so the 2024 layout (RegistrationNumber,
+// Odometer Reading), the 2025-26 layout (Reg Nr, Bowser columns, Amount) and
+// the 2026 VAT layout (Excl. VAT / VAT / Incl. VAT) all read the same way.
+// A column name not listed here, a repeated one or a missing required one ->
+// {ok:false,reason,row}. Money checks on every fuel row, where the columns are
+// there: Amount (or Excl. VAT) = Volume x CPL; Incl. VAT = Excl. VAT + VAT;
+// Rebate Value = Volume x Rebate CPL; Final Price = Amount + Rebate Value
+// (Incl. VAT + Rebate Value). The amount saved is the Final Price — what is
+// charged after the rebate. Rows with a Volume but no Reg Nr are counted
+// (noPlate) and still in the total check.
+const FREIGHT_COLUMNS={
+  date:['Transaction Date'],month:['Transaction Month'],bowser:['Bowser Name'],fuel:['Fuel Type'],
+  order:['Order Number'],sheetNo:['Bowser Sheet Number'],plate:['Reg Nr','RegistrationNumber'],
+  fleet:['Fleet Nr','Fleet Number'],gl:['GL Allocation'],glDesc:['GL Description'],company:['Company'],
+  odometer:['Odometer','Odometer Reading'],volume:['Volume'],cpl:['CPL'],amount:['Amount'],
+  excl:['Excl. VAT'],vat:['VAT'],incl:['Incl. VAT'],rebateCpl:['Rebate CPL'],rebateValue:['Rebate Value'],
+  finalPrice:['Final Price']
+};
+const FREIGHT_REQUIRED=['date','order','plate','odometer','volume','finalPrice'];
+function readFreightSheet(rows){
+  const fail=(reason,row)=>({ok:false,reason,row});
+  const key=s=>String(s??'').trim().toLowerCase().replace(/\s+/g,' ');
+  const names={};Object.entries(FREIGHT_COLUMNS).forEach(([k,list])=>list.forEach(n=>{names[key(n)]=k;}));
+  const head=(rows?.[0]||[]).map(v=>String(v??'').trim());
+  const at={};
+  for(let i=0;i<head.length;i++){
+    if(!head[i]){
+      if(rows.slice(1).some(r=>String(r?.[i]??'').trim()))return fail(`a column with no name has data (column ${i+1})`,1);
+      continue;
+    }
+    const k=names[key(head[i])];
+    if(!k)return fail(`a Freight column not known ('${head[i].slice(0,40)}')`,1);
+    if(k in at)return fail(`a Freight column appears twice ('${head[i].slice(0,40)}')`,1);
+    at[k]=i;
+  }
+  const missing=FREIGHT_REQUIRED.find(k=>!(k in at));
+  if(missing)return fail(`a Freight column is missing ('${FREIGHT_COLUMNS[missing][0]}')`,1);
+  const val=(r,k)=>k in at?r[at[k]]:undefined;
+  const num=v=>typeof v==='number'?v:parseFloat(String(v??'').replace(/[R,\s]/g,''));
+  const near=(a,b)=>Math.abs(a-b)<0.011;
+  const data=[];let noPlate=0,finalSum=0;
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i],row=i+1;
+    if(!r||r.every(v=>!String(v??'').trim()))continue;
+    const volume=num(val(r,'volume'));
+    if(!(volume>0))continue; // not a fuel row (as before)
+    const fp=num(val(r,'finalPrice'));
+    if(!isFinite(fp))return fail('a Final Price not understood',row);
+    const base='amount' in at?num(val(r,'amount')):'excl' in at?num(val(r,'excl')):NaN;
+    if('cpl' in at&&isFinite(base)&&!near(volume*num(val(r,'cpl')),base))return fail(`${'amount' in at?'Amount':'Excl. VAT'} is not Volume x CPL`,row);
+    if('excl' in at&&'vat' in at&&'incl' in at&&!near(num(val(r,'excl'))+num(val(r,'vat')),num(val(r,'incl'))))return fail('Incl. VAT is not Excl. VAT + VAT',row);
+    if('rebateCpl' in at&&'rebateValue' in at&&!near(volume*num(val(r,'rebateCpl')),num(val(r,'rebateValue'))))return fail('Rebate Value is not Volume x Rebate CPL',row);
+    const charged='incl' in at?num(val(r,'incl')):base;
+    if('rebateValue' in at&&isFinite(charged)&&!near(charged+num(val(r,'rebateValue')),fp))return fail('Final Price is not Amount + Rebate Value',row);
+    finalSum+=fp;
+    const plate=String(val(r,'plate')??'').trim();
+    if(!plate){noPlate++;continue;}
+    // A plate always has letters; digits only = a fleet number in the Reg Nr column.
+    if(/^[\d\s.-]+$/.test(plate))return fail('a Reg Nr with no letters (it looks like a fleet number)',row);
+    data.push({date:val(r,'date'),month:val(r,'month'),plate,odometer:val(r,'odometer'),volume,finalPrice:fp,
+      order:String(val(r,'order')??'').trim(),row});
+  }
+  return{ok:true,data,noPlate,finalSum};
+}
+// Picks the company's sheet and checks its total against "<sheet> Pivot":
+// the sheet named after the company, else the only sheet that looks like
+// Freight data; a file with several companies' sheets and none named after
+// this company is refused (no guessing — it could be another company's fuel).
+function readFreightWorkbook(wb,companyName){
+  const fail=(reason,row)=>({ok:false,reason,row});
+  const rowsOf=n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:true});
+  const lc=s=>String(s??'').trim().toLowerCase();
+  const looksFreight=n=>{const h=(rowsOf(n)[0]||[]).map(lc);return h.includes('transaction date')&&(h.includes('reg nr')||h.includes('registrationnumber'));};
+  const dataSheets=wb.SheetNames.filter(n=>!/ pivot$/i.test(n.trim())&&looksFreight(n));
+  let name=wb.SheetNames.find(n=>lc(n)===lc(companyName)&&lc(companyName));
+  if(!name&&dataSheets.length===1)name=dataSheets[0];
+  if(!name)return fail(dataSheets.length?`this file has sheets for ${dataSheets.length} companies and none is named "${String(companyName).slice(0,40)}"`:'no Freight data sheet found (no "Transaction Date" + "Reg Nr" columns)');
+  const r=readFreightSheet(rowsOf(name));
+  if(!r.ok)return r;
+  // Totals check against the pivot's Grand Total "Sum of Final Price".
+  let totals={state:'none'};
+  const pv=wb.SheetNames.find(n=>lc(n)===lc(name)+' pivot');
+  if(pv){
+    // The pivot's header row can sit anywhere; its Grand Total row comes after it.
+    const p=rowsOf(pv);
+    const hi=p.findIndex(x=>(x||[]).some(v=>lc(v)==='sum of final price'));
+    const ci=hi<0?-1:p[hi].findIndex(v=>lc(v)==='sum of final price');
+    const g=hi<0?null:p.slice(hi+1).find(x=>(x||[]).some(v=>lc(v)==='grand total'));
+    if(g&&isFinite(Number(g[ci]))&&String(g[ci]).trim()!==''){
+      const pivotTotal=Number(g[ci]);
+      if(!(Math.abs(pivotTotal-r.finalSum)<0.01))return fail("the fills don't add up to the Pivot sheet's Grand Total (Sum of Final Price)");
+      totals={state:'ok',pivotTotal};
+    }else totals={state:'none',note:'the Pivot sheet has no Grand Total "Sum of Final Price"'};
+  }
+  return{...r,sheet:name,totals};
+}
+
 async function parseFreightExcel(file){
   showLoading('Reading Excel file...','Parsing Excel report');
   try{
     if(typeof XLSX==='undefined')throw new Error('SheetJS library not loaded. Please check your internet connection and refresh.');
     const buf=await file.arrayBuffer();
     const wb=XLSX.read(buf,{type:'array',cellDates:true});
-    const tenantSheetName=(TENANT?.display_name||'').trim().toLowerCase();
-    let wsName=tenantSheetName?wb.SheetNames.find(n=>n.trim().toLowerCase()===tenantSheetName):undefined;
-    if(!wsName){
-      wsName=wb.SheetNames.find(n=>{
-        const s=wb.Sheets[n];
-        const hdr=XLSX.utils.sheet_to_json(s,{header:1,defval:''})[0]||[];
-        const hdrStr=hdr.map(c=>String(c).toLowerCase());
-        return hdrStr.some(c=>c.includes('reg nr')||c.includes('transaction date'));
-      });
+    // CPK fuel fix B4 (4-6a): columns found by NAME, every row's money
+    // checked, the total checked against the "<sheet> Pivot" Grand Total;
+    // an unknown layout is refused with the column named — never misread.
+    const read=readFreightWorkbook(wb,TENANT?.display_name||'');
+    if(!read.ok){
+      hideLoading();
+      console.warn(`[FleetDesk] Freight read: refused — ${read.reason}${read.row?` (row ${read.row})`:''}`);
+      showErrorBanner(`This Freight statement could not be read: ${read.reason}${read.row?` (row ${read.row})`:''}.\n\nNothing was saved.`);
+      return;
     }
-    if(!wsName)throw new Error(`Could not find the data sheet. Available sheets: ${wb.SheetNames.join(', ')}. Expected a sheet named "${TENANT?.display_name||'your company'}" or one with "Reg Nr" / "Transaction Date" in its header row.`);
-    const ws=wb.Sheets[wsName];
-    const rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
-    function parseNum(v){return parseFloat(String(v).replace(/[R,\s]/g,''))||0;}
+    console.log(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr not counted, Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
     function parseOdo(v){return parseInt(String(v).replace(/[^0-9]/g,''))||0;}
-    const data=rows.slice(1).filter(r=>{
-      const plate=r[4]!==undefined&&r[4]!==null&&String(r[4]).trim()!=='';
-      const vol=r[7]!==undefined&&r[7]!==null&&parseNum(r[7])>0;
-      return plate&&vol;
-    });
+    const data=read.data;
     if(data.length===0) throw new Error('No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
 
-    const orderNums=data.map(r=>String(r[2]).trim()).filter(Boolean);
+    const orderNums=data.map(r=>r.order).filter(Boolean);
     const dupes=await checkFreightDuplicates(orderNums);
     if(dupes.length>0){ hideLoading(); alert('This file has already been uploaded. Please check your upload history.'); return; }
 
@@ -4295,16 +4386,18 @@ async function parseFreightExcel(file){
     }
 
     // orderNumber is the older name for txnNo, still saved so nothing is lost.
+    // amount = the Final Price column: what is charged after the rebate
+    // (Final Price = Amount + Rebate Value, Rebate Value = Volume x Rebate CPL).
     const vehicles=fillsToVehicles(data.map(r=>({
-      date:fmtDate(r[0]),plateRead:String(r[4]),
-      odometer:parseOdo(r[6]),litres:parseNum(r[7]),amount:parseNum(r[9]),
-      merchant:'Freight',isCompetitor:false,txnNo:String(r[2]).trim(),source:'Freight',
-      orderNumber:String(r[2]).trim()
+      date:fmtDate(r.date),plateRead:r.plate,
+      odometer:parseOdo(r.odometer),litres:r.volume,amount:r.finalPrice,
+      merchant:'Freight',isCompetitor:false,txnNo:r.order,source:'Freight',
+      orderNumber:r.order
     })));
 
     const MONTH_MAP={january:'01',february:'02',march:'03',april:'04',may:'05',june:'06',july:'07',august:'08',september:'09',october:'10',november:'11',december:'12'};
     const monthFreq={};
-    data.forEach(r=>{const m=String(r[1]||'').trim();if(m)monthFreq[m]=(monthFreq[m]||0)+1;});
+    data.forEach(r=>{const m=String(r.month||'').trim();if(m)monthFreq[m]=(monthFreq[m]||0)+1;});
     const topMonth=(Object.entries(monthFreq).sort((a,b)=>b[1]-a[1])[0]||[])[0]||'';
     let scheduleDate='';
     if(topMonth){
