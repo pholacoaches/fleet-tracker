@@ -3506,6 +3506,45 @@ async function fetchUploadIdsFromDb(source){
 }
 
 
+// CPK fuel fix B5 (5-1): the exact duplicate-check key of a fill, per supplier
+// (Greg 14 Oct, decisions 1-3), built from what the statement prints — never
+// from a plate picked in "Check before saving":
+//   Engen    txn no. | date                   (Engen reuses txn numbers on other dates)
+//   Freight  Order | Reg Nr | date | litres  (one Order Number can carry two fills)
+//   Trojan   Invoice#
+// Uploads saved before 5-1 used other keys (Engen date|plate|litres, Freight the
+// Order Number alone); they still count (decision 4) — see savedChecker.
+function fillKey(source,f){
+  const s=v=>String(v??'').trim();
+  if(source==='Engen')return s(f.txnNo)?`${s(f.txnNo)}|${s(f.date)}`:'';
+  if(source==='Freight')return[s(f.txnNo),s(f.plateRead).toUpperCase(),s(f.date),(Number(f.litres)||0).toFixed(2)].join('|');
+  if(source==='Trojan')return s(f.txnNo);
+  return'';
+}
+function legacyKey(source,f){
+  if(source==='Engen')return`${f.date}|${String(f.plateRead||'').trim().toUpperCase()}|${(Number(f.litres)||0).toFixed(2)}`;
+  if(source==='Freight')return String(f.txnNo||'').trim();
+  return'';
+}
+// The key written for a saved fill: the new one (an Engen fill with no txn
+// no. keeps the old one, so it is still caught next time).
+function keyToSave(source,f){return fillKey(source,f)||legacyKey(source,f);}
+// f => true when an earlier upload saved this fill. saved = Set from
+// fetchUploadIdsFromDb; fills = every fill of this file (Freight safeguard:
+// an old key is only an Order Number, so it counts only when ONE fill in this
+// file has that Order Number).
+function savedChecker(source,saved,fills){
+  const orders={};
+  if(source==='Freight')fills.forEach(f=>{const o=legacyKey('Freight',f);orders[o]=(orders[o]||0)+1;});
+  return f=>{
+    const k=fillKey(source,f);
+    if(k&&saved.has(k))return true;
+    const old=legacyKey(source,f);
+    if(!old||!saved.has(old))return false;
+    return source!=='Freight'||orders[old]===1;
+  };
+}
+
 // After a report save: record its ids so a re-upload is caught on every
 // device. The ids were pre-filtered as new, so 0 rows back = nothing was
 // written (RLS block) — a failure, never "already there".
@@ -4566,11 +4605,17 @@ async function showFreightPreview(file,wb,sheetName){
     }
     if(!scheduleDate)scheduleDate=fmtDDMMYYYY(new Date());
 
-    // Partly uploaded file: only fills whose Order Number isn't saved yet.
+    // Partly uploaded file: only fills not saved yet. B5 (5-1): key = Order |
+    // Reg Nr | date | litres as PRINTED — fixed now (uploadKey) so a plate
+    // picked later in "Check before saving" can't change it; older Order-only
+    // keys still count (only when one fill in this file has that Order).
     const saved=await fetchUploadIdsFromDb('freight');
-    const isNew=f=>!saved.has(String(f.txnNo||''));
+    const noPlate=read.noPlateRows.map(toFill);
+    [...fills,...noPlate].forEach(f=>{f.uploadKey=keyToSave('Freight',f);});
+    const isSaved=savedChecker('Freight',saved,[...fills,...noPlate]);
+    const isNew=f=>!isSaved(f);
     const newFills=fills.filter(isNew);
-    const choices=read.noPlateRows.map(toFill).filter(isNew).map(f=>({reason:'a fill with no Reg Nr',fill:f,ref:''}));
+    const choices=noPlate.filter(isNew).map(f=>({reason:'a fill with no Reg Nr',fill:f,ref:''}));
     const alreadySaved=fills.length+read.noPlateRows.length-newFills.length-choices.length;
     const pivotTotal=read.totals.state==='ok'?Math.round(read.totals.pivotTotal*100)/100:null;
     const preview=buildUploadPreview({
@@ -4585,9 +4630,10 @@ async function showFreightPreview(file,wb,sheetName){
     showUploadPreview(preview,{
       vehicles:[...fleetPlates,...fills.map(f=>f.plateRead)],
       onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
+      // uploadKey is only for the duplicate check — it is not saved in the report.
       onSave:saveFills=>finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
-        scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills)},
-        [],saveFills.map(f=>String(f.txnNo||'')).filter(Boolean))
+        scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f))},
+        [],saveFills.map(f=>f.uploadKey).filter(Boolean))
     });
 }
 
@@ -4881,10 +4927,12 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   }
 
   // Filter-based deduplication: skip already-seen transactions so partial re-uploads work correctly
+  // B5 (5-1): key = txn no. | date; keys saved before 5-1 still count.
   const existingEngenIds=await fetchUploadIdsFromDb('engen');
-  const idOf=(tx,plate)=>`${tx.date}|${plate}|${Number(tx.litres).toFixed(2)}`;
-  const newFills=[];
-  vehicles.forEach(v=>v.transactions.forEach(tx=>{if(!existingEngenIds.has(idOf(tx,v.plate)))newFills.push({...tx,plateRead:v.plate});}));
+  const allFills=[];
+  vehicles.forEach(v=>v.transactions.forEach(tx=>allFills.push({...tx,plateRead:v.plate})));
+  const isSaved=savedChecker('Engen',existingEngenIds,allFills);
+  const newFills=allFills.filter(f=>!isSaved(f));
 
   // CPK fuel fix B4: nothing is saved without "Check before saving". The
   // statement's own month is its Report Date month (fills from the month
@@ -4920,7 +4968,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
         fleetNo:headerData?.fleetNo||'—',
         scheduleTotal,fees:allFees,
         filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills)
-      },saveFills.map(f=>idOf(f,String(f.plateRead||'').trim().toUpperCase())),[]);
+      },saveFills.map(f=>keyToSave('Engen',f)),[]);
     }
   });
 }
