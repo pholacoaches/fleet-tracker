@@ -3545,14 +3545,21 @@ function savedChecker(source,saved,fills){
   };
 }
 
+// CPK fuel fix B5 (5-2): every source the duplicate check knows. 'trojan'
+// needs Greg's SQL (upload_ids_source_check) before Trojan saving is switched
+// on in Block 8 — until then no Trojan id is ever written.
+const UPLOAD_SOURCES=['engen','freight','trojan'];
+
 // After a report save: record its ids so a re-upload is caught on every
-// device. The ids were pre-filtered as new, so 0 rows back = nothing was
-// written (RLS block) — a failure, never "already there".
-async function appendUploadIdsToDb(newEngenIds,newFreightIds){
-  const rows=[
-    ...newEngenIds.map(i=>({source:'engen',upload_id:String(i)})),
-    ...newFreightIds.map(i=>({source:'freight',upload_id:String(i)}))
-  ];
+// device. idsBySource = {engen:[…], freight:[…], trojan:[…]} (any subset).
+// The ids were pre-filtered as new, so 0 rows back = nothing was written
+// (RLS block) — a failure, never "already there".
+async function appendUploadIdsToDb(idsBySource){
+  const rows=[];
+  for(const[source,ids]of Object.entries(idsBySource||{})){
+    if(!UPLOAD_SOURCES.includes(source))throw new Error('unknown upload-id source');
+    (ids||[]).forEach(i=>rows.push({source,upload_id:String(i)}));
+  }
   if(rows.length===0)return;
   const res=await fetch(`${SUPABASE_URL}/rest/v1/upload_ids?on_conflict=tenant_id,source,upload_id`,{
     method:'POST',
@@ -3821,7 +3828,9 @@ function mergeConflict(scheduleDate){
   return`The ${monthLabel(period)} report already holds a statement for ${monthLabel(other.month)}${other.legacy?' (an older upload saved under the wrong month)':''}. Nothing can be saved into it until that report is corrected.`;
 }
 
-function finaliseAndSave(reportData,newEngenIds,newFreightIds){
+// uploadIds = {engen:[…]} / {freight:[…]} / {trojan:[…]} — the duplicate-check
+// keys of the fills being saved (B5 5-2: one map for every supplier).
+function finaliseAndSave(reportData,uploadIds){
   const period=getPeriod(reportData.scheduleDate);
   // B4 (4-7): never merge into a month report that holds another month's statement.
   const conflict=mergeConflict(reportData.scheduleDate);
@@ -3865,7 +3874,7 @@ function finaliseAndSave(reportData,newEngenIds,newFreightIds){
   saveStorage(state);
   // Dedup ids go to the DB. A failure here cannot un-save the report — warn
   // instead, because a re-upload of this same file may then not be flagged.
-  appendUploadIdsToDb(newEngenIds,newFreightIds).catch(err=>{
+  appendUploadIdsToDb(uploadIds).catch(err=>{
     console.error('[FleetDesk] Cloud save of the upload ids failed:',err);
     alert('⚠️ The report was saved, but its duplicate-detection ids could not be saved to the cloud.\n\nIf this same statement is uploaded again it may NOT be flagged as a duplicate.');
   });
@@ -4633,7 +4642,7 @@ async function showFreightPreview(file,wb,sheetName){
       // uploadKey is only for the duplicate check — it is not saved in the report.
       onSave:saveFills=>finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
         scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f))},
-        [],saveFills.map(f=>f.uploadKey).filter(Boolean))
+        {freight:saveFills.map(f=>f.uploadKey).filter(Boolean)})
     });
 }
 
@@ -4975,7 +4984,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
         fleetNo:headerData?.fleetNo||'—',
         scheduleTotal,fees:allFees,
         filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills)
-      },saveFills.map(f=>keyToSave('Engen',f)),[]);
+      },{engen:saveFills.map(f=>keyToSave('Engen',f))});
     }
   });
 }
@@ -5960,7 +5969,9 @@ async function clearAllData(){
   // unreadable id list would make the backup incomplete, so stop here.
   let backupIds;
   try{
-    backupIds={engen:[...await fetchUploadIdsFromDb('engen')],freight:[...await fetchUploadIdsFromDb('freight')]};
+    // B5 (5-2): every source, so Trojan ids are backed up and cleared too.
+    backupIds={};
+    for(const s of UPLOAD_SOURCES)backupIds[s]=[...await fetchUploadIdsFromDb(s)];
   }catch(err){
     alert('⚠️ Could not read the upload history from the cloud — nothing has been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.');
     return;
@@ -5986,13 +5997,13 @@ async function clearAllData(){
   // report step below refuses to run twice). 0 rows deleted only counts as
   // failure when the fetch above showed ids exist.
   try{
-    const delRes=await fetch(`${SUPABASE_URL}/rest/v1/upload_ids?source=in.(engen,freight)`,{
+    const delRes=await fetch(`${SUPABASE_URL}/rest/v1/upload_ids?source=in.(${UPLOAD_SOURCES.join(',')})`,{
       method:'DELETE',
       headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Prefer':'return=representation'}
     });
     if(!delRes.ok){markDenied(delRes.status);throw new Error('HTTP '+delRes.status);}
     const gone=await delRes.json();
-    if((backupIds.engen.length+backupIds.freight.length)>0&&(!Array.isArray(gone)||gone.length===0)){noteDenied();throw new Error('no rows deleted');}
+    if(Object.values(backupIds).some(a=>a.length>0)&&(!Array.isArray(gone)||gone.length===0)){noteDenied();throw new Error('no rows deleted');}
   }catch(err){
     alert(failMsg('⚠️ Could not clear the upload history in the cloud — the reports have NOT been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.'));
     return;
