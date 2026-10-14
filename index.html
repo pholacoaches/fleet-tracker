@@ -4103,6 +4103,11 @@ function uploadFile(file){
     readStatementPdf(file);
   }else if(ext==='xlsx'||ext==='xlsb'){
     readExcelStatement(file);
+  }else if(ext==='xls'){
+    // B5: an old .xls is opened ONLY to see if it is a Trojan export (it then
+    // gets the Trojan reason, e.g. "no odometer column"); anything else is
+    // still an unsupported file type and is never sent to the Freight reader.
+    readExcelStatement(file,{trojanOnly:true});
   }else{
     alert('Unsupported file type. Please upload a PDF, XLSX or XLSB fuel statement.');
   }
@@ -4114,7 +4119,7 @@ function uploadFile(file){
 // to parseFreightExcel exactly as before (it reads the file itself). The
 // Trojan path shows "Check before saving" with Save off for now: nothing is
 // saved or sent anywhere (saving Trojan files comes with Blocks 5 + 8).
-async function readExcelStatement(file){
+async function readExcelStatement(file,{trojanOnly=false}={}){
   let rows=null;
   try{
     if(typeof XLSX!=='undefined'){
@@ -4129,6 +4134,7 @@ async function readExcelStatement(file){
       rows=rows||lookAlike;
     }
   }catch(e){rows=null;}
+  if(!rows&&trojanOnly){alert('Unsupported file type. Please upload a PDF, XLSX or XLSB fuel statement.');return;}
   if(!rows){parseFreightExcel(file);return;}
   showLoading('Reading Excel file...','Reading the Trojan statement');
   let r;
@@ -4257,7 +4263,7 @@ function readTrojanSheet(rows){
     const first=(Array.isArray(rows?.[0])?rows[0]:[]).map(v=>String(v??'').trim().slice(0,40));
     while(first.length&&!first[first.length-1])first.pop();
     if(first.length===TROJAN_COLUMNS_8.length&&TROJAN_COLUMNS_8.every((h,i)=>first[i]===h))
-      return fail('this Trojan export has no odometer column. Export it again with odometers ticked, like the April–October file',1);
+      return fail('this Trojan export has no odometer column. Export it again with odometers ticked, like the April–October file');
     // Compare with the closer layout (a Ref. / Sub Acc# column means the 13-column one).
     const W=first.includes('Ref.')||first.includes('Sub Acc#')?TROJAN_COLUMNS_13:TROJAN_COLUMNS;
     const i=W.findIndex((h,k)=>first[k]!==h);
