@@ -4199,10 +4199,17 @@ async function readExcelStatement(file,{trojanOnly=false}={}){
   // months, and saving by real month comes later (Blocks 5 + 8). Nothing is
   // saved or sent anywhere from here.
   const months=new Set([...r.fills,...r.checkItems.map(c=>c.fill)].map(f=>String(f.date||'').slice(3)).filter(Boolean)).size;
+  // B5 (5-3): the balance chain against saved Trojan statements. Rows inside
+  // a saved statement are already saved — not offered again (decision 6).
+  const chain=checkTrojanChain(r,savedTrojanChain(state.reports));
+  const fresh=f=>!chain.isSaved(f.txnNo);
+  const newFills=r.fills.filter(fresh),newChecks=r.checkItems.filter(c=>fresh(c.fill));
+  console.log(`[FleetDesk] Trojan chain: ${chain.inside.length} saved statement(s) inside, ${chain.gaps.length} gap(s)${chain.refuse?', refused':''}`);
   const preview=buildUploadPreview({
-    source:'Trojan',filename:file.name,periodCheck:false,fills:r.fills,
+    source:'Trojan',filename:file.name,periodCheck:false,fills:newFills,
+    alreadySaved:(r.fills.length-newFills.length)+(r.checkItems.length-newChecks.length),chain,
     totals:{state:'ok',text:'Totals match — the running balance adds up from start to end'},
-    plateChoices:r.checkItems,
+    plateChoices:newChecks,
     notCounted:[...(r.payments.count?[`${r.payments.count} payment${r.payments.count===1?'':'s'} (${fmtRand(r.payments.total)}) — not fills`]:[]),...r.notes],
     saveOffNote:`This file covers ${months} month${months===1?'':'s'}. Saving Trojan files comes in a later update.`
   });
@@ -4283,7 +4290,9 @@ function parseTrojanRef(ref){
 // Anything unknown (column, row, store, product, number) ->
 // {ok:false,reason,row} (row = spreadsheet row number). On success:
 // {ok:true,fills,checkItems:[{row,reason,fill,ref}],notes,payments:{count,total},
-//  balance:{opening,final},zeroOdometer} — fills in the Engen fill shape.
+//  balance:{opening,final},zeroOdometer,seq} — fills in the Engen fill shape;
+//  seq = every row in file order [{inv,at:'YYYY-MM-DD HH:MM',before,after}]
+//  (balances in cents) for the balance chain (B5 5-3). Never logged.
 const TROJAN_COLUMNS=['Date','Invoice#','Store','Description','Qty','Price','Odo Meter','Odo Variance','Mileage','Value','Balance'];
 const TROJAN_COLUMNS_13=['Date','Invoice#','Store','Description','Qty','Price','Sub Acc#','Ref.','Odo Meter','Odo Variance','Mileage','Value','Balance'];
 const TROJAN_COLUMNS_8=['Date','Invoice#','Store','Description','Qty','Price','Value','Balance'];
@@ -4327,7 +4336,7 @@ function readTrojanSheet(rows){
   if(txt(rows[1]?.[col.Description])!=='Running Total'||isNaN(cents(rows[1][col.Balance])))return fail('opening "Running Total" row not found',2);
   const opening=cents(rows[1][col.Balance]);
   let bal=opening,valueSum=0,inFooter=false;
-  const seen=new Set(),buys=[],payments={count:0,total:0};
+  const seen=new Set(),buys=[],payments={count:0,total:0},seq=[];
   for(let i=2;i<rows.length;i++){
     const r=rows[i],row=i+1;
     if(blank(r))continue;
@@ -4342,13 +4351,18 @@ function readTrojanSheet(rows){
     if(inFooter)return fail('a row after the footer',row);
     const serial=r[col.Date];
     if(typeof serial!=='number'||!(serial>0))return fail('a date not understood',row);
+    const mins=Math.round(serial*1440),d=new Date(Date.UTC(1899,11,30)+mins*60000);
+    const at=`${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
     const v=cents(value),b=cents(balance);
     if(isNaN(v)||isNaN(b))return fail('a Value or Balance not understood',row);
+    const before=bal;
     if(bal+v!==b)return fail('the running Balance does not add up',row);
     bal=b;valueSum+=v;
     if(!inv)return fail('a row with no Invoice#',row);
     if(seen.has(inv))return fail('an Invoice# appears twice',row);
     seen.add(inv);
+    // B5 (5-3): every row in file order, payments included, for the balance chain.
+    seq.push({inv,at,before,after:b});
     // A payment: only its count and total are kept — never its text (a
     // "Payment: SC:<n>" row carries an account number).
     if(store==='TRJO0003'){
@@ -4373,7 +4387,6 @@ function readTrojanSheet(rows){
     const dup=refText.match(/^INCORRECTLY DUPLICATED \(IN\s*(\d+)\)$/i);
     const ref=dup?{kind:'duplicate',invoice:dup[1]}:parseTrojanRef(refText);
     if((ref.kind==='reversal'||ref.kind==='duplicate')&&q>0)return fail('a reversal row with positive litres',row);
-    const mins=Math.round(serial*1440),d=new Date(Date.UTC(1899,11,30)+mins*60000);
     buys.push({row,q,priceKey:Math.round(p*1000),v,ref,refDisagrees,refRaw:refText.slice(0,60),fill:{
       date:`${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}.${d.getUTCFullYear()}`,time:`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`,
       plateRead:ref.kind==='plate'?ref.plate:'',odometer:parseInt(om[1].replace(/,/g,''),10),
@@ -4406,7 +4419,100 @@ function readTrojanSheet(rows){
     checkItems.push({row:x.row,reason:{none:'a fill with no Ref',label:'a fill with a name but no plate',unknown:'a fill whose Ref is not understood'}[x.ref.kind]||'a fill with no plate',fill:x.fill,ref:x.refRaw});
   });
   return{ok:true,fills,checkItems,notes,payments:{count:payments.count,total:payments.total/100},
-    balance:{opening:opening/100,final:bal/100},zeroOdometer:fills.filter(f=>!f.odometer).length};
+    balance:{opening:opening/100,final:bal/100},zeroOdometer:fills.filter(f=>!f.odometer).length,seq};
+}
+
+// CPK fuel fix B5 (5-3): the Trojan balance chain. It is one account, so each
+// statement's opening balance must be the closing balance of the one before.
+// A saved Trojan statement (one per month part, from Block 8) keeps a chain
+// record in its month report's statements[]:
+//   chain {opening, final (rand), firstAt, lastAt ('YYYY-MM-DD HH:MM'),
+//          firstInv, lastInv, rows (row count, payments included),
+//          hash (of its Invoice#s in file order), gapBefore, gapAfter}
+// No plates, fills or payment text are in it.
+function trojanRowsHash(invs){
+  const t=invs.join('\n');let h=0x811c9dc5;
+  for(let k=0;k<t.length;k++){h^=t.charCodeAt(k);h=Math.imul(h,0x01000193)>>>0;}
+  return h.toString(16).padStart(8,'0');
+}
+// The chain record for rows i..j of a readTrojanSheet result.
+function trojanChainRecord(read,i,j,{gapBefore=false,gapAfter=false}={}){
+  const s=read.seq.slice(i,j+1),ats=s.map(x=>x.at).sort();
+  return{opening:s[0].before/100,final:s[s.length-1].after/100,firstAt:ats[0],lastAt:ats[ats.length-1],
+    firstInv:s[0].inv,lastInv:s[s.length-1].inv,rows:s.length,hash:trojanRowsHash(s.map(x=>x.inv)),gapBefore,gapAfter};
+}
+// Every saved Trojan chain record, oldest first.
+function savedTrojanChain(reports){
+  return(reports||[]).flatMap(r=>statementsOf(r)).filter(s=>s.source==='Trojan'&&s.chain?.firstInv).map(s=>s.chain)
+    .sort((a,b)=>String(a.firstAt).localeCompare(String(b.firstAt)));
+}
+// A readTrojanSheet result against the saved chain (decisions 5 + 6):
+//  - a saved statement wholly inside the file: the file must hold exactly its
+//    rows (same Invoice#s, same order) with the same balance before its first
+//    row and after its last, else refused. Rows inside it are already saved —
+//    never offered again (the rest of the file can still be saved).
+//  - a saved statement only partly inside the file: refused.
+//  - the saved statement just before the file: its closing balance must be
+//    this file's opening; just after: this file's closing balance must be its
+//    opening. A mismatch -> the choice "A statement in between is still to
+//    come" (saved as a gap). A file inside a gap already noted must match
+//    BOTH sides exactly, else refused.
+//  - no saved statement before -> "opening balance not checked" (allowed).
+// Returns {info:[text], gaps:[{side:'before'|'after',text}], refuse:'',
+// inside:[record], isSaved(invoice#)}. Texts carry dates only, no amounts.
+function checkTrojanChain(read,saved){
+  const out={info:[],gaps:[],refuse:'',inside:[],isSaved:()=>false};
+  const seq=read?.seq||[];
+  if(!seq.length)return out;
+  const C=x=>Math.round(Number(x)*100);
+  const day=at=>{const m=String(at||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}.${m[2]}.${m[1]}`:'?';};
+  const span=c=>`${day(c.firstAt)}–${day(c.lastAt)}`;
+  const pos=new Map(seq.map((x,k)=>[x.inv,k]));
+  const ats=seq.map(x=>x.at).sort(),fFirst=ats[0],fLast=ats[ats.length-1];
+  const opening=seq[0].before,final=seq[seq.length-1].after;
+  const savedInv=new Set();
+  let prev=null,next=null;
+  for(const c of saved||[]){
+    const i=pos.get(c.firstInv),j=pos.get(c.lastInv);
+    if(i!=null&&j!=null){
+      const s=j>=i?seq.slice(i,j+1):[];
+      const why=!s.length||s.length!==c.rows||trojanRowsHash(s.map(x=>x.inv))!==c.hash?'its rows are not the same'
+        :s[0].before!==C(c.opening)?'the balance before its first row is different'
+        :s[s.length-1].after!==C(c.final)?'the balance after its last row is different':'';
+      if(why){out.refuse=`This file doesn't agree with the Trojan statement already saved for ${span(c)}: ${why}. Nothing can be saved.`;return out;}
+      s.forEach(x=>savedInv.add(x.inv));
+      out.inside.push(c);
+      out.info.push(`Agrees with the Trojan statement already saved for ${span(c)}`);
+      continue;
+    }
+    if(i!=null||j!=null||(c.firstAt<fLast&&c.lastAt>fFirst)){
+      out.refuse=`This file overlaps the Trojan statement already saved for ${span(c)} but doesn't hold all of its rows. Export a file that covers all of it, or none of it. Nothing can be saved.`;return out;
+    }
+    if(c.lastAt<=fFirst&&(!prev||c.lastAt>prev.lastAt))prev=c;
+    if(c.firstAt>=fLast&&(!next||c.firstAt<next.firstAt))next=c;
+  }
+  out.isSaved=inv=>savedInv.has(String(inv));
+  const firstIn=out.inside[0]||null,lastIn=out.inside[out.inside.length-1]||null;
+  // Opening side.
+  if(!prev)out.info.push('No earlier Trojan statement saved — opening balance not checked');
+  else if(opening===C(prev.final))out.info.push(`Opening balance follows on from the Trojan statement saved up to ${day(prev.lastAt)}`);
+  else{
+    const after=firstIn||next,noted=prev.gapAfter||after?.gapBefore;
+    if(noted&&firstIn&&firstIn.firstInv===seq[0].inv)out.info.push(`A statement between ${day(prev.lastAt)} and ${day(firstIn.firstAt)} is still to come (noted before)`);
+    else if(noted){out.refuse=`This file sits in the gap noted after the Trojan statement saved up to ${day(prev.lastAt)}, but its opening balance doesn't follow on from it. A statement in a gap must match both sides exactly. Nothing can be saved.`;return out;}
+    else out.gaps.push({side:'before',text:`The opening balance doesn't follow on from the Trojan statement saved up to ${day(prev.lastAt)}.`});
+  }
+  // Closing side.
+  if(next){
+    if(final===C(next.opening))out.info.push(`Closing balance leads on to the Trojan statement saved from ${day(next.firstAt)}`);
+    else{
+      const before=lastIn||prev,noted=next.gapBefore||before?.gapAfter;
+      if(noted&&lastIn&&lastIn.lastInv===seq[seq.length-1].inv)out.info.push(`A statement between ${day(lastIn.lastAt)} and ${day(next.firstAt)} is still to come (noted before)`);
+      else if(noted){out.refuse=`This file sits in the gap noted before the Trojan statement saved from ${day(next.firstAt)}, but its closing balance doesn't lead on to it. A statement in a gap must match both sides exactly. Nothing can be saved.`;return out;}
+      else out.gaps.push({side:'after',text:`The closing balance doesn't lead on to the Trojan statement saved from ${day(next.firstAt)}.`});
+    }
+  }
+  return out;
 }
 
 // CPK fuel fix B4 (4-6a): a Freight / IGV bulk-diesel export read by COLUMN
@@ -4668,12 +4774,15 @@ async function showFreightPreview(file,wb,sheetName){
 //   plateChoices [{reason, fill, ref}] — no plate read: pick a vehicle or skip it
 //   notCounted   [text] e.g. payments skipped, a reversed fill
 //   saveOffNote  '' or why Save stays off for this kind of file
+//   chain        Trojan only: checkTrojanChain() — its lines are notes, each
+//                gap is a choice, a refusal blocks saving
 // returns {source,how,filename,ownMonth,totals,notCounted,info,items,blocks,fills}
 //   items  [{id,kind,text,required,fill|fills}]: kind 'plate' (Save waits for
-//          a choice), 'period' (blocks saving), 'odometer' (optional, Block 7).
+//          a choice), 'gap' (Save waits for "A statement in between is still
+//          to come"), 'period' (blocks saving), 'odometer' (optional, Block 7).
 //          Plates that don't match come from previewSummary (live).
 //   blocks [text] — why Save is off whatever is chosen
-const PREVIEW_SKIP='__skip__';
+const PREVIEW_SKIP='__skip__',PREVIEW_GAP='__gap__';
 const MISMATCH_BLOCK="Some plates don't match the statement. Nothing can be saved — please upload the file again.";
 // Per-plate statement check: each plate's fills + fees must equal its printed
 // SUBTOTAL (litres: +1.00 per fee row). sums = {PLATE:{fillC,litC,feeC,feeN,
@@ -4696,7 +4805,7 @@ function monthLabel(mmYYYY){
 }
 function buildUploadPreview(input){
   const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
-    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null}=input;
+    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null,chain=null}=input;
   const monthOf=f=>String(f.date||'').slice(3);
   let prevMonth='';
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
@@ -4708,6 +4817,12 @@ function buildUploadPreview(input){
     items.push({id:id(),kind:'sheet',required:true,sheets:[...sheetChoice],
       text:`This file has sheets for ${sheetChoice.length} companies and none has this company's name. Pick this company's sheet.`});
     blocks.push("Pick this company's sheet first.");
+  }
+  // Trojan balance chain (B5 5-3).
+  if(chain){
+    info.push(...chain.info);
+    chain.gaps.forEach(g=>items.push({id:id(),kind:'gap',required:true,side:g.side,text:g.text}));
+    if(chain.refuse)blocks.push(chain.refuse);
   }
   plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
   const groups=plateCheck?.groups||[];
@@ -4766,6 +4881,9 @@ function previewSummary(preview,choices={}){
       s.fillC+=i.sums.fillC;s.litC+=i.sums.litC;s.feeC+=i.sums.feeC;s.feeN+=i.sums.feeN;
     }
   });
+  // Trojan balance gaps: Save waits until each is confirmed as "still to come".
+  let gapOpen=0;
+  const gaps=preview.items.filter(i=>i.kind==='gap').map(i=>{const ok=choices[i.id]===PREVIEW_GAP;if(!ok)gapOpen++;return{side:i.side,confirmed:ok};});
   const mismatches=sums?plateMismatches(sums):(preview.mismatches||[]);
   const blocks=[...preview.blocks];
   if(sums&&mismatches.length)blocks.unshift(MISMATCH_BLOCK);
@@ -4780,20 +4898,21 @@ function previewSummary(preview,choices={}){
     vehicles:new Set(out.map(f=>String(f.plateRead||'').trim().toUpperCase()).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
   const why=[...blocks,open?`Choose a vehicle or "Skip this fill" for ${open} item${open===1?'':'s'} to check.`:'',
-    !blocks.length&&!open&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
-  // Still to check: open plate choices + a sheet still to pick.
-  const pending=open+preview.items.filter(i=>i.kind==='sheet').length;
+    gapOpen?`Say whether a statement in between is still to come (${gapOpen} balance gap${gapOpen===1?'':'s'}).`:'',
+    !blocks.length&&!open&&!gapOpen&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
+  // Still to check: open plate choices + balance gaps + a sheet still to pick.
+  const pending=open+gapOpen+preview.items.filter(i=>i.kind==='sheet').length;
   // How many things block saving: each outside-the-month fill and each plate
   // that doesn't match counts once; every other reason (totals, note, nothing
   // new …) counts once.
   const periodN=preview.items.filter(i=>i.kind==='period').length;
   const staticMism=!preview.plateSums&&(preview.mismatches||[]).length?1:0;
-  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+(!blocks.length&&!open&&!out.length?1:0);
+  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+(!blocks.length&&!open&&!gapOpen&&!out.length?1:0);
   // The badge shows only what the list shows: outside-the-month fills and
   // plates that don't match. Other reasons (nothing new, totals, a note) are
   // explained by the footer.
   const blockingListed=periodN+mismatches.length;
-  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,canSave:!why,why};
+  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
@@ -4814,7 +4933,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
-  const order={sheet:-1,plate:0,period:2,odometer:3};
+  const order={sheet:-1,gap:-0.5,plate:0,period:2,odometer:3};
   const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
   const itemHtml=i=>{
     const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
@@ -4824,6 +4943,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Blocks saving</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
       ${i.kind==='sheet'?`<select data-sheet="1" aria-label="This company's sheet"><option value="">Choose sheet…</option>${i.sheets.map(n=>`<option value="${a(n)}">${e(n)}</option>`).join('')}</select>`:''}
+      ${i.kind==='gap'?`<select data-item="${a(i.id)}" aria-label="Balance gap"><option value="">Choose…</option><option value="${a(PREVIEW_GAP)}">A statement in between is still to come</option></select>`:''}
       ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option><option value="${a(PREVIEW_SKIP)}">Skip this fill</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
     </div>`;
   };
