@@ -730,6 +730,23 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-cancel { background:transparent; border:1.5px solid #CED4DA; color:#495057; }
 .up-save { background:var(--accent); color:white; border:none; }
 .up-save:disabled { background:#ADB5BD; cursor:not-allowed; }
+/* B6 (6-6) plate match items */
+.up-mhead { font-weight:700; color:var(--text); overflow-wrap:anywhere; }
+.up-mcand { display:flex; align-items:center; gap:10px; width:100%; margin-top:8px; padding:8px 10px; border:1.5px solid var(--border); border-radius:8px; background:#fff; font-family:var(--font); font-size:12px; color:var(--text2); text-align:left; cursor:pointer; }
+.up-mcand-best { border-color:var(--accent); background:var(--accent-light,#EEF4FF); }
+.up-mcand > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+.up-mcand b { color:var(--text); }
+.up-muse { flex-shrink:0; background:var(--accent); color:#fff; border-radius:6px; padding:4px 10px; font-weight:700; white-space:nowrap; }
+.up-mcmp { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-top:8px; }
+.up-mside { background:var(--surface2); border-radius:8px; padding:6px 8px; min-width:0; }
+.up-mside div { overflow-wrap:anywhere; }
+.up-mlab { font-size:10px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
+.up-mok { color:#2B8A3E; margin-top:6px; }
+.up-mwarn { color:#8F5B00; margin-top:6px; overflow-wrap:anywhere; }
+.up-mbad { color:#C92A2A; margin-top:6px; overflow-wrap:anywhere; }
+.up-mfill { margin-top:6px; padding-left:8px; border-left:3px solid #FFA8A8; overflow-wrap:anywhere; }
+.up-mbtns { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.up-mbtn { padding:5px 10px; border-radius:6px; border:1.5px solid #CED4DA; background:#fff; font-family:var(--font); font-size:12px; font-weight:700; color:#495057; cursor:pointer; }
 @media (max-width:600px) {
   .up-overlay { padding:0; }
   .up-card { max-width:none; max-height:none; height:100%; border-radius:0; }
@@ -738,6 +755,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   .up-fill { grid-template-columns:minmax(0,1fr) auto; }
   .up-why { flex-basis:100%; }
   .up-btn { flex:1; }
+  /* Printed block above the chosen-vehicle block */
+  .up-mcmp { grid-template-columns:minmax(0,1fr); gap:6px; }
 }
 /* Change log (gap A) — Driver History modal pattern, widened */
 .cl-overlay {
@@ -5067,7 +5086,8 @@ function buildUploadPreview(input){
 // -> {state:'open'|'skip'|'new'|'chosen', plate, safe, fills:[{fill, fit,
 //    action:'save'|'skip'|'noodo'|'blocked'}], blocked}
 function matchItemState(item,choices,match){
-  const c=choices[item.id]??(item.preset||undefined);
+  // "Change" leaves the key with no value: open again, even on a preset.
+  const c=item.id in choices?choices[item.id]:(item.preset||undefined);
   const fl=item.fills.map(f=>({fill:f,fit:null,action:'save'}));
   if(c===undefined)return{state:'open',plate:'',safe:false,fills:fl,blocked:0};
   if(c===PREVIEW_SKIP)return{state:'skip',plate:'',safe:false,fills:fl.map(x=>({...x,action:'skip'})),blocked:0};
@@ -5142,7 +5162,7 @@ function previewSummary(preview,choices={}){
     st.fills.forEach(x=>{
       if(x.action==='skip'){skipped++;return;}
       if(x.action==='blocked'){odoBlocked++;return;}
-      const how=(choices[i.id]??i.preset)?.how||'picked';
+      const how=(i.id in choices?choices[i.id]:i.preset)?.how||'picked';
       const f={...x.fill,plateRead:plateKey(st.plate),plateChoice:{how,...by}};
       if(x.action==='noodo'){f.odometerSetAside=f.odometer;f.odometer=0;f.plateChoice.odometerSetAside=true;}
       out.push(f);
@@ -5201,9 +5221,61 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
-  const order={sheet:-1,gap:-0.5,plate:0,period:2,odometer:3};
+  const order={sheet:-1,gap:-0.5,plate:0,match:0,period:2,odometer:3};
   const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
+  // B6 (6-6): a plate match item — drawn by refresh(), since it changes with
+  // the choice: candidates (best one as one tap only when safe) + every
+  // vehicle / New vehicle / Skip; once chosen, printed vs chosen side by
+  // side and each fill's odometer check.
+  const fmtKm=n=>Number(n).toLocaleString('en-US');
+  const mv=preview.match?.vehicles||[];
+  const allVeh=[...mv].sort((x,y)=>plateKey(x.plate).localeCompare(plateKey(y.plate)));
+  const odoPart=f=>Number(f.odometer)>0?` · <span class="up-nw">odo ${e(fmtKm(f.odometer))}</span>`:'';
+  const mLine=f=>`<div class="up-item-why">${fillLine(f)}${odoPart(f)}</div>`;
+  const renderMatch=(i,st)=>{
+    const n=i.fills.length,typed=i.typed,owner=!!preview.match?.isOwner;
+    const head=`<div class="up-mhead"><span class="up-nw">${typed?e(typed):'no plate printed'}</span>${i.fleet?` · <span class="up-nw">fleet no ${e(i.fleet)}</span>`:''} · ${n} fill${n===1?'':'s'}${st.blocked?'<span class="up-tag up-tag-off">Blocks saving</span>':''}</div>`;
+    const txt=String(i.text||''),why=`<div class="up-item-why">${e(txt.charAt(0).toUpperCase()+txt.slice(1))}</div>${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}`;
+    const change=`<div class="up-mbtns"><button type="button" class="up-mbtn" data-act="mclear" data-item="${a(i.id)}">Change</button></div>`;
+    if(st.state==='open'){
+      const res=i.res||{candidates:[]},cands=res.candidates||[];
+      const best=res.oneTap?cands.find(c=>samePlate(c.plate,res.oneTap)):null;
+      const off=c=>c.active===false?' (switched off)':'';
+      const cand=(c,isBest)=>`<button type="button" class="up-mcand${isBest?' up-mcand-best':''}" data-act="mpick" data-item="${a(i.id)}" data-plate="${a(c.plate)}" data-how="${isBest?'one tap':'picked'}"><span>${isBest?'★ ':''}<b>${e(c.plate)}</b>${e(off(c))} — ${e(c.reason)}</span>${isBest?'<span class="up-muse">Use this</span>':''}</button>`;
+      const newOpt=plateKey(typed)?(owner?`New vehicle — add ${typed} to the vehicle list (switched off)`:`Keep as printed (${typed}) — not added to the vehicle list`):'';
+      const sel=`<select data-mselect="${a(i.id)}" aria-label="Vehicle for ${n===1?'this fill':'these fills'}"><option value="">${best?'Other choices…':'Choose vehicle…'}</option>`+
+        (best?cands.filter(c=>c!==best):[]).map(c=>`<option value="${a(c.plate)}">${e(c.plate)} — ${e(c.reason)}</option>`).join('')+
+        allVeh.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+
+        (newOpt?`<option value="${a(PREVIEW_NEW)}">${e(newOpt)}</option>`:'')+
+        `<option value="${a(PREVIEW_SKIP)}">Skip ${n===1?'this fill':'these fills'}</option></select>`;
+      return head+i.fills.slice(0,2).map(mLine).join('')+(n>2?`<div class="up-item-why">+ ${n-2} more</div>`:'')+why+
+        (best?cand(best,true):cands.map(c=>cand(c,false)).join(''))+sel;
+    }
+    if(st.state==='skip')return head+`<div class="up-item-why">Skipped — ${n===1?'this fill is':`these ${n} fills are`} not saved.</div>`+change;
+    if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, switched off, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles).`}</div>`+change;
+    // Chosen: printed vs chosen side by side, then each fill's odometer check.
+    const v=mv.find(x=>samePlate(x.plate,st.plate))||{plate:st.plate,fleet_no:''};
+    const f0=i.fills[0],last=st.fills.find(x=>x.fit)?.fit?.last;
+    const side=(lab,rows)=>`<div class="up-mside"><div class="up-mlab">${lab}</div>${rows.map(([k,val])=>`<div><span class="up-mlab">${k}</span> ${e(val)}</div>`).join('')}</div>`;
+    const cmp=`<div class="up-mcmp">${side('Printed',[['plate',typed||'no plate printed'],['fleet no',i.fleet||'—'],
+      ['odometer',Number(f0.odometer)>0?`${fmtKm(f0.odometer)} km (${f0.date})${n>1?` + ${n-1} more`:''}`:'none']])}${side('Chosen vehicle',[['plate',v.plate],['fleet no',v.fleet_no||'—'],
+      ['last',last?`${fmtKm(last.odometer)} km on ${last.date}`:'no odometer history yet']])}</div>`;
+    const lines=st.fills.map((x,k)=>{
+      const per=choices[i.id+'#'+k];
+      const btn=(act,label)=>`<button type="button" class="up-mbtn" data-act="${act}" data-item="${a(i.id)}" data-k="${k}">${label}</button>`;
+      if(x.action==='blocked')return`<div class="up-mfill">${mLine(x.fill)}<div class="up-mbad">${e(x.fit.reason)}</div><div class="up-mbtns">${btn('fskip','Skip this fill')}${owner&&st.safe?btn('fnoodo','Save without its odometer'):''}</div></div>`;
+      if(per===PREVIEW_SKIP)return`<div class="up-mfill">${mLine(x.fill)}<div class="up-item-why">Skipped — not saved.</div><div class="up-mbtns">${btn('fundo','Undo')}</div></div>`;
+      if(x.action==='noodo')return`<div class="up-mfill">${mLine(x.fill)}<div class="up-mwarn">Saved without its odometer — set aside for a later check.</div><div class="up-mbtns">${btn('fundo','Undo')}</div></div>`;
+      return'';
+    }).join('');
+    const fits=st.fills.filter(x=>x.action==='save'&&x.fit?.state==='ok').length;
+    const unchecked=st.fills.filter(x=>x.action==='save'&&x.fit?.state==='unchecked');
+    const sum=(fits?`<div class="up-mok">✓ Odometer fits for ${fits===n?`all ${n} fill${n===1?'':'s'}`:`${fits} of ${n} fills`}</div>`:'')+
+      (unchecked.length?`<div class="up-mwarn">${unchecked.length} fill${unchecked.length===1?'':'s'}: ${e(unchecked[0].fit.reason)}</div>`:'');
+    return head+cmp+sum+lines+change;
+  };
   const itemHtml=i=>{
+    if(i.kind==='match')return`<div class="up-item" data-mitem="${a(i.id)}"></div>`;
     const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
     return`<div class="up-item${off?' up-item-off':''}${opt?' up-item-opt':''}">
       ${(i.fills||(i.fill?[i.fill]:[])).map(f=>`<div class="up-item-fill">${fillLine(f)}</div>`).join('')}
@@ -5259,6 +5331,11 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     cnt.hidden=!cnt.textContent;
     $('#upAllSum').textContent=`View all fills (${s.counts.fills})`;
     $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(f.date)}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
+    preview.items.filter(i=>i.kind==='match').forEach(i=>{
+      const el=ov.querySelector(`[data-mitem="${i.id}"]`),st=s.matchStates[i.id];
+      if(!el||!st)return;
+      el.innerHTML=renderMatch(i,st);el.classList.toggle('up-item-off',st.blocked>0);
+    });
     $('#upWhy').textContent=s.why;
     const btn=$('#upSave');btn.textContent=`Save ${s.counts.fills} fill${s.counts.fills===1?'':'s'}`;btn.disabled=locked||!s.canSave;
     return s;
@@ -5270,11 +5347,27 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   ov.addEventListener('change',ev=>{
     // A picked sheet: the caller reads that sheet and draws a new preview (this one is replaced).
     if(ev.target?.dataset?.sheet){if(ev.target.value&&onSheet)onSheet(ev.target.value);return;}
+    // B6: a plate match item's list — a vehicle (picked), New vehicle or Skip.
+    const mid=ev.target?.dataset?.mselect;
+    if(mid){
+      const val=ev.target.value;if(!val)return;
+      choices[mid]=val===PREVIEW_SKIP||val===PREVIEW_NEW?val:{plate:val,how:'picked'};
+      clearPerFill(mid);refresh();return;
+    }
     const id=ev.target?.dataset?.item;if(!id)return;if(ev.target.value)choices[id]=ev.target.value;else delete choices[id];refresh();
   });
+  // Per-fill choices of a match item live under "<item id>#<fill index>".
+  const clearPerFill=id=>Object.keys(choices).filter(k=>k.startsWith(id+'#')).forEach(k=>delete choices[k]);
   ov.addEventListener('click',ev=>{
-    const act=ev.target?.closest?.('[data-act]')?.dataset.act;
+    const el=ev.target?.closest?.('[data-act]'),act=el?.dataset.act;
     if(act==='cancel')cancel();
+    // B6 plate match items.
+    const mi=el?.dataset.item,mk=mi+'#'+el?.dataset.k;
+    if(act==='mpick'){choices[mi]={plate:el.dataset.plate,how:el.dataset.how==='one tap'?'one tap':'picked'};clearPerFill(mi);refresh();return;}
+    if(act==='mclear'){choices[mi]=undefined;clearPerFill(mi);refresh();return;}
+    if(act==='fskip'){choices[mk]=PREVIEW_SKIP;refresh();return;}
+    if(act==='fnoodo'){choices[mk]=PREVIEW_NOODO;refresh();return;}
+    if(act==='fundo'){delete choices[mk];refresh();return;}
     if(act==='save'){
       const s=refresh();
       if(locked||!s.canSave)return;
