@@ -3717,6 +3717,51 @@ function cpkCalc(fills,extras){
   r.kml=r.litres>0?r.km/r.litres:null;
   return r;
 }
+// B6 (6-4): does a fill's odometer fit a vehicle's own history? Used before a
+// chosen or remembered plate match is accepted. history = that vehicle's
+// saved fills + approved readings [{date 'DD.MM.YYYY', odometer, createdAt?}].
+// Odometers that don't fit their neighbours are dropped first (the same
+// longest-run rule as cpkOdoRun), so one old typo can't block a right pick.
+// The fill must then sit between the nearest kept readings before and after
+// its day (not below the one before, not above the one after) at no more than
+// MAX_KM_PER_DAY km a day; same-day readings within MAX_KM_PER_DAY either way.
+// -> {state:'ok'|'blocked'|'unchecked', reason, before, after, last}
+//    (before/after/last = {odometer, date} or null; last = the vehicle's
+//    latest kept reading, for the confirm view).
+function odometerFit(fill,history){
+  const fmt=n=>Number(n).toLocaleString('en-US');
+  // Only a real DD.MM.YYYY date counts (parseDateStr turns '' into 1970).
+  const dayOf=x=>/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(String(x?.date??'').trim())?cpkFillDay(x):null;
+  const odo=Number(fill?.odometer)||0,day=dayOf(fill);
+  const pts=(history||[]).filter(h=>Number(h.odometer)>0&&dayOf(h)).slice().sort(compareTxDate);
+  const run=cpkOdoRun(pts).map(i=>pts[i]);
+  const at=h=>h?{odometer:h.odometer,date:h.date}:null;
+  const r={before:null,after:null,last:at(run[run.length-1])};
+  const unchecked=why=>({...r,state:'unchecked',reason:`${why} — not odometer-checked`});
+  if(!(odo>0))return unchecked('no odometer on this fill');
+  if(!day)return unchecked('no date on this fill');
+  if(!run.length)return unchecked('this vehicle has no odometer history yet');
+  let before=null,after=null;const same=[];
+  run.forEach(h=>{const d=cpkFillDay(h);if(+d===+day)same.push(h);else if(d<day)before=h;else if(!after)after=h;});
+  r.before=at(before);r.after=at(after);
+  const bad=reason=>({...r,state:'blocked',reason});
+  const days=(a,b)=>Math.max(1,(b-a)/86400000);
+  for(const h of same){
+    const diff=Math.abs(odo-h.odometer);
+    if(diff>MAX_KM_PER_DAY)return bad(`odometer ${fmt(odo)} km is ${fmt(diff)} km from this vehicle's ${fmt(h.odometer)} km on the same day (${h.date})`);
+  }
+  if(before){
+    const km=odo-before.odometer;
+    if(km<0)return bad(`odometer ${fmt(odo)} km is below this vehicle's ${fmt(before.odometer)} km on ${before.date}`);
+    if(km/days(cpkFillDay(before),day)>MAX_KM_PER_DAY)return bad(`odometer ${fmt(odo)} km is ${fmt(km)} km after this vehicle's ${fmt(before.odometer)} km on ${before.date} — over ${fmt(MAX_KM_PER_DAY)} km a day`);
+  }
+  if(after){
+    const km=after.odometer-odo;
+    if(km<0)return bad(`odometer ${fmt(odo)} km is above this vehicle's later ${fmt(after.odometer)} km on ${after.date}`);
+    if(km/days(day,cpkFillDay(after))>MAX_KM_PER_DAY)return bad(`odometer ${fmt(odo)} km is ${fmt(km)} km before this vehicle's ${fmt(after.odometer)} km on ${after.date} — over ${fmt(MAX_KM_PER_DAY)} km a day`);
+  }
+  return{...r,state:'ok',reason:''};
+}
 // "Fuel missing?": a vehicle whose km/L is more than CPK_FUEL_MISSING_X times
 // the fleet median km/L of the same view almost certainly has fills missing
 // (bought elsewhere, or a supplier file not loaded yet), so its R/km is too
