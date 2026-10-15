@@ -4427,31 +4427,34 @@ function readTrojanSheet(rows){
 // A saved Trojan statement (one per month part, from Block 8) keeps a chain
 // record in its month report's statements[]:
 //   chain {opening, final (rand), firstAt, lastAt ('YYYY-MM-DD HH:MM'),
-//          firstInv, lastInv, rows (row count, payments included),
-//          hash (of its Invoice#s in file order), gapBefore, gapAfter}
-// No plates, fills or payment text are in it.
-function trojanRowsHash(invs){
-  const t=invs.join('\n');let h=0x811c9dc5;
-  for(let k=0;k<t.length;k++){h^=t.charCodeAt(k);h=Math.imul(h,0x01000193)>>>0;}
-  return h.toString(16).padStart(8,'0');
-}
+//          invoices (its Invoice#s in file order, payments included),
+//          gapBefore, gapAfter}
+// No plates, fills, amounts per row or payment text are in it.
 // The chain record for rows i..j of a readTrojanSheet result.
 function trojanChainRecord(read,i,j,{gapBefore=false,gapAfter=false}={}){
   const s=read.seq.slice(i,j+1),ats=s.map(x=>x.at).sort();
   return{opening:s[0].before/100,final:s[s.length-1].after/100,firstAt:ats[0],lastAt:ats[ats.length-1],
-    firstInv:s[0].inv,lastInv:s[s.length-1].inv,rows:s.length,hash:trojanRowsHash(s.map(x=>x.inv)),gapBefore,gapAfter};
+    invoices:s.map(x=>x.inv),gapBefore,gapAfter};
 }
 // Every saved Trojan chain record, oldest first.
 function savedTrojanChain(reports){
-  return(reports||[]).flatMap(r=>statementsOf(r)).filter(s=>s.source==='Trojan'&&s.chain?.firstInv).map(s=>s.chain)
+  return(reports||[]).flatMap(r=>statementsOf(r)).filter(s=>s.source==='Trojan'&&s.chain?.invoices?.length).map(s=>s.chain)
     .sort((a,b)=>String(a.firstAt).localeCompare(String(b.firstAt)));
 }
-// A readTrojanSheet result against the saved chain (decisions 5 + 6):
-//  - a saved statement wholly inside the file: the file must hold exactly its
-//    rows (same Invoice#s, same order) with the same balance before its first
-//    row and after its last, else refused. Rows inside it are already saved —
-//    never offered again (the rest of the file can still be saved).
-//  - a saved statement only partly inside the file: refused.
+// A readTrojanSheet result against the saved chain (decisions 5 + 6, and
+// Greg's overlap rule of 15 Oct):
+//  - a saved statement the file overlaps (shares an Invoice#, or their dates
+//    cross), wholly or partly. The overlap window = the file's rows that are
+//    saved invoices or dated strictly inside the saved statement's dates.
+//    Accepted only if (a) every row in the window is one of its saved
+//    invoices, (b) none of its saved invoices the window should hold is
+//    missing (from its first one if the file starts earlier, to its last one
+//    if the file ends later), and (c) where the file reaches its end, the
+//    balance right after its last invoice is its saved closing balance;
+//    where the file reaches its start, the balance before its first invoice
+//    is its saved opening balance. Else refused, naming the check. Window
+//    rows are already saved — never offered again (choice 1: skipped items
+//    too); only the file's other rows count.
 //  - the saved statement just before the file: its closing balance must be
 //    this file's opening; just after: this file's closing balance must be its
 //    opening. A mismatch -> the choice "A statement in between is still to
@@ -4473,42 +4476,58 @@ function checkTrojanChain(read,saved){
   const savedInv=new Set();
   let prev=null,next=null;
   for(const c of saved||[]){
-    const i=pos.get(c.firstInv),j=pos.get(c.lastInv);
-    if(i!=null&&j!=null){
-      const s=j>=i?seq.slice(i,j+1):[];
-      const why=!s.length||s.length!==c.rows||trojanRowsHash(s.map(x=>x.inv))!==c.hash?'its rows are not the same'
-        :s[0].before!==C(c.opening)?'the balance before its first row is different'
-        :s[s.length-1].after!==C(c.final)?'the balance after its last row is different':'';
-      if(why){out.refuse=`This file doesn't agree with the Trojan statement already saved for ${span(c)}: ${why}. Nothing can be saved.`;return out;}
-      s.forEach(x=>savedInv.add(x.inv));
-      out.inside.push(c);
-      out.info.push(`Agrees with the Trojan statement already saved for ${span(c)}`);
+    const L=c.invoices,idx=new Map(L.map((v,k)=>[v,k]));
+    // Overlap window: rows that are its saved invoices or dated strictly inside it.
+    const W=seq.filter(x=>idx.has(x.inv)||(x.at>c.firstAt&&x.at<c.lastAt));
+    if(!W.length&&!(c.firstAt<fLast&&c.lastAt>fFirst)){
+      if(c.lastAt<=fFirst&&(!prev||c.lastAt>prev.lastAt))prev=c;
+      if(c.firstAt>=fLast&&(!next||c.firstAt<next.firstAt))next=c;
       continue;
     }
-    if(i!=null||j!=null||(c.firstAt<fLast&&c.lastAt>fFirst)){
-      out.refuse=`This file overlaps the Trojan statement already saved for ${span(c)} but doesn't hold all of its rows. Export a file that covers all of it, or none of it. Nothing can be saved.`;return out;
-    }
-    if(c.lastAt<=fFirst&&(!prev||c.lastAt>prev.lastAt))prev=c;
-    if(c.firstAt>=fLast&&(!next||c.firstAt<next.firstAt))next=c;
+    const refuse=t=>{out.refuse=`${t} Nothing can be saved.`;return out;};
+    // (a) every row in the overlap is one of its saved invoices.
+    const stranger=W.find(x=>!idx.has(x.inv));
+    if(stranger)return refuse(`Invoice ${stranger.inv} (${day(stranger.at)}) falls inside the Trojan statement already saved for ${span(c)} but is not one of its saved invoices.`);
+    // (b) no saved invoice the overlap should hold is missing.
+    if(!W.length)return refuse(`This file's dates cross the Trojan statement already saved for ${span(c)}, but none of its saved invoices is in the file.`);
+    const ks=W.map(x=>idx.get(x.inv));
+    const from=fFirst<=c.firstAt?0:Math.min(...ks),to=fLast>=c.lastAt?L.length-1:Math.max(...ks);
+    const missing=L.slice(from,to+1).filter(v=>!pos.has(v));
+    if(missing.length)return refuse(`${missing.length} invoice${missing.length===1?'':'s'} saved with the Trojan statement for ${span(c)} ${missing.length===1?'is':'are'} missing from this file (first: ${missing[0]}).`);
+    // (c) the balance where the file reaches its end / its start.
+    if(to===L.length-1&&seq[pos.get(L[to])].after!==C(c.final))
+      return refuse(`The balance right after invoice ${L[to]}, the last one saved with the Trojan statement for ${span(c)}, is not that statement's saved closing balance.`);
+    if(from===0&&seq[pos.get(L[0])].before!==C(c.opening))
+      return refuse(`The balance before invoice ${L[0]}, the first one saved with the Trojan statement for ${span(c)}, is not that statement's saved opening balance.`);
+    W.forEach(x=>savedInv.add(x.inv));
+    out.inside.push(c);
+    out.info.push(from===0&&to===L.length-1?`Agrees with the Trojan statement already saved for ${span(c)}`
+      :from>0&&to<L.length-1?`Lies inside the Trojan statement already saved for ${span(c)} — all ${W.length} rows already saved (no balance to check)`
+      :`Overlaps the Trojan statement already saved for ${span(c)} — the ${W.length} rows in both match it`);
   }
   out.isSaved=inv=>savedInv.has(String(inv));
   const firstIn=out.inside[0]||null,lastIn=out.inside[out.inside.length-1]||null;
-  // Opening side.
-  if(!prev)out.info.push('No earlier Trojan statement saved — opening balance not checked');
+  // Opening side. A file that starts inside a saved statement follows on
+  // from it (checked above); a gap noted before that statement is shown.
+  if(firstIn&&fFirst>=firstIn.firstAt){
+    if(firstIn.gapBefore&&prev)out.info.push(`A statement between ${day(prev.lastAt)} and ${day(firstIn.firstAt)} is still to come (noted before)`);
+  }
+  else if(!prev)out.info.push('No earlier Trojan statement saved — opening balance not checked');
   else if(opening===C(prev.final))out.info.push(`Opening balance follows on from the Trojan statement saved up to ${day(prev.lastAt)}`);
   else{
     const after=firstIn||next,noted=prev.gapAfter||after?.gapBefore;
-    if(noted&&firstIn&&firstIn.firstInv===seq[0].inv)out.info.push(`A statement between ${day(prev.lastAt)} and ${day(firstIn.firstAt)} is still to come (noted before)`);
-    else if(noted){out.refuse=`This file sits in the gap noted after the Trojan statement saved up to ${day(prev.lastAt)}, but its opening balance doesn't follow on from it. A statement in a gap must match both sides exactly. Nothing can be saved.`;return out;}
+    if(noted){out.refuse=`This file sits in the gap noted after the Trojan statement saved up to ${day(prev.lastAt)}, but its opening balance doesn't follow on from it. A statement in a gap must match both sides exactly. Nothing can be saved.`;return out;}
     else out.gaps.push({side:'before',text:`The opening balance doesn't follow on from the Trojan statement saved up to ${day(prev.lastAt)}.`});
   }
-  // Closing side.
-  if(next){
+  // Closing side (the same, the other way round).
+  if(lastIn&&fLast<=lastIn.lastAt){
+    if(lastIn.gapAfter&&next)out.info.push(`A statement between ${day(lastIn.lastAt)} and ${day(next.firstAt)} is still to come (noted before)`);
+  }
+  else if(next){
     if(final===C(next.opening))out.info.push(`Closing balance leads on to the Trojan statement saved from ${day(next.firstAt)}`);
     else{
       const before=lastIn||prev,noted=next.gapBefore||before?.gapAfter;
-      if(noted&&lastIn&&lastIn.lastInv===seq[seq.length-1].inv)out.info.push(`A statement between ${day(lastIn.lastAt)} and ${day(next.firstAt)} is still to come (noted before)`);
-      else if(noted){out.refuse=`This file sits in the gap noted before the Trojan statement saved from ${day(next.firstAt)}, but its closing balance doesn't lead on to it. A statement in a gap must match both sides exactly. Nothing can be saved.`;return out;}
+      if(noted){out.refuse=`This file sits in the gap noted before the Trojan statement saved from ${day(next.firstAt)}, but its closing balance doesn't lead on to it. A statement in a gap must match both sides exactly. Nothing can be saved.`;return out;}
       else out.gaps.push({side:'after',text:`The closing balance doesn't lead on to the Trojan statement saved from ${day(next.firstAt)}.`});
     }
   }
