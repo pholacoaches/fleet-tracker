@@ -4054,13 +4054,16 @@ function resolvePlate(typed,fleetTyped,{vehicles=[],aliases=[]}={}){
   if(fleetV&&!shown.some(c=>c.plate===fleetV.plate))shown[shown.length-1]=list.find(c=>c.plate===fleetV.plate);
   return out({candidates:shown,oneTap:!tie&&!elsewhere&&safe?best.plate:null,why:why||'not on the vehicle list'});
 }
+// Fills are grouped by plate key ("LR65 LPGP" and "LR65LPGP" are one
+// vehicle); the vehicle is saved under the first fill's spelling — a
+// vehicle's stored spelling when it was matched to one (6-6), else as printed.
 function fillsToVehicles(fills){
   const map={};
   fills.forEach(f=>{
-    const plate=plateKey(f.plateRead);
-    if(!map[plate])map[plate]={plate,transactions:[]};
+    const key=plateKey(f.plateRead);
+    if(!map[key])map[key]={plate:String(f.plateRead||'').trim().toUpperCase(),transactions:[]};
     const{plateRead,...tx}=f;
-    map[plate].transactions.push(tx);
+    map[key].transactions.push(tx);
   });
   const vehicles=Object.values(map);
   vehicles.forEach(v=>v.transactions.sort((a,b)=>parseDateStr(a.date)-parseDateStr(b.date)));
@@ -4980,9 +4983,11 @@ function plateMatchSplit(fills,plateChoices,pm){
   const add=(f,extra={})=>{
     const typed=String(f.plateAsRead??f.plateRead??'').trim(),fleet=plateKey(f.fleetNoRead);
     const res=resolvePlate(typed,fleet,ctx);
+    // Exact: saved under the vehicle's stored spelling ("DEMO-01", not
+    // "DEMO01"); plateAsRead keeps what was printed.
     if(res.status==='match'&&res.how==='exact'&&!extra.reason){
       if(!res.active)inactive++;
-      sure.push(f);return;
+      sure.push({...f,plateRead:res.plate});return;
     }
     // Remembered: saved only if every odometer fits that vehicle.
     if(res.status==='match'&&!extra.reason){
@@ -5002,7 +5007,7 @@ function plateMatchSplit(fills,plateChoices,pm){
   (plateChoices||[]).forEach(c=>add(c.fill,{reason:c.reason,ref:c.ref||''}));
   const items=[];
   groups.forEach(g=>{
-    if(g.preset&&g.allFit){g.fills.forEach(f=>sure.push({...f,plateRead:plateKey(g.preset.plate),
+    if(g.preset&&g.allFit){g.fills.forEach(f=>sure.push({...f,plateRead:g.preset.plate,
       plateChoice:{how:'remembered',by:pm.userId||'',at:pm.at||''}}));return;}
     items.push(g);
   });
@@ -5171,8 +5176,11 @@ function previewSummary(preview,choices={}){
       if(x.action==='skip'){skipped++;return;}
       if(x.action==='blocked'){odoBlocked++;return;}
       const how=(i.id in choices?choices[i.id]:i.preset)?.how||'picked';
-      const f={...x.fill,plateRead:plateKey(st.plate),plateChoice:{how,...by}};
-      if(x.action==='noodo'){f.odometerSetAside=f.odometer;f.odometer=0;f.plateChoice.odometerSetAside=true;}
+      // The chosen vehicle's stored spelling (st.plate comes from the vehicle list).
+      const f={...x.fill,plateRead:st.plate,plateChoice:{how,...by}};
+      // Set aside: CPK and odometer history use `odometer` (0 = none); the
+      // printed reading stays as odometerAsRead for Block 7 / the fuel check.
+      if(x.action==='noodo'){f.odometerAsRead=f.odometer;f.odometer=0;f.plateChoice.odometerSetAside=true;}
       out.push(f);
     });
   });
