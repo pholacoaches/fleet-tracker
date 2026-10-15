@@ -3902,6 +3902,9 @@ function handleFileUpload(event){
 // (txnNo = Engen Transaction Number / Freight order number) and fillsToVehicles
 // groups it into the saved report shape — each transaction is the fill minus
 // plateRead. Any extra field a reader adds is saved as-is.
+// B6 (6-2): + plateAsRead — the plate exactly as the supplier printed it ('' if
+// none); a plate chosen in "Check before saving" changes plateRead only. Trojan
+// and Freight fills also keep fleetNoRead (the fleet number printed, '' if none).
 // CPK fuel fix B6 (6-1): ONE plate rule for every comparison — capitals,
 // letters and digits only ("abc-123 gp" and "ABC123GP" are the same plate).
 // Stored plates are never rewritten; only comparisons use the key.
@@ -4077,7 +4080,7 @@ function parseEngenPages(pages){
       if(prd!=='01D')return fail('a product other than diesel',pg);
       cur.fillC+=c(amount);cur.litC+=c(litres);
       cur.flagC[flag][0]+=c(litres);cur.flagC[flag][1]+=c(amount);
-      fills.push({date,plateRead:cur.plate,odometer:parseInt(odo,10),litres:c(litres)/100,amount:c(amount)/100,
+      fills.push({date,plateRead:cur.plate,plateAsRead:cur.plate,odometer:parseInt(odo,10),litres:c(litres)/100,amount:c(amount)/100,
         merchant,isCompetitor:flag==='?',txnNo,source:'Engen'});
     }
   }
@@ -4394,7 +4397,8 @@ function readTrojanSheet(rows){
     if((ref.kind==='reversal'||ref.kind==='duplicate')&&q>0)return fail('a reversal row with positive litres',row);
     buys.push({row,q,priceKey:Math.round(p*1000),v,ref,refDisagrees,refRaw:refText.slice(0,60),fill:{
       date:`${pad(d.getUTCDate())}.${pad(d.getUTCMonth()+1)}.${d.getUTCFullYear()}`,time:`${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`,
-      plateRead:ref.kind==='plate'?ref.plate:'',odometer:parseInt(om[1].replace(/,/g,''),10),
+      plateRead:ref.kind==='plate'?ref.plate:'',plateAsRead:ref.kind==='plate'?ref.plate:'',fleetNoRead:ref.kind==='plate'?ref.fleet:'',
+      odometer:parseInt(om[1].replace(/,/g,''),10),
       litres:q/100,amount:-v/100,merchant:'Trojan',isCompetitor:false,txnNo:inv,source:'Trojan'}});
   }
   if(!inFooter)return fail('footer not found (the file may be cut short)');
@@ -4419,7 +4423,7 @@ function readTrojanSheet(rows){
   });
   const fills=[];
   buys.filter(x=>!dropped.has(x)).forEach(x=>{
-    if(x.refDisagrees){checkItems.push({row:x.row,reason:"a fill whose Ref. column and Description don't agree",fill:{...x.fill,plateRead:''},ref:x.refRaw});return;}
+    if(x.refDisagrees){checkItems.push({row:x.row,reason:"a fill whose Ref. column and Description don't agree",fill:{...x.fill,plateRead:'',plateAsRead:'',fleetNoRead:''},ref:x.refRaw});return;}
     if(x.ref.kind==='plate'){fills.push(x.fill);return;}
     checkItems.push({row:x.row,reason:{none:'a fill with no Ref',label:'a fill with a name but no plate',unknown:'a fill whose Ref is not understood'}[x.ref.kind]||'a fill with no plate',fill:x.fill,ref:x.refRaw});
   });
@@ -4598,13 +4602,13 @@ function readFreightSheet(rows){
     const plate=String(val(r,'plate')??'').trim();
     if(!plate){
       noPlate++;
-      noPlateRows.push({date:val(r,'date'),month:val(r,'month'),plate:'',odometer:val(r,'odometer'),volume,finalPrice:fp,
+      noPlateRows.push({date:val(r,'date'),month:val(r,'month'),plate:'',fleet:String(val(r,'fleet')??'').trim(),odometer:val(r,'odometer'),volume,finalPrice:fp,
         order:String(val(r,'order')??'').trim(),row});
       continue;
     }
     // A plate always has letters; digits only = a fleet number in the Reg Nr column.
     if(/^[\d\s.-]+$/.test(plate))return fail('a Reg Nr with no letters (it looks like a fleet number)',row);
-    data.push({date:val(r,'date'),month:val(r,'month'),plate,odometer:val(r,'odometer'),volume,finalPrice:fp,
+    data.push({date:val(r,'date'),month:val(r,'month'),plate,fleet:String(val(r,'fleet')??'').trim(),odometer:val(r,'odometer'),volume,finalPrice:fp,
       order:String(val(r,'order')??'').trim(),row});
   }
   return{ok:true,data,noPlate,noPlateRows,finalSum};
@@ -4720,7 +4724,7 @@ async function showFreightPreview(file,wb,sheetName){
     // amount = the Final Price column: what is charged after the rebate
     // (Final Price = Amount + Rebate Value, Rebate Value = Volume x Rebate CPL).
     const toFill=r=>({
-      date:fmtDate(r.date),plateRead:r.plate,
+      date:fmtDate(r.date),plateRead:r.plate,plateAsRead:r.plate,fleetNoRead:r.fleet,
       odometer:parseOdo(r.odometer),litres:r.volume,amount:r.finalPrice,
       merchant:'Freight',isCompetitor:false,txnNo:r.order,source:'Freight',
       orderNumber:r.order
@@ -5232,12 +5236,14 @@ async function extractWithAI(base64Data,filename){
       const sub=v.subtotal&&typeof v.subtotal==='object'?v.subtotal:null;
       return{txs,vFees,sub};
     }
-    function addRows(p,{txs,vFees,sub}){
+    // asRead = the plate heading printed above these rows ('' when the rows
+    // had no heading and were matched by their SUBTOTAL).
+    function addRows(p,{txs,vFees,sub},asRead=p){
       const s=sumsFor(p.toUpperCase());
       txs.forEach(tx=>{
         s.fillC+=cents(tx.amount);s.litC+=cents(tx.litres);
         fills.push({
-          date:tx.date,plateRead:p,
+          date:tx.date,plateRead:p,plateAsRead:asRead,
           odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
           merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'
         });
@@ -5365,7 +5371,7 @@ async function extractWithAI(base64Data,filename){
       if(short.length!==1){
         console.warn(`[FleetDesk] ${o.pages}: rows with no plate heading — ${short.length?short.length+' plates are short by that amount, no guess made':'no plate SUBTOTAL is short by that amount'} — kept for a plate choice`);
         orphanGroups.push({label:o.pages,
-          fills:o.txs.map(tx=>({date:tx.date,plateRead:'',odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
+          fills:o.txs.map(tx=>({date:tx.date,plateRead:'',plateAsRead:'',odometer:tx.odometer,litres:tx.litres,amount:tx.amount,
             merchant:tx.merchant,isCompetitor:!!tx.isCompetitor,txnNo:String(tx.txnNo||'').trim(),source:'Engen'})),
           fees:o.vFees.map(f=>({date:f.date,amount:f.amount})),
           sums:{fillC:o.txs.reduce((s,t)=>s+cents(t.amount),0),litC:o.txs.reduce((s,t)=>s+cents(t.litres),0),
@@ -5373,7 +5379,7 @@ async function extractWithAI(base64Data,filename){
         continue;
       }
       console.log(`[FleetDesk] ${o.pages}: rows with no plate heading matched to ${short[0]} by its SUBTOTAL`);
-      addRows(short[0],o);
+      addRows(short[0],o,'');
     }
 
     if(headerData)headerData.reportDate=reportDateRead||'';
