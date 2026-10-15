@@ -4009,8 +4009,10 @@ function plateNear(t,v){
 //   vehicles [{plate, fleet_no, active}]   aliases [{alias, plate, kind, deleted_at}]
 //   -> {status:'match'|'ask', plate, how, active, note, candidates:[{plate,reason,rank,active}], oneTap, why}
 function resolvePlate(typed,fleetTyped,{vehicles=[],aliases=[]}={}){
-  const key=plateKey(typed),fleet=String(fleetTyped??'').replace(/\D/g,'');
-  const vs=vehicles.map(v=>({plate:v.plate,key:plateKey(v.plate),fleet:String(v.fleet_no??'').replace(/\D/g,''),active:v.active!==false})).filter(v=>v.key);
+  // Fleet numbers compare like plates (capitals, letters + digits): "D2" stays
+  // "D2", never "2".
+  const key=plateKey(typed),fleet=plateKey(fleetTyped);
+  const vs=vehicles.map(v=>({plate:v.plate,key:plateKey(v.plate),fleet:plateKey(v.fleet_no),active:v.active!==false})).filter(v=>v.key);
   const group=(f)=>{const m=new Map();vs.forEach(v=>{const k=f(v);if(k)m.set(k,[...(m.get(k)||[]),v]);});return m;};
   const byKey=group(v=>v.key),byFleet=group(v=>v.fleet);
   const only=list=>list&&list.length===1?list[0]:null;
@@ -4355,8 +4357,9 @@ async function readExcelStatement(file,{trojanOnly=false}={}){
   const fresh=f=>!chain.isSaved(f.txnNo);
   const newFills=r.fills.filter(fresh),newChecks=r.checkItems.filter(c=>fresh(c.fill));
   console.log(`[FleetDesk] Trojan chain: ${chain.inside.length} saved statement(s) inside, ${chain.gaps.length} gap(s)${chain.refuse?', refused':''}`);
+  const plateMatch=await loadPlateMatch(); // B6: plates checked against the vehicle list
   const preview=buildUploadPreview({
-    source:'Trojan',filename:file.name,periodCheck:false,fills:newFills,
+    source:'Trojan',filename:file.name,periodCheck:false,fills:newFills,plateMatch,
     alreadySaved:(r.fills.length-newFills.length)+(r.checkItems.length-newChecks.length),chain,
     totals:{state:'ok',text:'Totals match — the running balance adds up from start to end'},
     plateChoices:newChecks,
@@ -4903,8 +4906,9 @@ async function showFreightPreview(file,wb,sheetName){
     const choices=noPlate.filter(isNew).map(f=>({reason:'a fill with no Reg Nr',fill:f,ref:''}));
     const alreadySaved=fills.length+read.noPlateRows.length-newFills.length-choices.length;
     const pivotTotal=read.totals.state==='ok'?Math.round(read.totals.pivotTotal*100)/100:null;
+    const plateMatch=await loadPlateMatch(); // B6: plates checked against the vehicle list
     const preview=buildUploadPreview({
-      source:'Freight',filename:file.name,ownMonth:scheduleDate.slice(3),prevMonthOk:true,
+      source:'Freight',filename:file.name,ownMonth:scheduleDate.slice(3),prevMonthOk:true,plateMatch,
       fills:newFills,alreadySaved,plateChoices:choices,
       totals:pivotTotal!=null?{state:'ok',text:`Totals match — Final Price adds up to the file's grand total ${fmtRand(pivotTotal)}`}
         :{state:'none',text:'No grand total in this file to check against'},
@@ -4916,9 +4920,13 @@ async function showFreightPreview(file,wb,sheetName){
       vehicles:[...fleetPlates,...fills.map(f=>f.plateRead)],
       onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
       // uploadKey is only for the duplicate check — it is not saved in the report.
-      onSave:saveFills=>finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
-        scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f))},
-        {freight:saveFills.map(f=>f.uploadKey).filter(Boolean)})
+      // B6: the owner's new vehicles first; if that fails nothing is saved.
+      onSave:async(saveFills,sum)=>{
+        if(!await addNewVehicles(sum?.newVehicles))return;
+        finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
+          scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f))},
+          {freight:saveFills.map(f=>f.uploadKey).filter(Boolean)});
+      }
     });
 }
 
@@ -4970,7 +4978,7 @@ function plateMatchSplit(fills,plateChoices,pm){
   const sure=[],groups=new Map();let inactive=0,n=0;
   const ctx={vehicles:pm.vehicles||[],aliases:pm.aliases||[]};
   const add=(f,extra={})=>{
-    const typed=String(f.plateAsRead??f.plateRead??'').trim(),fleet=String(f.fleetNoRead??'').replace(/\D/g,'');
+    const typed=String(f.plateAsRead??f.plateRead??'').trim(),fleet=plateKey(f.fleetNoRead);
     const res=resolvePlate(typed,fleet,ctx);
     if(res.status==='match'&&res.how==='exact'&&!extra.reason){
       if(!res.active)inactive++;
@@ -5437,8 +5445,9 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   // Schedule Total or Report Date is missing, or a plate doesn't match its
   // SUBTOTAL (AI path) — the user is told to upload again.
   const reportDate=/^\d{2}\.\d{2}\.\d{4}$/.test(headerData?.reportDate||'')?headerData.reportDate:'';
+  const plateMatch=await loadPlateMatch(); // B6: plates checked against the vehicle list
   const preview=buildUploadPreview({
-    source:'Engen',how,filename,ownMonth:reportDate.slice(3),prevMonthOk:true,
+    source:'Engen',how,filename,ownMonth:reportDate.slice(3),prevMonthOk:true,plateMatch,
     fills:newFills,alreadySaved:fills.length-newFills.length,
     totals:totalsMatch==='yes'?{state:'ok',text:`Totals match — fills + fees = Schedule Total ${fmtRand(scheduleTotal)}`}
       :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
@@ -5454,7 +5463,9 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
     // Date month. scheduleDate is what every period key, tab and CPK range
     // reads (Freight stores 01.MM.YYYY there too); the printed Schedule Date
     // is kept as printDate.
-    onSave:(saveFills,sum)=>{
+    onSave:async(saveFills,sum)=>{
+      // B6: the owner's new vehicles first; if that fails nothing is saved.
+      if(!await addNewVehicles(sum?.newVehicles))return;
       // Fee rows of a plate choice join the report's fee rows under that plate.
       const rows=[...fees.rows,...(sum?.fees||[])];
       const allFees={count:rows.length,total:rows.reduce((s,f)=>s+Math.round(f.amount*100),0)/100,rows};
@@ -7805,12 +7816,14 @@ let fleetPlates=new Set();
 let fleetPlateRaw={};
 // B6 (6-5): every vehicles row as resolvePlate wants it [{plate,fleet_no,active}].
 let fleetVehicles=[];
+// Returns true when the list was read (6-6: plates are only checked against
+// a list that really loaded).
 async function fetchFleetPlates(){
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate,active,fleet_no`,{
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
     });
-    if(!res.ok){console.error('[FleetDesk] fetchFleetPlates failed:',res.status);return;}
+    if(!res.ok){console.error('[FleetDesk] fetchFleetPlates failed:',res.status);return false;}
     const rows=await res.json();
     const raw={},active=new Set();
     rows.forEach(r=>{
@@ -7825,7 +7838,55 @@ async function fetchFleetPlates(){
     fleetPlateRaw=raw;
     fleetPlates=active;
     fleetVehicles=rows.filter(r=>normalisePlate(r.plate)).map(r=>({plate:r.plate,fleet_no:r.fleet_no||'',active:!!r.active}));
-  }catch(err){console.error('[FleetDesk] fetchFleetPlates failed:',err);}
+    return true;
+  }catch(err){console.error('[FleetDesk] fetchFleetPlates failed:',err);return false;}
+}
+
+// B6 (6-6): the plateMatch setting for "Check before saving", read fresh at
+// each upload (vehicle list + live aliases + who is uploading). A vehicle's
+// odometer history = its fills in the saved reports + approved readings.
+async function loadPlateMatch(){
+  const[vehOk]=await Promise.all([fetchFleetPlates(),fetchPlateAliases()]);
+  await profileReady;
+  const historyOf=plate=>{
+    const k=plateKey(plate);
+    const fills=(state.reports||[]).flatMap(r=>(r.vehicles||[]).filter(v=>plateKey(v.plate)===k).flatMap(v=>v.transactions||[]))
+      .filter(t=>!t.driverSubmission&&Number(t.odometer)>0).map(t=>({date:t.date,odometer:Number(t.odometer)}));
+    const reads=(approvedData||[]).filter(n=>n.status==='approved'&&plateKey(n.plate)===k&&Number(n.odometer)>0)
+      .map(n=>({date:fmtDDMMYYYY(n.created_at),odometer:Number(n.odometer),createdAt:n.created_at}));
+    return[...fills,...reads];
+  };
+  return{loaded:vehOk,vehicles:fleetVehicles,aliases:plateAliases,historyOf,isOwner:isOwner(),userId:getAuthUserId()||'',at:new Date().toISOString()};
+}
+
+// B6 (6-6): the owner's "New vehicle" plates join the vehicle list SWITCHED
+// OFF (not in the driver app until the owner switches them on), before the
+// fills are saved. A fleet no another vehicle already has is left out.
+// false = nothing was added and the upload must stop (nothing saved).
+async function addNewVehicles(list){
+  if(!list?.length)return true;
+  if(!isOwner()){showErrorBanner('Only the owner can add vehicles. Nothing was saved.');return false;}
+  const taken=new Set(fleetVehicles.map(v=>String(v.fleet_no||'')).filter(Boolean));
+  const rows=list.filter(v=>fleetPlateRaw[plateKey(v.plate)]===undefined)
+    .map(v=>({plate:plateKey(v.plate),active:false,fleet_no:v.fleet_no&&!taken.has(v.fleet_no)?v.fleet_no:null}));
+  if(!rows.length)return true;
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{
+      method:'POST',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
+      body:JSON.stringify(rows)
+    });
+    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] add new vehicles failed:',res.status);
+      showErrorBanner(failMsg('Could not add the new vehicle(s) to the vehicle list. Nothing was saved — please try again.'));return false;}
+    // return=representation: fewer rows back than sent = not all were added (204 lies)
+    const saved=await res.json().catch(()=>null);
+    if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] add new vehicles: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);
+      showErrorBanner(failMsg('Could not add the new vehicle(s) to the vehicle list. Nothing was saved — please try again.'));return false;}
+    console.log(`[FleetDesk] ${rows.length} new vehicle(s) added to the vehicle list, switched off`);
+    await fetchFleetPlates();
+    return true;
+  }catch(err){console.error('[FleetDesk] add new vehicles failed:',err);
+    showErrorBanner('Could not add the new vehicle(s) to the vehicle list. Nothing was saved — please try again.');return false;}
 }
 
 // B6 (6-5): the company's LIVE plate aliases (forgotten ones excluded), for
