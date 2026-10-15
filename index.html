@@ -3910,6 +3910,83 @@ function handleFileUpload(event){
 // Stored plates are never rewritten; only comparisons use the key.
 function plateKey(s){return String(s??'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
 function samePlate(a,b){return plateKey(a)===plateKey(b);}
+// B6 (6-3): how close a typed plate key is to a vehicle's key, with the reason
+// shown to the user. rank 1 = one slip (1 character different / swapped /
+// missing / extra, "GP" left off), rank 2 = 2 characters different, null =
+// not close. Optimal-string-alignment distance (a swap counts as one).
+function plateNear(t,v){
+  if(!t||!v||t===v)return null;
+  if(v===t+'GP')return{rank:1,reason:'"GP" missing at the end'};
+  if(Math.abs(t.length-v.length)>2)return null;
+  const d=[...Array(t.length+1)].map((_,i)=>[i,...Array(v.length).fill(0)]);
+  for(let j=1;j<=v.length;j++)d[0][j]=j;
+  for(let i=1;i<=t.length;i++)for(let j=1;j<=v.length;j++){
+    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(t[i-1]===v[j-1]?0:1));
+    if(i>1&&j>1&&t[i-1]===v[j-2]&&t[i-2]===v[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1);
+  }
+  const dist=d[t.length][v.length];
+  if(dist>2)return null;
+  if(dist===2)return{rank:2,reason:'2 characters different'};
+  if(t.length<v.length)return{rank:1,reason:'1 character missing'};
+  if(t.length>v.length)return{rank:1,reason:'1 character extra'};
+  const i=[...t].findIndex((c,k)=>c!==v[k]);
+  if(t[i+1]===v[i]&&t[i]===v[i+1])return{rank:1,reason:`2 characters swapped (${t.slice(i,i+2)} for ${v.slice(i,i+2)})`};
+  if(i===t.length-2&&/^[GM]P$/.test(t.slice(-2))&&/^[GM]P$/.test(v.slice(-2)))return{rank:1,reason:`ends ${t.slice(-2)}, this vehicle ends ${v.slice(-2)}`};
+  return{rank:1,reason:`1 character different (${t[i]} for ${v[i]})`};
+}
+// B6 (6-3): which vehicle a supplier's plate (+ fleet no, '' if none) means.
+// Never guesses: a sure answer only for a remembered fleet no + plate pair,
+// an exact plate, or a remembered alias — and never when the fleet no points
+// to a different vehicle. Otherwise status 'ask' with up to 3 closest vehicles
+// (reason each); oneTap = the best one only when it is safe to offer as one
+// tap (unique, fleet no not pointing elsewhere, at most one slip away or
+// confirmed by its fleet no). A fleet no alone is only offered, never picked.
+//   vehicles [{plate, fleet_no, active}]   aliases [{alias, plate, kind, deleted_at}]
+//   -> {status:'match'|'ask', plate, how, active, note, candidates:[{plate,reason,rank,active}], oneTap, why}
+function resolvePlate(typed,fleetTyped,{vehicles=[],aliases=[]}={}){
+  const key=plateKey(typed),fleet=String(fleetTyped??'').replace(/\D/g,'');
+  const vs=vehicles.map(v=>({plate:v.plate,key:plateKey(v.plate),fleet:String(v.fleet_no??'').replace(/\D/g,''),active:v.active!==false})).filter(v=>v.key);
+  const group=(f)=>{const m=new Map();vs.forEach(v=>{const k=f(v);if(k)m.set(k,[...(m.get(k)||[]),v]);});return m;};
+  const byKey=group(v=>v.key),byFleet=group(v=>v.fleet);
+  const only=list=>list&&list.length===1?list[0]:null;
+  const alias=new Map();
+  aliases.filter(a=>a&&!a.deleted_at).forEach(a=>{const v=only(byKey.get(plateKey(a.plate)));if(v)alias.set(plateKey(a.alias),{v,kind:a.kind});});
+  const fleetV=fleet?only(byFleet.get(fleet)):null;
+  const out=(o)=>({status:'ask',plate:'',how:'',active:true,note:'',candidates:[],oneTap:null,why:'',...o});
+  const cand=(v,rank,reason)=>({plate:v.plate,rank,reason,active:v.active});
+  const pair=fleet&&key?alias.get(fleet+key):null;
+  if(pair)return out({status:'match',plate:pair.v.plate,how:'remembered pair',active:pair.v.active});
+  const same=byKey.get(key)||[];
+  if(same.length>1)return out({why:'two vehicles have this plate',candidates:same.map(v=>cand(v,0,'same plate'))});
+  const hit=same[0]?{v:same[0],how:'exact'}:alias.get(key)?{v:alias.get(key).v,how:alias.get(key).kind==='old_plate'?'old plate':'remembered'}:null;
+  if(hit){
+    if(fleetV&&fleetV!==hit.v)return out({why:`the plate is ${hit.v.plate} but fleet no ${fleet} is ${fleetV.plate}`,
+      candidates:[cand(hit.v,0,hit.how==='exact'?'the plate printed':`${hit.how}: ${typed} = this vehicle`),cand(fleetV,0,`fleet no ${fleet} is this vehicle`)]});
+    const note=fleet&&!fleetV&&hit.v.fleet&&hit.v.fleet!==fleet?`fleet no ${fleet} is not on any vehicle (this vehicle is ${hit.v.fleet})`:'';
+    return out({status:'match',plate:hit.v.plate,how:hit.how,active:hit.v.active,note});
+  }
+  // Closeness to the vehicle's plate or to one of its OLD plates (best kept).
+  const olds=new Map();alias.forEach((a,k)=>{if(a.kind==='old_plate')olds.set(a.v,[...(olds.get(a.v)||[]),k]);});
+  const list=[];
+  vs.forEach(v=>{
+    let near=key?plateNear(key,v.key):null;
+    (olds.get(v)||[]).forEach(o=>{const n=key?plateNear(key,o):null;if(n&&(!near||n.rank<near.rank))near={rank:n.rank,reason:`${n.reason} from old plate ${o}`};});
+    const agrees=!!fleet&&v.fleet===fleet;
+    if(!near&&!agrees)return;
+    list.push(cand(v,agrees&&near?0:near?near.rank:3,[agrees?`fleet no ${fleet} is this vehicle`:'',near?.reason||''].filter(Boolean).join('; ')));
+  });
+  list.sort((a,b)=>a.rank-b.rank||a.plate.localeCompare(b.plate));
+  const best=list[0];
+  if(!best)return out({why:key?'no vehicle with this plate or one close to it':'no plate printed'});
+  const tie=list.length>1&&list[1].rank===best.rank;
+  const elsewhere=!!fleetV&&fleetV.plate!==best.plate;
+  const safe=best.rank<=1||(best.rank===3&&!key);
+  const why=tie?`${list.filter(c=>c.rank===best.rank).length} vehicles are equally close`:elsewhere?`fleet no ${fleet} is ${fleetV.plate}, not the closest plate`:safe?'':'not close enough to offer as one tap';
+  // The vehicle the fleet no names is always shown, even when it is not close.
+  const shown=list.slice(0,3);
+  if(fleetV&&!shown.some(c=>c.plate===fleetV.plate))shown[shown.length-1]=list.find(c=>c.plate===fleetV.plate);
+  return out({candidates:shown,oneTap:!tie&&!elsewhere&&safe?best.plate:null,why:why||'not on the vehicle list'});
+}
 function fillsToVehicles(fills){
   const map={};
   fills.forEach(f=>{
