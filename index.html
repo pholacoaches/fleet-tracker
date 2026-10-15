@@ -3853,7 +3853,7 @@ function finaliseAndSave(reportData,uploadIds){
     ex.scheduleTotal=ex.statements.every(s=>s.scheduleTotal!=null&&isFinite(Number(s.scheduleTotal)))
       ?ex.statements.reduce((s,x)=>s+Math.round(Number(x.scheduleTotal)*100),0)/100:null;
     reportData.vehicles.forEach(nv=>{
-      const ei=ex.vehicles.findIndex(ev=>ev.plate===nv.plate);
+      const ei=ex.vehicles.findIndex(ev=>samePlate(ev.plate,nv.plate));
       if(ei>=0){
         ex.vehicles[ei].transactions.push(...nv.transactions);
         ex.vehicles[ei].transactions.sort((a,b)=>parseDateStr(a.date)-parseDateStr(b.date));
@@ -3902,10 +3902,15 @@ function handleFileUpload(event){
 // (txnNo = Engen Transaction Number / Freight order number) and fillsToVehicles
 // groups it into the saved report shape — each transaction is the fill minus
 // plateRead. Any extra field a reader adds is saved as-is.
+// CPK fuel fix B6 (6-1): ONE plate rule for every comparison — capitals,
+// letters and digits only ("abc-123 gp" and "ABC123GP" are the same plate).
+// Stored plates are never rewritten; only comparisons use the key.
+function plateKey(s){return String(s??'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function samePlate(a,b){return plateKey(a)===plateKey(b);}
 function fillsToVehicles(fills){
   const map={};
   fills.forEach(f=>{
-    const plate=String(f.plateRead||'').trim().toUpperCase();
+    const plate=plateKey(f.plateRead);
     if(!map[plate])map[plate]={plate,transactions:[]};
     const{plateRead,...tx}=f;
     map[plate].transactions.push(tx);
@@ -4892,7 +4897,7 @@ function previewSummary(preview,choices={}){
     const c=choices[i.id];
     if(!c){open++;return;}
     if(c===PREVIEW_SKIP){skipped++;return;}
-    const plate=String(c).trim().toUpperCase();
+    const plate=plateKey(c);
     (i.fills||[i.fill]).forEach(f=>out.push({...f,plateRead:plate}));
     (i.fees||[]).forEach(f=>fees.push({plate,date:f.date,amount:f.amount}));
     if(sums&&i.sums){
@@ -4914,7 +4919,7 @@ function previewSummary(preview,choices={}){
   const months=Object.values(byMonth).sort((a,b)=>a.month.split('.').reverse().join('').localeCompare(b.month.split('.').reverse().join('')))
     .map(b=>({month:b.month,label:b.label,fills:b.fills,litres:r2(b.litres),amount:r2(b.amount)}));
   const counts={fills:out.length,litres:r2(out.reduce((s,f)=>s+n(f.litres),0)),amount:r2(out.reduce((s,f)=>s+n(f.amount),0)),
-    vehicles:new Set(out.map(f=>String(f.plateRead||'').trim().toUpperCase()).filter(Boolean)).size}; // a fill with no plate is not a vehicle
+    vehicles:new Set(out.map(f=>plateKey(f.plateRead)).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
   const why=[...blocks,open?`Choose a vehicle or "Skip this fill" for ${open} item${open===1?'':'s'} to check.`:'',
     gapOpen?`Say whether a statement in between is still to come (${gapOpen} balance gap${gapOpen===1?'':'s'}).`:'',
@@ -4946,7 +4951,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   if(old){old.__close?.();old.remove();}
   const e=escapeHtml,a=escAttr,choices={};
   let locked=false;
-  const plates=[...new Set(vehicles.map(p=>String(p??'').trim().toUpperCase()).filter(Boolean))].sort();
+  const plates=[...new Set(vehicles.map(plateKey).filter(Boolean))].sort();
   // Each part on one line (a number never splits); the line wraps between parts.
   const fillLine=f=>f?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateRead||'no plate',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(x=>`<span class="up-nw">${e(x)}</span>`).join(' · '):'';
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
@@ -7099,15 +7104,17 @@ function readingInReportPeriod(sub,report){
 function vehiclesWithDriverSubmissions(){
   if(!currentReport)return[];
   const approved=(approvedData||[]).filter(n=>n.status==='approved'&&n.plate&&n.odometer&&readingInReportPeriod(n,currentReport));
+  // Keyed by plateKey (B6 6-1): a reading saved as "ABC-123-GP" (the
+  // vehicles spelling) joins the fills read as "ABC123GP".
   const byPlate={};
-  approved.forEach(s=>{(byPlate[s.plate]=byPlate[s.plate]||[]).push(s);});
+  approved.forEach(s=>{const k=plateKey(s.plate);(byPlate[k]=byPlate[k]||[]).push(s);});
   // Virtual readings-only report has no vehicles — null fleetAvg skips the
   // high-spend flag instead of comparing against NaN.
   const fa=currentReport.vehicles.length
     ?currentReport.vehicles.reduce((s,v)=>s+v.totalAmount,0)/currentReport.vehicles.length
     :null;
   const result=currentReport.vehicles.map(v=>{
-    const subs=byPlate[v.plate];
+    const subs=byPlate[plateKey(v.plate)];
     if(!subs)return v;
     // Copy the vehicle + its transactions so computeVehicleStats works on the
     // merged view without writing flags back into the persisted report.
@@ -7118,10 +7125,11 @@ function vehiclesWithDriverSubmissions(){
   });
   // Readings-only blocks: union of fuel-report plates + plates that only exist
   // in approved driver submissions (e.g. a bus not in this period's report).
-  const reportPlates=new Set(currentReport.vehicles.map(v=>v.plate));
-  Object.keys(byPlate).filter(p=>!reportPlates.has(p)).sort().forEach(plate=>{
-    const veh={plate,readingsOnly:true,transactions:[]};
-    byPlate[plate].forEach(submission=>addSubmissionTx(veh.transactions,submission));
+  // A readings-only block shows the plate as the first reading spells it.
+  const reportPlates=new Set(currentReport.vehicles.map(v=>plateKey(v.plate)));
+  Object.keys(byPlate).filter(k=>!reportPlates.has(k)).sort().forEach(k=>{
+    const veh={plate:byPlate[k][0].plate,readingsOnly:true,transactions:[]};
+    byPlate[k].forEach(submission=>addSubmissionTx(veh.transactions,submission));
     veh.transactions.sort(compareTxDate);
     result.push(computeVehicleStats(veh,fa));
   });
@@ -7372,7 +7380,7 @@ function subBadgeHtml(kind,text){
 function lastApprovedReading(plate){
   let best=null;
   (approvedData||[]).forEach(n=>{
-    if(n.status==='approved'&&n.plate===plate&&n.odometer&&(!best||new Date(n.created_at)>new Date(best.created_at)))best=n;
+    if(n.status==='approved'&&samePlate(n.plate,plate)&&n.odometer&&(!best||new Date(n.created_at)>new Date(best.created_at)))best=n;
   });
   return best;
 }
@@ -8260,7 +8268,7 @@ let scanRunning=false;
 
 // Decision 5 (2026-09-04): uppercase, strip spaces / hyphens / dots, so a scan
 // updates the existing vehicle instead of creating a duplicate.
-function normalisePlate(s){return String(s??'').toUpperCase().replace(/[\s\-.]/g,'');}
+function normalisePlate(s){return plateKey(s);} // B6 6-1: same one plate rule as everywhere else
 
 // Port of driver.html compressPhoto with a bigger cap: the expiry dates under
 // the two circles are small print. The API downsizes anything over ~1568px
@@ -8878,8 +8886,12 @@ function renderTyreVehiclePanel(){
 async function fetchLatestOdoForPlate(plate){
   // Baseline = approved readings only: a pending/flagged garbage reading must
   // never become the tyre/maintenance prefill (odo-sanity-checks fix 2).
+  // Readings are saved with the vehicles spelling ("ABC-123-GP"); the plate
+  // here may be the fuel spelling ("ABC123GP") — ask for both (B6 6-1).
+  const spellings=[...new Set([plate,fleetPlateRaw[plateKey(plate)]].filter(Boolean))];
+  const inList=encodeURIComponent(`(${spellings.map(p=>`"${String(p).replace(/["\\]/g,'')}"`).join(',')})`);
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?plate=eq.${encodeURIComponent(plate)}&status=eq.approved&deleted_at=is.null&select=odometer&order=created_at.desc&limit=1`,{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?plate=in.${inList}&status=eq.approved&deleted_at=is.null&select=odometer&order=created_at.desc&limit=1`,{
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
     });
     if(res.ok){
@@ -8892,7 +8904,7 @@ async function fetchLatestOdoForPlate(plate){
     console.error('[FleetDesk] fetchLatestOdoForPlate error:',err);
   }
   // Fall back to the latest fuel-report transaction for this vehicle
-  const v=currentReport?currentReport.vehicles.find(v=>v.plate===plate):null;
+  const v=currentReport?currentReport.vehicles.find(v=>samePlate(v.plate,plate)):null;
   if(v&&v.transactions&&v.transactions.length>0){
     const last=v.transactions[v.transactions.length-1];
     if(last.odometer)return last.odometer;
@@ -9095,7 +9107,7 @@ async function fetchMaintData(){
 }
 
 function latestOdoFromReport(plate){
-  const v=vehiclesWithDriverSubmissions().find(v=>v.plate===plate)||null;
+  const v=vehiclesWithDriverSubmissions().find(v=>samePlate(v.plate,plate))||null;
   if(v&&v.transactions.length>0){
     const last=v.transactions[v.transactions.length-1];
     if(last.odometer)return last.odometer;
