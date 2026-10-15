@@ -4927,6 +4927,13 @@ async function showFreightPreview(file,wb,sheetName){
 //   saveOffNote  '' or why Save stays off for this kind of file
 //   chain        Trojan only: checkTrojanChain() — its lines are notes, each
 //                gap is a choice, a refusal blocks saving
+//   plateMatch   B6 (6-6), optional: {loaded, vehicles, aliases, historyOf(plate),
+//                isOwner, userId, at} — every fill's printed plate (+ fleet no)
+//                is matched to the vehicle list (+ remembered aliases) ONLY:
+//                exact = saved as today; remembered alias = saved if every
+//                odometer fits, else an item with that vehicle already chosen;
+//                anything else = ONE 'match' item per printed plate + fleet no
+//                (plateChoices = one item each). Without plateMatch nothing changes.
 // returns {source,how,filename,ownMonth,totals,notCounted,info,items,blocks,fills}
 //   items  [{id,kind,text,required,fill|fills}]: kind 'plate' (Save waits for
 //          a choice), 'gap' (Save waits for "A statement in between is still
@@ -4934,6 +4941,46 @@ async function showFreightPreview(file,wb,sheetName){
 //          Plates that don't match come from previewSummary (live).
 //   blocks [text] — why Save is off whatever is chosen
 const PREVIEW_SKIP='__skip__',PREVIEW_GAP='__gap__';
+// B6 (6-6) plate items: "New vehicle" for the whole item; per fill "Save
+// without its odometer" (owner only, safe match only).
+const PREVIEW_NEW='__new__',PREVIEW_NOODO='__noodo__';
+// Splits a preview's new fills by plate match (see plateMatch above).
+// -> {sure: fills to save as they are, items: [{key, typed, fleet, fills, res,
+//    preset, reason, ref}], inactive: fills on switched-off vehicles}
+function plateMatchSplit(fills,plateChoices,pm){
+  const sure=[],groups=new Map();let inactive=0,n=0;
+  const ctx={vehicles:pm.vehicles||[],aliases:pm.aliases||[]};
+  const add=(f,extra={})=>{
+    const typed=String(f.plateAsRead??f.plateRead??'').trim(),fleet=String(f.fleetNoRead??'').replace(/\D/g,'');
+    const res=resolvePlate(typed,fleet,ctx);
+    if(res.status==='match'&&res.how==='exact'&&!extra.reason){
+      if(!res.active)inactive++;
+      sure.push(f);return;
+    }
+    // Remembered: saved only if every odometer fits that vehicle.
+    if(res.status==='match'&&!extra.reason){
+      const hist=pm.historyOf?pm.historyOf(res.plate):[];
+      const key='m|'+plateKey(typed)+'|'+fleet;
+      const g=groups.get(key)||{key,typed,fleet,fills:[],res,preset:{plate:res.plate,how:'remembered'},reason:'',ref:''};
+      g.fills.push(f);groups.set(key,g);
+      g.allFit=(g.allFit!==false)&&odometerFit(f,hist).state!=='blocked';
+      return;
+    }
+    // A fill with no plate printed (or a Ref to check) is its own item.
+    const key=extra.reason||!plateKey(typed)?'x|'+(++n):'a|'+plateKey(typed)+'|'+fleet;
+    const g=groups.get(key)||{key,typed,fleet,fills:[],res,preset:null,reason:extra.reason||'',ref:extra.ref||''};
+    g.fills.push(f);groups.set(key,g);
+  };
+  fills.forEach(f=>add(f));
+  (plateChoices||[]).forEach(c=>add(c.fill,{reason:c.reason,ref:c.ref||''}));
+  const items=[];
+  groups.forEach(g=>{
+    if(g.preset&&g.allFit){g.fills.forEach(f=>sure.push({...f,plateRead:plateKey(g.preset.plate),
+      plateChoice:{how:'remembered',by:pm.userId||'',at:pm.at||''}}));return;}
+    items.push(g);
+  });
+  return{sure,items,inactive};
+}
 const MISMATCH_BLOCK="Some plates don't match the statement. Nothing can be saved — please upload the file again.";
 // Per-plate statement check: each plate's fills + fees must equal its printed
 // SUBTOTAL (litres: +1.00 per fee row). sums = {PLATE:{fillC,litC,feeC,feeN,
@@ -4956,7 +5003,7 @@ function monthLabel(mmYYYY){
 }
 function buildUploadPreview(input){
   const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
-    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null,chain=null}=input;
+    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null,chain=null,plateMatch=null}=input;
   const monthOf=f=>String(f.date||'').slice(3);
   let prevMonth='';
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
@@ -4975,7 +5022,21 @@ function buildUploadPreview(input){
     chain.gaps.forEach(g=>items.push({id:id(),kind:'gap',required:true,side:g.side,text:g.text}));
     if(chain.refuse)blocks.push(chain.refuse);
   }
-  plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
+  // B6 (6-6): plate match against the vehicle list (+ remembered aliases).
+  let saveFills=fills,match=null;
+  if(plateMatch){
+    if(!plateMatch.loaded)blocks.push("The vehicle list could not be loaded, so plates can't be checked. Nothing can be saved — please try again.");
+    const sp=plateMatchSplit(fills,plateChoices,plateMatch);
+    saveFills=sp.sure;
+    sp.items.forEach(g=>items.push({id:id(),kind:'match',required:true,typed:g.typed,fleet:g.fleet,fills:g.fills,res:g.res,
+      preset:g.preset,ref:g.ref,text:g.reason||(g.preset?`remembered: ${g.typed} = ${g.preset.plate}`:g.res.why)}));
+    if(sp.inactive)info.push(`${sp.inactive} fill${sp.inactive===1?'':'s'} on vehicles switched off — saved on them`);
+    // A vehicle's history for the odometer check: saved fills + approved
+    // readings (historyOf) + this file's fills already sure to be on it.
+    const hist=plateMatch.historyOf||(()=>[]);
+    match={isOwner:!!plateMatch.isOwner,userId:plateMatch.userId||'',at:plateMatch.at||'',vehicles:plateMatch.vehicles||[],
+      historyOf:p=>[...hist(p),...saveFills.filter(f=>samePlate(f.plateRead,p))]};
+  }else plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
   const groups=plateCheck?.groups||[];
   groups.forEach(g=>items.push({id:id(),kind:'plate',required:true,fills:g.fills,fees:g.fees,sums:g.sums,
     text:`${g.label}: ${g.fills.length} fill${g.fills.length===1?'':'s'}${g.fees.length?` + ${g.fees.length} admin fee${g.fees.length===1?'':'s'}`:''} with no plate heading`}));
@@ -4996,8 +5057,39 @@ function buildUploadPreview(input){
   if(outside)blocks.push(`${outside} fill${outside===1?' is':'s are'} dated outside ${monthLabel(ownMonth)}. Saving these comes in a later update.`);
   if(saveOffNote)blocks.push(saveOffNote);
   if(!all.length&&!sheetChoice?.length)blocks.push('Nothing new to save — everything in this file is already saved.');
-  return{source,how,filename,ownMonth,periodLabel:periodLabel(ownMonth,all),totals,notCounted:nc,info,items,blocks,fills,
-    mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null};
+  return{source,how,filename,ownMonth,periodLabel:periodLabel(ownMonth,all),totals,notCounted:nc,info,items,blocks,fills:saveFills,
+    mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null,match};
+}
+// B6 (6-6): where a 'match' item stands with the current choices.
+// choice = choices[item.id]: {plate, how:'one tap'|'picked'} | PREVIEW_SKIP |
+// PREVIEW_NEW | undefined (a remembered item starts on its preset vehicle).
+// Per fill k: choices[item.id+'#'+k] = PREVIEW_SKIP | PREVIEW_NOODO.
+// -> {state:'open'|'skip'|'new'|'chosen', plate, safe, fills:[{fill, fit,
+//    action:'save'|'skip'|'noodo'|'blocked'}], blocked}
+function matchItemState(item,choices,match){
+  const c=choices[item.id]??(item.preset||undefined);
+  const fl=item.fills.map(f=>({fill:f,fit:null,action:'save'}));
+  if(c===undefined)return{state:'open',plate:'',safe:false,fills:fl,blocked:0};
+  if(c===PREVIEW_SKIP)return{state:'skip',plate:'',safe:false,fills:fl.map(x=>({...x,action:'skip'})),blocked:0};
+  if(c===PREVIEW_NEW){
+    // A plate must have been printed to keep it as a new vehicle.
+    if(!plateKey(item.typed))return{state:'open',plate:'',safe:false,fills:fl,blocked:0};
+    return{state:'new',plate:plateKey(item.typed),safe:false,fills:fl,blocked:0};
+  }
+  const plate=String(c.plate||'');
+  // Safe = the one-tap match the resolver offered, or a remembered alias.
+  const safe=c.how==='remembered'||(!!item.res?.oneTap&&samePlate(plate,item.res.oneTap));
+  const hist=match?.historyOf?match.historyOf(plate):[];
+  let blocked=0;
+  const fills=fl.map((x,k)=>{
+    const per=choices[item.id+'#'+k];
+    if(per===PREVIEW_SKIP)return{...x,action:'skip'};
+    const fit=odometerFit(x.fill,hist);
+    if(fit.state!=='blocked')return{...x,fit,action:'save'};
+    if(per===PREVIEW_NOODO&&match?.isOwner&&safe)return{...x,fit,action:'noodo'};
+    blocked++;return{...x,fit,action:'blocked'};
+  });
+  return{state:'chosen',plate,safe,fills,blocked};
 }
 // The statement period for the top line: its own month ("May 2026"), or —
 // for a file that covers several months — its first to last fill date
@@ -5032,6 +5124,30 @@ function previewSummary(preview,choices={}){
       s.fillC+=i.sums.fillC;s.litC+=i.sums.litC;s.feeC+=i.sums.feeC;s.feeN+=i.sums.feeN;
     }
   });
+  // B6 (6-6) plate match items: each fill saved on the chosen vehicle only if
+  // its odometer fits (or is set aside by the owner), else it blocks saving.
+  let odoBlocked=0;const newVehicles=[],matchStates={};
+  preview.items.filter(i=>i.kind==='match').forEach(i=>{
+    const st=matchItemState(i,choices,preview.match);
+    matchStates[i.id]=st;
+    if(st.state==='open'){open++;return;}
+    const by={by:preview.match?.userId||'',at:preview.match?.at||''};
+    if(st.state==='new'){
+      i.fills.forEach(f=>out.push({...f,plateRead:st.plate,plateChoice:{how:'new vehicle',...by}}));
+      // Owner: the plate joins the vehicle list (switched off). Manager: saved
+      // under the printed plate, no vehicle added.
+      if(preview.match?.isOwner&&!newVehicles.some(v=>v.plate===st.plate))newVehicles.push({plate:st.plate,fleet_no:i.fleet||''});
+      return;
+    }
+    st.fills.forEach(x=>{
+      if(x.action==='skip'){skipped++;return;}
+      if(x.action==='blocked'){odoBlocked++;return;}
+      const how=(choices[i.id]??i.preset)?.how||'picked';
+      const f={...x.fill,plateRead:plateKey(st.plate),plateChoice:{how,...by}};
+      if(x.action==='noodo'){f.odometerSetAside=f.odometer;f.odometer=0;f.plateChoice.odometerSetAside=true;}
+      out.push(f);
+    });
+  });
   // Trojan balance gaps: Save waits until each is confirmed as "still to come".
   let gapOpen=0;
   const gaps=preview.items.filter(i=>i.kind==='gap').map(i=>{const ok=choices[i.id]===PREVIEW_GAP;if(!ok)gapOpen++;return{side:i.side,confirmed:ok};});
@@ -5048,6 +5164,7 @@ function previewSummary(preview,choices={}){
   const counts={fills:out.length,litres:r2(out.reduce((s,f)=>s+n(f.litres),0)),amount:r2(out.reduce((s,f)=>s+n(f.amount),0)),
     vehicles:new Set(out.map(f=>plateKey(f.plateRead)).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
+  if(odoBlocked)blocks.push(`${odoBlocked} fill${odoBlocked===1?" doesn't":"s don't"} fit the chosen vehicle's odometer — skip ${odoBlocked===1?'it':'them'} or choose another vehicle.`);
   const why=[...blocks,open?`Choose a vehicle or "Skip this fill" for ${open} item${open===1?'':'s'} to check.`:'',
     gapOpen?`Say whether a statement in between is still to come (${gapOpen} balance gap${gapOpen===1?'':'s'}).`:'',
     !blocks.length&&!open&&!gapOpen&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
@@ -5058,12 +5175,12 @@ function previewSummary(preview,choices={}){
   // new …) counts once.
   const periodN=preview.items.filter(i=>i.kind==='period').length;
   const staticMism=!preview.plateSums&&(preview.mismatches||[]).length?1:0;
-  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+(!blocks.length&&!open&&!gapOpen&&!out.length?1:0);
-  // The badge shows only what the list shows: outside-the-month fills and
-  // plates that don't match. Other reasons (nothing new, totals, a note) are
-  // explained by the footer.
-  const blockingListed=periodN+mismatches.length;
-  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why};
+  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+odoBlocked+(!blocks.length&&!open&&!gapOpen&&!out.length?1:0);
+  // The badge shows only what the list shows: outside-the-month fills,
+  // plates that don't match and fills whose odometer doesn't fit. Other
+  // reasons (nothing new, totals, a note) are explained by the footer.
+  const blockingListed=periodN+mismatches.length+odoBlocked;
+  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
