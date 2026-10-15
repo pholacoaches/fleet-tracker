@@ -747,6 +747,10 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-mfill { margin-top:6px; padding-left:8px; border-left:3px solid #FFA8A8; overflow-wrap:anywhere; }
 .up-mbtns { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .up-mbtn { padding:5px 10px; border-radius:6px; border:1.5px solid #CED4DA; background:#fff; font-family:var(--font); font-size:12px; font-weight:700; color:#495057; cursor:pointer; }
+.up-mbtn-go { background:var(--accent); border-color:var(--accent); color:#fff; }
+.up-mrem { display:flex; align-items:flex-start; gap:6px; margin-top:8px; font-weight:700; color:var(--text); overflow-wrap:anywhere; cursor:pointer; }
+.up-mrem input { margin-top:2px; flex-shrink:0; }
+.up-mconf { margin-top:6px; padding:8px 10px; border-radius:8px; background:var(--amber-light); border:1px solid var(--amber-border); color:var(--text); overflow-wrap:anywhere; }
 @media (max-width:600px) {
   .up-overlay { padding:0; }
   .up-card { max-width:none; max-height:none; height:100%; border-radius:0; }
@@ -4923,9 +4927,10 @@ async function showFreightPreview(file,wb,sheetName){
       vehicles:[...fleetPlates,...fills.map(f=>f.plateRead)],
       onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
       // uploadKey is only for the duplicate check — it is not saved in the report.
-      // B6: the owner's new vehicles first; if that fails nothing is saved.
+      // B6: the owner's new vehicles, then remembered plates; if either fails nothing more is saved.
       onSave:async(saveFills,sum)=>{
         if(!await addNewVehicles(sum?.newVehicles))return;
+        if(!await addPlateAliases(sum?.aliases))return;
         finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
           scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f))},
           {freight:saveFills.map(f=>f.uploadKey).filter(Boolean)});
@@ -5067,6 +5072,7 @@ function buildUploadPreview(input){
     // readings (historyOf) + this file's fills already sure to be on it.
     const hist=plateMatch.historyOf||(()=>[]);
     match={isOwner:!!plateMatch.isOwner,userId:plateMatch.userId||'',at:plateMatch.at||'',vehicles:plateMatch.vehicles||[],
+      aliases:plateMatch.aliases||[],source:String(source||'').toLowerCase(),
       historyOf:p=>[...hist(p),...saveFills.filter(f=>samePlate(f.plateRead,p))]};
   }else plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
   const groups=plateCheck?.groups||[];
@@ -5124,6 +5130,33 @@ function matchItemState(item,choices,match){
   });
   return{state:'chosen',plate,safe,fills,blocked};
 }
+// B6 (6-7): what "Remember" would save for a chosen match item (OWNER only).
+// -> {alias, plate, kind, source, label} | {why} (shown, can't be remembered) | null (not offered)
+// kind 'typo'  = the printed plate alone means the chosen vehicle;
+// kind 'pair'  = only this fleet no + printed plate means it — used when the
+//                printed plate IS another vehicle's plate, or the fleet no
+//                points to another vehicle (a plain alias would send that
+//                vehicle's own fills to the wrong one). Needs a digits-only
+//                fleet no (the plate_aliases check).
+function aliasFor(item,st,match,choices){
+  if(!match?.isOwner||st?.state!=='chosen')return null;
+  const c=item.id in choices?choices[item.id]:item.preset;
+  if(c?.how==='remembered')return null;
+  const typed=plateKey(item.typed),chosen=plateKey(st.plate),fleet=plateKey(item.fleet);
+  if(!typed)return null; // no plate printed: nothing to remember
+  if(st.fills.some(x=>x.action==='noodo'))return{why:'not together with "Save without its odometer"'};
+  if(!st.fills.some(x=>x.action==='save'))return null; // every fill skipped
+  const vs=match.vehicles||[];
+  const own=vs.find(v=>plateKey(v.plate)===typed);
+  const fv=fleet?vs.filter(v=>plateKey(v.fleet_no)===fleet):[];
+  const needPair=typed===chosen||(own&&plateKey(own.plate)!==chosen)||(fv.length===1&&plateKey(fv[0].plate)!==chosen);
+  if(needPair&&!/^\d{1,6}$/.test(fleet))return{why:fleet?`this needs the fleet no too, and fleet no ${item.fleet} is not digits only`:'this plate belongs to another vehicle'};
+  const alias=needPair?fleet+typed:typed;
+  if(alias.length>24||chosen.length>12||alias===chosen)return{why:'too long to remember'};
+  if((match.aliases||[]).some(a=>!a.deleted_at&&plateKey(a.alias)===alias))return{why:'already remembered'};
+  return{alias,plate:chosen,kind:needPair?'pair':'typo',source:['engen','freight','trojan'].includes(match.source)?match.source:'manual',
+    label:needPair?`fleet no ${item.fleet} + ${item.typed}`:item.typed};
+}
 // The statement period for the top line: its own month ("May 2026"), or —
 // for a file that covers several months — its first to last fill date
 // ("1 Jun - 28 Aug 2026").
@@ -5159,10 +5192,15 @@ function previewSummary(preview,choices={}){
   });
   // B6 (6-6) plate match items: each fill saved on the chosen vehicle only if
   // its odometer fits (or is set aside by the owner), else it blocks saving.
-  let odoBlocked=0;const newVehicles=[],matchStates={};
+  let odoBlocked=0;const newVehicles=[],matchStates={},aliases=[];
   preview.items.filter(i=>i.kind==='match').forEach(i=>{
     const st=matchItemState(i,choices,preview.match);
     matchStates[i.id]=st;
+    // B6 (6-7): "Remember" confirmed (owner only, rechecked here).
+    st.remember=aliasFor(i,st,preview.match,choices);
+    if(choices[i.id+'#rem']==='yes'&&st.remember?.alias&&!aliases.some(a=>a.alias===st.remember.alias)){
+      const{label,...row}=st.remember;aliases.push(row);
+    }
     if(st.state==='open'){open++;return;}
     const by={by:preview.match?.userId||'',at:preview.match?.at||''};
     if(st.state==='new'){
@@ -5216,7 +5254,7 @@ function previewSummary(preview,choices={}){
   // plates that don't match and fills whose odometer doesn't fit. Other
   // reasons (nothing new, totals, a note) are explained by the footer.
   const blockingListed=periodN+mismatches.length+odoBlocked;
-  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates};
+  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates,aliases};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
@@ -5288,7 +5326,20 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const unchecked=st.fills.filter(x=>x.action==='save'&&x.fit?.state==='unchecked');
     const sum=(fits?`<div class="up-mok">✓ Odometer fits for ${fits===n?`all ${n} fill${n===1?'':'s'}`:`${fits} of ${n} fills`}</div>`:'')+
       (unchecked.length?`<div class="up-mwarn">${unchecked.length} fill${unchecked.length===1?'':'s'}: ${e(unchecked[0].fit.reason)}</div>`:'');
-    return head+cmp+sum+lines+change;
+    // B6 (6-7) Remember — owner only (st.remember is null for everyone else),
+    // off by default, a second confirm with the number of fills.
+    const rem=st.remember,rs=choices[i.id+'#rem'];
+    const nSave=st.fills.filter(x=>x.action==='save').length;
+    let remHtml='';
+    if(rem?.why)remHtml=`<div class="up-item-why">Can't be remembered: ${e(rem.why)}.</div>`;
+    else if(rem?.alias){
+      const what=`${e(rem.label)} = ${e(v.plate)}`;
+      remHtml=`<label class="up-mrem"><input type="checkbox" data-act="mrem" data-item="${a(i.id)}"${rs?' checked':''}> Remember ${what}</label>`;
+      if(rs==='ask')remHtml+=`<div class="up-mconf">Remember ${what}? This saves ${nSave} fill${nSave===1?'':'s'} from this file on ${e(v.plate)} and matches ${rem.kind==='pair'?'this fleet no + plate':'this plate'} to it automatically in every later upload (odometers still checked).
+        <div class="up-mbtns"><button type="button" class="up-mbtn up-mbtn-go" data-act="mremyes" data-item="${a(i.id)}">Remember</button><button type="button" class="up-mbtn" data-act="mremno" data-item="${a(i.id)}">Cancel</button></div></div>`;
+      if(rs==='yes')remHtml+=`<div class="up-mok">✓ Will be remembered when you save.</div>`;
+    }
+    return head+cmp+sum+lines+remHtml+change;
   };
   const itemHtml=i=>{
     if(i.kind==='match')return`<div class="up-item" data-mitem="${a(i.id)}"></div>`;
@@ -5381,9 +5432,14 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const mi=el?.dataset.item,mk=mi+'#'+el?.dataset.k;
     if(act==='mpick'){choices[mi]={plate:el.dataset.plate,how:el.dataset.how==='one tap'?'one tap':'picked'};clearPerFill(mi);refresh();return;}
     if(act==='mclear'){choices[mi]=undefined;clearPerFill(mi);refresh();return;}
-    if(act==='fskip'){choices[mk]=PREVIEW_SKIP;refresh();return;}
-    if(act==='fnoodo'){choices[mk]=PREVIEW_NOODO;refresh();return;}
-    if(act==='fundo'){delete choices[mk];refresh();return;}
+    // A per-fill change also clears a confirmed Remember (its fill count changed).
+    if(act==='fskip'){choices[mk]=PREVIEW_SKIP;delete choices[mi+'#rem'];refresh();return;}
+    if(act==='fnoodo'){choices[mk]=PREVIEW_NOODO;delete choices[mi+'#rem'];refresh();return;}
+    if(act==='fundo'){delete choices[mk];delete choices[mi+'#rem'];refresh();return;}
+    // Remember: tick -> ask; "Remember" -> yes; Cancel / untick -> off.
+    if(act==='mrem'){if(choices[mi+'#rem'])delete choices[mi+'#rem'];else choices[mi+'#rem']='ask';refresh();return;}
+    if(act==='mremyes'){choices[mi+'#rem']='yes';refresh();return;}
+    if(act==='mremno'){delete choices[mi+'#rem'];refresh();return;}
     if(act==='save'){
       const s=refresh();
       if(locked||!s.canSave)return;
@@ -5472,8 +5528,9 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
     // reads (Freight stores 01.MM.YYYY there too); the printed Schedule Date
     // is kept as printDate.
     onSave:async(saveFills,sum)=>{
-      // B6: the owner's new vehicles first; if that fails nothing is saved.
+      // B6: the owner's new vehicles, then remembered plates; if either fails nothing more is saved.
       if(!await addNewVehicles(sum?.newVehicles))return;
+      if(!await addPlateAliases(sum?.aliases))return;
       // Fee rows of a plate choice join the report's fee rows under that plate.
       const rows=[...fees.rows,...(sum?.fees||[])];
       const allFees={count:rows.length,total:rows.reduce((s,f)=>s+Math.round(f.amount*100),0)/100,rows};
@@ -7865,6 +7922,29 @@ async function loadPlateMatch(){
     return[...fills,...reads];
   };
   return{loaded:vehOk,vehicles:fleetVehicles,aliases:plateAliases,historyOf,isOwner:isOwner(),userId:getAuthUserId()||'',at:new Date().toISOString()};
+}
+
+// B6 (6-7): the owner's confirmed "Remember" choices -> plate_aliases. Only
+// alias, plate, kind and source are sent (the database fills in the company,
+// who and when). false = not saved and the upload must stop (nothing saved).
+async function addPlateAliases(list){
+  if(!list?.length)return true;
+  if(!isOwner()){showErrorBanner('Only the owner can remember plates. Nothing was saved.');return false;}
+  const rows=list.map(a=>({alias:plateKey(a.alias),plate:plateKey(a.plate),kind:a.kind,source:a.source}));
+  const fail=()=>{showErrorBanner(failMsg('Could not remember the plate(s). Nothing was saved — please try again.'));return false;};
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?select=id`,{
+      method:'POST',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
+      body:JSON.stringify(rows)
+    });
+    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] remember plates failed:',res.status);return fail();}
+    const saved=await res.json().catch(()=>null);
+    if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] remember plates: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);return fail();}
+    console.log(`[FleetDesk] ${rows.length} plate alias(es) remembered`);
+    await fetchPlateAliases();
+    return true;
+  }catch(err){console.error('[FleetDesk] remember plates failed:',err);return fail();}
 }
 
 // B6 (6-6): the owner's "New vehicle" plates join the vehicle list SWITCHED
