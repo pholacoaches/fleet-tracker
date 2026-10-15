@@ -2269,6 +2269,7 @@ async function showDashboard(){
   syncVehicleService();       // service settings: same cache-then-DB pattern
   fetchSubmissions().then(()=>startRealtimeListener());
   fetchCompliance().then(()=>{updateDiscTabBadge();renderAlertBanner();});
+  fetchPlateAliases();        // B6: plate matching for statement uploads
 }
 
 function showAuthCard(which){
@@ -6606,7 +6607,7 @@ const CL_TABLES={
   maintenance_parts:'Job card part',odometer_readings:'Odometer reading',vehicles:'Vehicle',
   drivers:'Driver',tyres:'Tyre',profiles:'User',tenants:'Company settings',
   vehicle_service:'Service settings',upload_ids:'Statement upload',bus_directory:'Bus directory',
-  compliance_history:'Renewal history'
+  compliance_history:'Renewal history',plate_aliases:'Plate alias'
 };
 const CL_HIDDEN_FIELDS=['id','tenant_id','created_at','updated_at'];
 const CL_ACTIONS={add:'Added',delete:'Deleted',restore:'Restored',edit:'Edited'};
@@ -7592,9 +7593,11 @@ async function fetchCompliance(){
 //                  archive / restore, since Demo/Savika store plates with hyphens.
 let fleetPlates=new Set();
 let fleetPlateRaw={};
+// B6 (6-5): every vehicles row as resolvePlate wants it [{plate,fleet_no,active}].
+let fleetVehicles=[];
 async function fetchFleetPlates(){
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate,active`,{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate,active,fleet_no`,{
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
     });
     if(!res.ok){console.error('[FleetDesk] fetchFleetPlates failed:',res.status);return;}
@@ -7611,7 +7614,28 @@ async function fetchFleetPlates(){
     });
     fleetPlateRaw=raw;
     fleetPlates=active;
+    fleetVehicles=rows.filter(r=>normalisePlate(r.plate)).map(r=>({plate:r.plate,fleet_no:r.fleet_no||'',active:!!r.active}));
   }catch(err){console.error('[FleetDesk] fetchFleetPlates failed:',err);}
+}
+
+// B6 (6-5): the company's LIVE plate aliases (forgotten ones excluded), for
+// resolvePlate. RLS keeps it to this company. Memory only — never stored in
+// the browser. On failure the previous list stays: a missing alias only
+// means the user is asked, never that a plate is guessed.
+let plateAliases=[];
+async function fetchPlateAliases(){
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?deleted_at=is.null&select=id,alias,plate,kind,source,created_at,created_by&order=created_at.asc`,{
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
+    });
+    if(!res.ok){console.error('[FleetDesk] fetchPlateAliases failed:',res.status);return false;}
+    const rows=await res.json();
+    if(!Array.isArray(rows)){console.error('[FleetDesk] fetchPlateAliases: unexpected reply');return false;}
+    if(rows.length>=1000)console.warn('[FleetDesk] plate aliases: 1000 or more — the list may be cut off');
+    plateAliases=rows;
+    console.log(`[FleetDesk] plate aliases loaded: ${rows.length}`);
+    return true;
+  }catch(err){console.error('[FleetDesk] fetchPlateAliases failed:',err);return false;}
 }
 
 // One-time per tenant: carry old localStorage disc entries (DD.MM.YYYY) into
