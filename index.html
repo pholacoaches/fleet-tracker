@@ -810,7 +810,28 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; margin-bottom:8px;
 }
 .cl-footnote { font-size:11px; color:var(--text3); text-align:center; }
+/* CPK fuel fix B6 (6-8) Plate aliases (owner) */
+.pa-card { max-width:720px; height:auto; max-height:90vh; }
+.pa-intro { background:var(--surface2); border-bottom-color:var(--border); }
+.pa-h { font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.6px; margin:14px 0 6px; }
+.pa-row { display:flex; gap:12px; align-items:flex-start; border:1.5px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:12px; color:var(--text2); }
+.pa-row > div:first-child { flex:1; min-width:0; }
+.pa-main { font-weight:700; color:var(--text); font-size:13px; overflow-wrap:anywhere; }
+.pa-arrow { color:var(--text3); margin:0 6px; }
+.pa-sub { margin-top:3px; overflow-wrap:anywhere; }
+.pa-gone { background:var(--surface2); color:var(--text3); }
+.pa-gone .pa-main { color:var(--text3); }
+.pa-conf { margin-top:8px; padding:8px 10px; border-radius:8px; background:#FFF5F5; border:1px solid #FFA8A8; color:var(--text); overflow-wrap:anywhere; }
+.pa-btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.pa-btn { padding:6px 12px; border-radius:6px; border:1.5px solid #CED4DA; background:#fff; font-family:var(--font); font-size:12px; font-weight:700; color:#495057; cursor:pointer; white-space:nowrap; }
+.pa-btn-del { border-color:#FFA8A8; color:#C92A2A; }
+.pa-btn-go { background:#C92A2A; border-color:#C92A2A; color:#fff; }
+.pa-btn:disabled { opacity:0.6; cursor:not-allowed; }
+.pa-note { font-size:12px; color:var(--text2); padding:10px 0; }
+.pa-err { font-size:12px; color:#C92A2A; padding:6px 0; }
 @media (max-width:600px) {
+  .pa-card { height:100%; max-height:none; }
+  .pa-row { flex-direction:column; gap:6px; }
   .cl-overlay { padding:0; }
   .cl-card { max-width:none; height:100%; border-radius:0; }
   .cl-filters, .cl-banner, .cl-list, .cl-footer { padding-left:14px; padding-right:14px; }
@@ -1382,6 +1403,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
   <symbol id="icon-tool" viewBox="0 0 24 24"><path d="M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5" /></symbol>
   <symbol id="icon-file-analytics" viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" /><path d="M9 17l0 -5" /><path d="M12 17l0 -1" /><path d="M15 17l0 -3" /></symbol>
   <symbol id="icon-list" viewBox="0 0 24 24"><path d="M9 6l11 0" /><path d="M9 12l11 0" /><path d="M9 18l11 0" /><path d="M5 6l0 .01" /><path d="M5 12l0 .01" /><path d="M5 18l0 .01" /></symbol>
+  <symbol id="icon-arrows-exchange" viewBox="0 0 24 24"><path d="M7 10h14l-4 -4" /><path d="M17 14h-14l4 4" /></symbol>
   <symbol id="icon-layout-grid" viewBox="0 0 24 24"><path d="M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M14 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /><path d="M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4" /></symbol>
   <symbol id="icon-download" viewBox="0 0 24 24"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" /></symbol>
   <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5l0 14" /><path d="M5 12l14 0" /></symbol>
@@ -6958,6 +6980,103 @@ function closeChangeLog(){
   _clFilter=null;
 }
 
+// ── PLATE ALIASES (CPK fuel fix B6 6-8, Owner only) ─────────────────────────
+// Every alias the company has — live ones with Forget, forgotten ones greyed
+// and read-only. Forget = a soft delete: only deleted_at is sent; the
+// database stamps who (aa_stamp_deleted_by) and logs it (Change log "Plate
+// alias"). RLS lets only the owner add or forget; this screen is a UI hint.
+// _paErr = the last Forget failed; _paLoadErr = the list could not be read.
+let _paRows=[],_paNames={},_paAsk=null,_paBusy=false,_paErr='',_paLoadErr='',_paGen=0;
+const PA_KIND={typo:'Typo',old_plate:'Old plate',pair:'Fleet no + plate'};
+const PA_SOURCE={engen:'from an Engen upload',freight:'from a Freight upload',trojan:'from a Trojan upload',bus_list:'from the bus list',manual:'added by hand'};
+async function openPlateAliases(){
+  if(!isOwner())return;
+  closeAccountPanel();
+  _paRows=[];_paAsk=null;_paErr='';_paLoadErr='';_paBusy=false;
+  document.getElementById('plateAliasModal').style.display='flex';
+  const list=document.getElementById('paList');
+  // On the list itself: the card stops clicks from reaching the page (so a
+  // click inside never closes the screen).
+  if(!list.__paClick){list.addEventListener('click',paClick);list.__paClick=true;}
+  list.innerHTML='<div class="pa-note">Loading…</div>';
+  await loadPlateAliasList();
+}
+function closePlateAliases(){
+  document.getElementById('plateAliasModal').style.display='none';
+  _paGen++; // a load still in flight is discarded
+  _paRows=[];_paAsk=null;
+}
+async function loadPlateAliasList(){
+  const gen=++_paGen,h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
+  try{
+    const[res,ppl]=await Promise.all([
+      fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?select=id,alias,plate,kind,source,created_at,created_by,deleted_at,deleted_by,deleted_by_name&order=created_at.desc`,{headers:h}),
+      fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:h}).catch(()=>null),
+      fetchFleetPlates()
+    ]);
+    if(gen!==_paGen)return;
+    if(!res.ok){console.error('[FleetDesk] plate aliases list failed:',res.status);_paLoadErr='Could not load the plate aliases. Please try again.';renderPlateAliases();return;}
+    const rows=await res.json();
+    _paRows=Array.isArray(rows)?rows:[];
+    _paNames={};
+    if(ppl?.ok){const p=await ppl.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_paNames[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed login';});}
+    _paLoadErr='';
+  }catch(err){if(gen!==_paGen)return;console.error('[FleetDesk] plate aliases list failed:',err);_paLoadErr='Could not load the plate aliases. Please try again.';}
+  renderPlateAliases();
+}
+// "501KL11MTGP" (pair) -> "fleet no 501 + KL11MTGP"; anything else as stored.
+function paPrinted(r){
+  const m=r.kind==='pair'?String(r.alias||'').match(/^(\d{1,6})([A-Z].*)$/):null;
+  return m?`fleet no ${m[1]} + ${m[2]}`:String(r.alias||'');
+}
+function renderPlateAliases(){
+  const e=escapeHtml,a=escAttr;
+  const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
+  const who=id=>id?(_paNames[id]||'a removed login'):'unknown';
+  const veh=p=>{const s=fleetPlateRaw[plateKey(p)];return s!==undefined?s:`${p} (not on the vehicle list)`;};
+  const row=r=>{
+    const gone=!!r.deleted_at,asking=_paAsk===r.id;
+    const main=`<div class="pa-main"><span class="up-nw">${e(paPrinted(r))}</span><span class="pa-arrow">→</span><span class="up-nw">${e(veh(r.plate))}</span></div>`;
+    const sub=`<div class="pa-sub">${e(PA_KIND[r.kind]||r.kind||'')} · ${e(PA_SOURCE[r.source]||r.source||'')}</div>`+
+      `<div class="pa-sub">Added by ${e(who(r.created_by))}${r.created_at?' · '+e(when(r.created_at)):''}${gone?` · Forgotten by ${e(r.deleted_by_name||who(r.deleted_by))} · ${e(when(r.deleted_at))}`:''}</div>`;
+    const conf=asking?`<div class="pa-conf">Forget ${e(paPrinted(r))} → ${e(veh(r.plate))}? Future uploads will ask again which vehicle ${e(paPrinted(r))} is. Fills already saved stay on ${e(veh(r.plate))}.
+      <div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" data-pa="forget" data-id="${a(r.id)}"${_paBusy?' disabled':''}>Forget</button><button type="button" class="pa-btn" data-pa="cancel"${_paBusy?' disabled':''}>Cancel</button></div></div>`:'';
+    const btn=!gone&&!asking?`<div><button type="button" class="pa-btn pa-btn-del" data-pa="ask" data-id="${a(r.id)}">Forget</button></div>`:'';
+    return`<div class="pa-row${gone?' pa-gone':''}"><div>${main}${sub}${conf}</div>${btn}</div>`;
+  };
+  const live=_paRows.filter(r=>!r.deleted_at),gone=_paRows.filter(r=>r.deleted_at);
+  document.getElementById('paList').innerHTML=[_paLoadErr,_paErr].filter(Boolean).map(t=>`<div class="pa-err" role="alert">${e(t)}</div>`).join('')+
+    `<div class="pa-h">Remembered (${live.length})</div>`+(live.length?live.map(row).join(''):'<div class="pa-note">No plates remembered yet.</div>')+
+    (gone.length?`<div class="pa-h">Forgotten (${gone.length})</div>${gone.map(row).join('')}`:'');
+}
+async function forgetPlateAlias(id){
+  if(_paBusy||!isOwner()||!CL_UUID_RE.test(String(id||'')))return;
+  _paBusy=true;renderPlateAliases();
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?id=eq.${encodeURIComponent(id)}&deleted_at=is.null&select=id`,{
+      method:'PATCH',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
+      body:JSON.stringify({deleted_at:new Date().toISOString()})
+    });
+    // return=representation: 0 rows back = nothing was forgotten (204 lies)
+    const rows=res.ok?await res.json().catch(()=>null):null;
+    if(!res.ok||!Array.isArray(rows)||rows.length!==1){
+      if(!res.ok)markDenied(res.status);else noteDenied();
+      console.error('[FleetDesk] forget plate alias failed:',res.status);
+      _paErr=failMsg('Could not forget it. Please try again.');
+    }else{_paErr='';_paAsk=null;console.log('[FleetDesk] 1 plate alias forgotten');}
+  }catch(err){console.error('[FleetDesk] forget plate alias failed:',err);_paErr='Could not forget it. Please try again.';}
+  _paBusy=false;
+  await Promise.all([loadPlateAliasList(),fetchPlateAliases()]);
+}
+function paClick(ev){
+  const b=ev.target?.closest?.('[data-pa]');if(!b||_paBusy)return;
+  const act=b.dataset.pa;
+  if(act==='ask'){_paAsk=b.dataset.id;renderPlateAliases();}
+  else if(act==='cancel'){_paAsk=null;renderPlateAliases();}
+  else if(act==='forget')forgetPlateAlias(b.dataset.id);
+}
+
 function clFilterQuery(){
   let q='';
   const person=document.getElementById('clPerson').value;
@@ -11019,7 +11138,22 @@ initApp();
       <label class="login-label" style="margin-top:18px;">Company</label>
       <div class="login-hint" style="margin-bottom:8px;">Every add, edit, delete and restore in your company, and who made it.</div>
       <button type="button" class="btn btn-outline" style="width:100%;" onclick="openChangeLog()"><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg>Change log</button>
+      <!-- CPK fuel fix B6 (6-8): owner only, inside the owner-only Company box -->
+      <div class="login-hint" style="margin:12px 0 8px;">Plates the app has learned to match to your vehicles.</div>
+      <button type="button" class="btn btn-outline" style="width:100%;" onclick="openPlateAliases()"><svg class="icon" aria-hidden="true"><use href="#icon-arrows-exchange"/></svg>Plate aliases</button>
     </div>
+  </div>
+</div>
+
+<!-- PLATE ALIASES MODAL (CPK fuel fix B6 6-8, Owner only) — Change log pattern -->
+<div id="plateAliasModal" class="cl-overlay" onclick="closePlateAliases()">
+  <div class="cl-card pa-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="paTitle">
+    <div class="cl-header">
+      <div class="cl-title" id="paTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-arrows-exchange"/></svg>Plate aliases</div>
+      <button type="button" class="cl-close" onclick="closePlateAliases()" aria-label="Close">×</button>
+    </div>
+    <div class="cl-banner pa-intro">Plates the app matches to a vehicle by itself. Forget one and future uploads ask again. Fills already saved are not changed.</div>
+    <div class="cl-list" id="paList"></div>
   </div>
 </div>
 
