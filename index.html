@@ -4556,6 +4556,16 @@ async function readExcelStatement(file,{trojanOnly=false}={}){
 //                        123AB12CDGP  AB12CDGP123 (run together)
 //   plate + name label   AB12CDGP/TECH2  TORNEO-AB12CDGP — the label is ignored
 //   reversal label       MOVED TO … (on a negative-litre row)
+// B6 Ref rules (Greg, 16 Oct):
+//   "B" + fleet no       B497/FJ28SVGP — one B directly before a 3-4 digit fleet no
+//   repeated slashes     FYZ231MP//410 — a run of slashes counts as one (only
+//                        slashes: AB12CDGP--123 stays not understood)
+//   fleet no + PARTIAL   433-J17PTGP  F57GJGP-503 — a side with 2+ letters, a
+//   plate                run of 2+ digits, 5-10 characters; it is returned as
+//                        the printed plate and the resolver decides (never a
+//                        sure match unless exact or remembered). A partial
+//                        plate with no fleet no stays not understood.
+//   hyphenated plate     SV-12-AB-GP, SV-12-AB-GP / 501 — read as ONE plate
 // Returns {kind:'plate',plate,fleet} (fleet '' when none), {kind:'none'},
 // {kind:'label',label} (a name with no plate), {kind:'reversal',label} or
 // {kind:'unknown'} — never a guessed plate.
@@ -4563,18 +4573,27 @@ function parseTrojanRef(ref){
   const raw=String(ref??'').trim().toUpperCase();
   if(!raw)return{kind:'none'};
   if(/^MOVED\b/.test(raw))return{kind:'reversal',label:raw.replace(/\s+/g,' ')};
-  const r=raw.replace(/\s+/g,'');
+  const r=raw.replace(/\s+/g,'').replace(/\/{2,}/g,'/');
   // A name label starts with a letter and has no run of 2+ digits (TECH2,
   // TORNEO) — so a broken plate or number is never taken for a label.
   const PLATE=/^[A-Z]{2,3}\d{2,3}[A-Z]{2,4}$/,FLEET=/^\d{3,4}$/,LABEL=/^[A-Z](?!.*\d\d)[A-Z0-9]*$/;
+  const PARTIAL=/^(?=(?:.*[A-Z]){2})(?=.*\d\d)[A-Z0-9]{5,10}$/;
   if(PLATE.test(r))return{kind:'plate',plate:r,fleet:''};
+  // A plate written with hyphens or dots inside (SV-12-AB-GP) is one plate.
+  if(/[-.]/.test(r)&&PLATE.test(r.replace(/[-.]/g,'')))return{kind:'plate',plate:r.replace(/[-.]/g,''),fleet:''};
   let m=r.match(/^(\d{3,4})([A-Z]{2,3}\d{2,3}[A-Z]{2,4})$/)||r.match(/^([A-Z]{2,3}\d{2,3}[A-Z]{2,4})(\d{3,4})$/);
   if(m){const[a,b]=[m[1],m[2]];return FLEET.test(a)?{kind:'plate',plate:b,fleet:a}:{kind:'plate',plate:a,fleet:b};}
-  m=r.match(/^([A-Z0-9]+)\[([A-Z0-9]+)\]$/)||r.match(/^([A-Z0-9]+)[-\/.]([A-Z0-9]+)$/);
+  // Two parts: split on [ ] or a slash first (each part may be a hyphenated
+  // plate), else on ONE hyphen or dot. A "B" before a fleet no is dropped.
+  const side=s=>s.replace(/[-.]/g,'').replace(/^B(?=\d{3,4}$)/,'');
+  m=r.match(/^([A-Z0-9.-]+)\[([A-Z0-9.-]+)\]$/)||r.match(/^([A-Z0-9.-]+)\/([A-Z0-9.-]+)$/)||r.match(/^([A-Z0-9]+)[-.]([A-Z0-9]+)$/);
   if(m){
-    const[a,b]=[m[1],m[2]];
+    const[a,b]=[side(m[1]),side(m[2])];
     if(PLATE.test(a)&&FLEET.test(b))return{kind:'plate',plate:a,fleet:b};
     if(FLEET.test(a)&&PLATE.test(b))return{kind:'plate',plate:b,fleet:a};
+    // A partial plate with a fleet no: the resolver decides which vehicle.
+    if(FLEET.test(a)&&PARTIAL.test(b)&&!PLATE.test(b))return{kind:'plate',plate:b,fleet:a};
+    if(PARTIAL.test(a)&&!PLATE.test(a)&&FLEET.test(b))return{kind:'plate',plate:a,fleet:b};
     // A name label with the plate: the plate counts, the label is ignored.
     if(PLATE.test(a)&&LABEL.test(b)&&!PLATE.test(b))return{kind:'plate',plate:a,fleet:''};
     if(PLATE.test(b)&&LABEL.test(a)&&!PLATE.test(a))return{kind:'plate',plate:b,fleet:''};
