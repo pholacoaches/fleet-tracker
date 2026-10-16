@@ -2350,7 +2350,9 @@ async function showDashboard(){
   syncVehicleService();       // service settings: same cache-then-DB pattern
   fetchSubmissions().then(()=>startRealtimeListener());
   fetchCompliance().then(()=>{updateDiscTabBadge();renderAlertBanner();});
-  fetchPlateAliases();        // B6: plate matching for statement uploads
+  // B6: plate matching for statement uploads; once the aliases are in, the
+  // screens are drawn again so old plates join their vehicle (6-11).
+  fetchPlateAliases().then(ok=>{if(ok&&plateAliases.length&&state.reports.length)renderDashboard();});
 }
 
 function showAuthCard(which){
@@ -4226,6 +4228,61 @@ function planBusListLoad(list,vehicles=[],aliases=[]){
   const notOnList=vehicles.filter(v=>plateKey(v.plate)&&!onList.has(v)).length;
   return{ok:!faults.length,add,setFleet,aliases:out,unchanged,already,notOnList,faults};
 }
+// ── SCREENS GROUP THROUGH ALIASES (CPK fuel fix B6 6-11) ────────────────────
+// Saved reports are NEVER changed (Greg 2a): fills saved before an alias
+// existed stay under the plate they were saved with. For DISPLAY only, each
+// plate is mapped to its vehicle: a plate on the vehicle list -> that
+// vehicle's stored spelling; a live TYPO or OLD-PLATE alias (D1; pairs need
+// the fleet no on each fill, old reports don't have it) -> its vehicle; a
+// plate on the list always wins over an alias; anything else as saved.
+// _plateViewVer changes whenever the vehicle list or the aliases are read
+// again, so every display copy is rebuilt.
+let _plateViewVer=0;
+function canonPlate(p){
+  const k=plateKey(p);
+  if(!k)return String(p??'').trim().toUpperCase();
+  if(typeof fleetPlateRaw!=='undefined'&&fleetPlateRaw[k]!==undefined)return fleetPlateRaw[k];
+  const a=(typeof plateAliases!=='undefined'?plateAliases:[]).find(x=>x&&!x.deleted_at&&(x.kind==='typo'||x.kind==='old_plate')&&plateKey(x.alias)===k);
+  if(a&&fleetPlateRaw[plateKey(a.plate)]!==undefined)return fleetPlateRaw[plateKey(a.plate)];
+  return String(p??'').trim().toUpperCase();
+}
+function samePlateCanon(a,b){return plateKey(canonPlate(a))===plateKey(canonPlate(b));}
+// D4: the small grey line under a joined vehicle's plate ("also printed as …").
+function alsoPrintedHtml(list){
+  const l=[...new Set(list||[])].filter(Boolean);
+  return l.length?`<div class="cpk-left">also printed as ${l.map(escapeHtml).join(', ')}</div>`:'';
+}
+// A display copy of a saved report: vehicle entries that are one vehicle are
+// joined under its stored spelling (fills COPIED — computeVehicleStats writes
+// flags onto fills), with alsoPrinted = the other spellings they were saved
+// under (D4). The same copy is returned until the plate view changes, so
+// "r === currentReport" keeps working. A report with nothing to join or
+// rename is returned as it is.
+const _reportViews=new WeakMap();
+function reportView(r){
+  if(!r||r.virtual||!Array.isArray(r.vehicles))return r;
+  const hit=_reportViews.get(r);
+  if(hit&&hit.ver===_plateViewVer)return hit.view;
+  const groups=new Map();
+  r.vehicles.forEach(v=>{
+    const name=canonPlate(v.plate),k=plateKey(name)||plateKey(v.plate);
+    const g=groups.get(k)||{name,entries:[]};g.entries.push(v);groups.set(k,g);
+  });
+  let view=r;
+  if([...groups.values()].some(g=>g.entries.length>1||g.entries[0].plate!==g.name)){
+    const vehicles=[...groups.values()].map(g=>{
+      const also=[...new Set(g.entries.map(v=>v.plate).filter(p=>plateKey(p)!==plateKey(g.name)))];
+      // printedPlate (display copy only): what this fill was printed / saved as.
+      const txs=g.entries.flatMap(v=>(v.transactions||[]).map(t=>({...t,printedPlate:t.plateAsRead||v.plate}))).sort(compareTxDate);
+      return{...g.entries[0],plate:g.name,transactions:txs,alsoPrinted:also};
+    });
+    const fa=vehicles.length?vehicles.reduce((s,v)=>s+(v.transactions||[]).reduce((x,t)=>x+(Number(t.amount)||0),0),0)/vehicles.length:0;
+    view={...r,vehicles:vehicles.map(v=>computeVehicleStats(v,fa))};
+  }
+  _reportViews.set(r,{ver:_plateViewVer,view});
+  return view;
+}
+function reportViews(){return(state.reports||[]).map(reportView);}
 // Fills are grouped by plate key ("LR65 LPGP" and "LR65LPGP" are one
 // vehicle); the vehicle is saved under the first fill's spelling — a
 // vehicle's stored spelling when it was matched to one (6-6), else as printed.
@@ -6067,9 +6124,11 @@ function renderDashboard(){
   }
   document.getElementById('emptyState').classList.add('hidden');
   document.getElementById('dashboard').classList.remove('hidden');
+  // B6 6-11: the DISPLAY copy (old plates joined to their vehicle); the saved
+  // report in state.reports is never changed by drawing.
   currentReport=readingsOnlyMode
     ?{id:'virtual-readings-only',scheduleDate:'Driver readings',uploadedAt:new Date().toISOString(),vehicles:[],sources:[],virtual:true}
-    :state.reports[activeReportIndex];
+    :reportView(state.reports[activeReportIndex]);
   const r=currentReport;
 
   document.getElementById('heroStatsStrip').style.display='block';
@@ -6285,13 +6344,13 @@ function renderVehicleBlock(v,vi,noRate){
     ?`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat" style="font-style:italic;color:var(--text3);">No fuel data this period</span></div></div>`
     :`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat">Total: <strong>${fmtTotalL(v.totalLitres)}</strong></span><span class="footer-stat">Fills: <strong>${v.transactions.length}</strong></span><span class="footer-stat">Avg fill: <strong>${v.avgLitresPerFill} L</strong></span>${noRate||v.avgKmPerLitre?`<span class="footer-stat">Avg km/L: <strong>${cardKmlText(v,noRate)}</strong></span>`:''}</div><span class="footer-total">${fmtTotalR(v.totalAmount)}</span></div>`;
 
-  return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span><div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
+  return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span>${alsoPrintedHtml(v.alsoPrinted)}<div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
 }
 
 function renderVehicleTable(vehicles,noRate){
   const rows=vehicles.map(v=>v.readingsOnly
     ?`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td colspan="5" style="font-style:italic;color:var(--text3);">No fuel data this period — ${v.transactions.length} approved reading${v.transactions.length!==1?'s':''}</td><td class="vtd-flag">${v.hasOdometerIssue?svgIcon('alert-triangle'):''}</td></tr>`
-    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
+    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}${alsoPrintedHtml(v.alsoPrinted)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
   return`<table class="vehicles-table"><thead><tr><th>Plate</th><th>Fills</th><th>Total Litres</th><th>Total Spend</th><th>Avg Litres/Fill</th><th>Avg km/L</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -6345,7 +6404,9 @@ function renderTrendChart(elId,points,unit,color){
 }
 
 function renderHistory(){
-  document.getElementById('historyGrid').innerHTML=state.reports.map((r,i)=>{
+  // B6 6-11: vehicle count from the display copy (one bus = one vehicle); the
+  // index i still points at the saved report (switch / delete use it).
+  document.getElementById('historyGrid').innerHTML=state.reports.map(reportView).map((r,i)=>{
     const total=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
     return`<div class="history-card ${i===activeReportIndex?'active':''}" onclick="switchReport(${i})"><button class="history-del" data-role="write" title="Delete this report" onclick="event.stopPropagation();deleteReport(${i})">${svgIcon('x')}</button><div class="history-period">${escapeHtml(fmtPeriod(r.scheduleDate)||'Report '+(i+1))}</div><div class="history-meta">${r.vehicles.length} vehicles· ${fmtDayMonYear(r.uploadedAt)}</div><div class="history-amount">${fmtTotalR(total)}</div></div>`;
   }).join('');
@@ -6569,11 +6630,11 @@ function cpkExtras(months){
   };
   maintJobs.forEach(j=>{
     const k=isoMonthKey(j.date_in);
-    if(j.total_cost&&k&&months.has(k))add(j.plate,j.date_in,Number(j.total_cost));
+    if(j.total_cost&&k&&months.has(k))add(canonPlate(j.plate),j.date_in,Number(j.total_cost)); // B6 6-11: by vehicle
   });
   cpkTyres.forEach(t=>{
     const k=isoMonthKey(t.date_fitted);
-    if(t.cost&&k&&months.has(k))add(t.plate,t.date_fitted,Number(t.cost));
+    if(t.cost&&k&&months.has(k))add(canonPlate(t.plate),t.date_fitted,Number(t.cost));
   });
   return by;
 }
@@ -6586,19 +6647,22 @@ function cpkExtras(months){
 // rate it shows the full spend. A plate with extras but no fuel rows still
 // gets a row (low data, below the ranked rows).
 function cpkRows(){
-  const reps=cpkScope==='period'
+  // B6 6-11: display copies (old plates joined to their vehicle), so one bus
+  // is one row across months even when its plate changed.
+  const reps=(cpkScope==='period'
     ?(state.reports[activeReportIndex]?[state.reports[activeReportIndex]]:[])
-    :state.reports;
+    :state.reports).map(reportView);
   const byPlate={};
   const months=new Set();
-  const row=plate=>byPlate[plate]||(byPlate[plate]={plate,spend:0,fills:[],extras:[]});
+  const row=plate=>byPlate[plate]||(byPlate[plate]={plate,spend:0,fills:[],extras:[],also:new Set()});
   reps.forEach(r=>{
     const mk=getPeriod(r.scheduleDate);
     if(mk)months.add(mk);
     (r.vehicles||[]).forEach(v=>{
-      const a=row(v.plate);
+      const a=row(canonPlate(v.plate));
       a.spend+=v.totalAmount||0;
       a.fills.push(...(v.transactions||[]));
+      (v.alsoPrinted||[]).forEach(p=>a.also.add(p));
     });
   });
   if(cpkCost==='all'){
@@ -6611,7 +6675,7 @@ function cpkRows(){
   const calcs=cpkMarkFuelMissing(list.map(a=>cpkCalc(a.fills,a.extras)));
   return list.map((a,i)=>{
     const c=calcs[i],noRate=cpkNoRate(c);
-    return{plate:a.plate,spend:a.spend,km:c.km||0,costBase:c.spend+c.extra,rkm:noRate?null:c.rkm,noRate,calc:c};
+    return{plate:a.plate,spend:a.spend,km:c.km||0,costBase:c.spend+c.extra,rkm:noRate?null:c.rkm,noRate,calc:c,alsoPrinted:[...(a.also||[])]};
   });
 }
 
@@ -6672,7 +6736,7 @@ async function renderCpkTab(){
     return b.spend-a.spend;
   });
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${
-    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong></td><td class="cpk-num">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
+    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong>${alsoPrintedHtml(r.alsoPrinted)}</td><td class="cpk-num">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
   }</tbody></table>`;
 }
 
@@ -6876,8 +6940,9 @@ function csvCell(c){
 
 function exportCSV(){
   if(!currentReport){alert('No report loaded.');return;}
-  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','R/km','Competitor','Odometer Flag']];
-  vehiclesWithDriverSubmissions().forEach(v=>{v.transactions.forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No']);});});
+  // B6 6-11 (D5): the joined view, as on screen, + the plate each fill was printed as.
+  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','R/km','Competitor','Odometer Flag','Plate as printed']];
+  vehiclesWithDriverSubmissions().forEach(v=>{v.transactions.forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No',tx.driverSubmission?'':(tx.printedPlate||tx.plateAsRead||v.plate)]);});});
   const csv=rows.map(r=>r.map(csvCell).join(',')).join('\n');
   const a=document.createElement('a');
   a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
@@ -8005,14 +8070,15 @@ function vehiclesWithDriverSubmissions(){
   // Keyed by plateKey (B6 6-1): a reading saved as "ABC-123-GP" (the
   // vehicles spelling) joins the fills read as "ABC123GP".
   const byPlate={};
-  approved.forEach(s=>{const k=plateKey(s.plate);(byPlate[k]=byPlate[k]||[]).push(s);});
+  // B6 6-11: by vehicle (canonPlate), so a reading joins the vehicle whatever plate spelling it has.
+  approved.forEach(s=>{const k=plateKey(canonPlate(s.plate));(byPlate[k]=byPlate[k]||[]).push(s);});
   // Virtual readings-only report has no vehicles — null fleetAvg skips the
   // high-spend flag instead of comparing against NaN.
   const fa=currentReport.vehicles.length
     ?currentReport.vehicles.reduce((s,v)=>s+v.totalAmount,0)/currentReport.vehicles.length
     :null;
   const result=currentReport.vehicles.map(v=>{
-    const subs=byPlate[plateKey(v.plate)];
+    const subs=byPlate[plateKey(canonPlate(v.plate))];
     if(!subs)return v;
     // Copy the vehicle + its transactions so computeVehicleStats works on the
     // merged view without writing flags back into the persisted report.
@@ -8024,9 +8090,9 @@ function vehiclesWithDriverSubmissions(){
   // Readings-only blocks: union of fuel-report plates + plates that only exist
   // in approved driver submissions (e.g. a bus not in this period's report).
   // A readings-only block shows the plate as the first reading spells it.
-  const reportPlates=new Set(currentReport.vehicles.map(v=>plateKey(v.plate)));
+  const reportPlates=new Set(currentReport.vehicles.map(v=>plateKey(canonPlate(v.plate))));
   Object.keys(byPlate).filter(k=>!reportPlates.has(k)).sort().forEach(k=>{
-    const veh={plate:byPlate[k][0].plate,readingsOnly:true,transactions:[]};
+    const veh={plate:canonPlate(byPlate[k][0].plate),readingsOnly:true,transactions:[]};
     byPlate[k].forEach(submission=>addSubmissionTx(veh.transactions,submission));
     veh.transactions.sort(compareTxDate);
     result.push(computeVehicleStats(veh,fa));
@@ -8278,7 +8344,7 @@ function subBadgeHtml(kind,text){
 function lastApprovedReading(plate){
   let best=null;
   (approvedData||[]).forEach(n=>{
-    if(n.status==='approved'&&samePlate(n.plate,plate)&&n.odometer&&(!best||new Date(n.created_at)>new Date(best.created_at)))best=n;
+    if(n.status==='approved'&&samePlateCanon(n.plate,plate)&&n.odometer&&(!best||new Date(n.created_at)>new Date(best.created_at)))best=n;
   });
   return best;
 }
@@ -8386,6 +8452,7 @@ async function fetchFleetPlates(){
     fleetPlateRaw=raw;
     fleetPlates=active;
     fleetVehicles=rows.filter(r=>normalisePlate(r.plate)).map(r=>({plate:r.plate,fleet_no:r.fleet_no||'',active:!!r.active}));
+    _plateViewVer++; // B6 6-11: display copies of the reports are rebuilt
     return true;
   }catch(err){console.error('[FleetDesk] fetchFleetPlates failed:',err);return false;}
 }
@@ -8396,11 +8463,12 @@ async function fetchFleetPlates(){
 async function loadPlateMatch(){
   const[vehOk]=await Promise.all([fetchFleetPlates(),fetchPlateAliases()]);
   await profileReady;
+  // B6 6-11: by vehicle — fills saved under its old plates count too.
   const historyOf=plate=>{
-    const k=plateKey(plate);
-    const fills=(state.reports||[]).flatMap(r=>(r.vehicles||[]).filter(v=>plateKey(v.plate)===k).flatMap(v=>v.transactions||[]))
+    const k=plateKey(canonPlate(plate));
+    const fills=(state.reports||[]).flatMap(r=>(r.vehicles||[]).filter(v=>plateKey(canonPlate(v.plate))===k).flatMap(v=>v.transactions||[]))
       .filter(t=>!t.driverSubmission&&Number(t.odometer)>0).map(t=>({date:t.date,odometer:Number(t.odometer)}));
-    const reads=(approvedData||[]).filter(n=>n.status==='approved'&&plateKey(n.plate)===k&&Number(n.odometer)>0)
+    const reads=(approvedData||[]).filter(n=>n.status==='approved'&&plateKey(canonPlate(n.plate))===k&&Number(n.odometer)>0)
       .map(n=>({date:fmtDDMMYYYY(n.created_at),odometer:Number(n.odometer),createdAt:n.created_at}));
     return[...fills,...reads];
   };
@@ -8475,6 +8543,7 @@ async function fetchPlateAliases(){
     if(!Array.isArray(rows)){console.error('[FleetDesk] fetchPlateAliases: unexpected reply');return false;}
     if(rows.length>=1000)console.warn('[FleetDesk] plate aliases: 1000 or more — the list may be cut off');
     plateAliases=rows;
+    _plateViewVer++; // B6 6-11: display copies of the reports are rebuilt
     console.log(`[FleetDesk] plate aliases loaded: ${rows.length}`);
     return true;
   }catch(err){console.error('[FleetDesk] fetchPlateAliases failed:',err);return false;}
@@ -9775,8 +9844,8 @@ async function fetchTyres(){
 
 function getTyrePlates(){
   const plates=new Set();
-  if(currentReport)currentReport.vehicles.forEach(v=>plates.add(v.plate));
-  tyresData.forEach(t=>plates.add(t.plate));
+  if(currentReport)currentReport.vehicles.forEach(v=>plates.add(canonPlate(v.plate)));
+  tyresData.forEach(t=>plates.add(canonPlate(t.plate))); // B6 6-11: by vehicle
   return[...plates].sort();
 }
 
@@ -9796,7 +9865,7 @@ async function renderTyresTab(){
 
 function renderTyrePlateStrip(plates){
   document.getElementById('tyrePlateStrip').innerHTML=plates.map(p=>{
-    const count=tyresData.filter(t=>t.plate===p).length;
+    const count=tyresData.filter(t=>samePlateCanon(t.plate,p)).length;
     return`<button class="tyre-plate-chip ${p===selectedTyrePlate?'active':''}" onclick="selectTyrePlate(${escAttr(JSON.stringify(p))})">${escapeHtml(p)}<span class="tyre-chip-count">${count}</span></button>`;
   }).join('');
 }
@@ -9815,7 +9884,7 @@ function renderTyreVehiclePanel(){
     return;
   }
   const plate=selectedTyrePlate;
-  const tyres=tyresData.filter(t=>t.plate===plate);
+  const tyres=tyresData.filter(t=>samePlateCanon(t.plate,plate));
   const posOrder=Object.fromEntries(TYRE_POSITIONS.map((p,i)=>[p,i]));
   tyres.sort((a,b)=>(posOrder[a.position]??99)-(posOrder[b.position]??99));
 
@@ -10116,7 +10185,8 @@ function computeMaintFlags(){
 
   // 1 + 2: premature repeat failure, and failure within warranty
   const byPlateComp={};
-  wearJobs.forEach(j=>{(byPlateComp[j.plate+'|'+j.component]=byPlateComp[j.plate+'|'+j.component]||[]).push(j);});
+  // B6 6-11: by vehicle, so a job saved under an old plate counts with the bus's others.
+  wearJobs.forEach(j=>{const g=plateKey(canonPlate(j.plate))+'|'+j.component;(byPlateComp[g]=byPlateComp[g]||[]).push(j);});
   Object.values(byPlateComp).forEach(group=>{
     group.sort((a,b)=>new Date(a.date_in)-new Date(b.date_in));
     for(let i=1;i<group.length;i++){
@@ -10158,11 +10228,11 @@ function computeMaintFlags(){
   const plates=getMaintPlates();
   plates.forEach(plate=>{
     const svc=svcData[plate]||{};
-    const svcJobs=maintJobs.filter(j=>j.plate===plate&&j.category==='service'&&j.odometer>0);
+    const svcJobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.category==='service'&&j.odometer>0);
     const lastSvcOdo=Math.max(svc.lastServiceOdo||0,...svcJobs.map(j=>j.odometer),0);
     if(!lastSvcOdo)return;
     const interval=svc.interval||MAINT_DEFAULT_SERVICE_INTERVAL;
-    const plateJobs=maintJobs.filter(j=>j.plate===plate&&j.odometer>0);
+    const plateJobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.odometer>0);
     const currentOdo=Math.max(latestOdoFromReport(plate)||0,...plateJobs.map(j=>j.odometer),0);
     if(!currentOdo)return;
     const overdueBy=(currentOdo-lastSvcOdo)-interval;
@@ -10183,7 +10253,7 @@ function computeMaintFlags(){
     if(rec&&rec.cof_not_required)return;
     let expiryIso=rec&&rec.cof_expiry?rec.cof_expiry:null,estimated=false;
     if(!expiryIso){
-      const cofJobs=maintJobs.filter(j=>j.plate===plate&&j.category==='cof').sort((a,b)=>new Date(b.date_in)-new Date(a.date_in));
+      const cofJobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.category==='cof').sort((a,b)=>new Date(b.date_in)-new Date(a.date_in));
       if(cofJobs.length===0)return;
       expiryIso=addMonthsIso(String(cofJobs[0].date_in).slice(0,10),COMP_RENEW_MONTHS);
       if(!expiryIso)return;
@@ -10210,7 +10280,7 @@ function computeMaintFlags(){
 
   // 7: cost outliers — vehicle total vs fleet average, and single job vs category average
   const costByPlate={};
-  maintJobs.forEach(j=>{if(j.total_cost)costByPlate[j.plate]=(costByPlate[j.plate]||0)+Number(j.total_cost);});
+  maintJobs.forEach(j=>{if(j.total_cost){const p=canonPlate(j.plate);costByPlate[p]=(costByPlate[p]||0)+Number(j.total_cost);}}); // B6 6-11: by vehicle
   const costPlates=Object.keys(costByPlate);
   if(costPlates.length>=3){
     const avg=costPlates.reduce((s,p)=>s+costByPlate[p],0)/costPlates.length;
@@ -10238,13 +10308,15 @@ function computeMaintFlags(){
   // A "Low data" / "Fuel missing?" figure (in its own report's view) is
   // skipped on both sides, so missing fuel can never trigger or hide it.
   if(state.reports.length>=2&&currentReport){
-    const noRate=state.reports.map(rep=>cpkNoRateByPlate(rep.vehicles));
+    // B6 6-11: display copies, so the same bus is compared across a plate change.
+    const views=reportViews();
+    const noRate=views.map(rep=>cpkNoRateByPlate(rep.vehicles));
     currentReport.vehicles.forEach(v=>{
       if(!v.avgKmPerLitre||noRate[activeReportIndex].get(v.plate))return;
       const prevVals=[];
-      state.reports.forEach((rep,i)=>{
+      views.forEach((rep,i)=>{
         if(i===activeReportIndex)return;
-        const pv=rep.vehicles.find(x=>x.plate===v.plate);
+        const pv=rep.vehicles.find(x=>samePlateCanon(x.plate,v.plate));
         if(pv&&pv.avgKmPerLitre&&!noRate[i].get(pv.plate))prevVals.push(pv.avgKmPerLitre);
       });
       if(prevVals.length===0)return;
@@ -10264,8 +10336,8 @@ function computeMaintFlags(){
 
 function getMaintPlates(){
   const plates=new Set();
-  if(currentReport)currentReport.vehicles.forEach(v=>plates.add(v.plate));
-  maintJobs.forEach(j=>plates.add(j.plate));
+  if(currentReport)currentReport.vehicles.forEach(v=>plates.add(canonPlate(v.plate)));
+  maintJobs.forEach(j=>plates.add(canonPlate(j.plate))); // B6 6-11: by vehicle
   return[...plates].sort();
 }
 
@@ -10310,8 +10382,8 @@ async function renderMaintTab(){
 
 function renderMaintPlateStrip(plates){
   document.getElementById('maintPlateStrip').innerHTML=plates.map(p=>{
-    const count=maintJobs.filter(j=>j.plate===p).length;
-    const hasFlag=maintFlags.some(f=>f.plate===p&&f.severity==='red');
+    const count=maintJobs.filter(j=>samePlateCanon(j.plate,p)).length;
+    const hasFlag=maintFlags.some(f=>f.plate&&samePlateCanon(f.plate,p)&&f.severity==='red');
     return`<button class="tyre-plate-chip ${p===selectedMaintPlate?'active':''}" onclick="selectMaintPlate(${escAttr(JSON.stringify(p))})">${hasFlag?'<span class="status-dot"></span>':''}${escapeHtml(p)}<span class="tyre-chip-count">${count}</span></button>`;
   }).join('');
 }
@@ -10369,8 +10441,8 @@ function renderMaintVehiclePanel(){
     return;
   }
   const plate=selectedMaintPlate;
-  const jobs=maintJobs.filter(j=>j.plate===plate);
-  const vFlags=maintFlags.filter(f=>f.plate===plate);
+  const jobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate));
+  const vFlags=maintFlags.filter(f=>f.plate&&samePlateCanon(f.plate,plate));
   const totalSpend=jobs.reduce((s,j)=>s+(Number(j.total_cost)||0),0);
 
   const flagsHtml=vFlags.length>0?`<div class="maint-flags" style="margin-top:10px;">${vFlags.map(f=>`<div class="maint-flag mf-${f.severity}"><span class="maint-flag-icon">${svgIcon('alert-triangle')}</span><div>${f.html}</div></div>`).join('')}</div>`:'';
@@ -11058,7 +11130,7 @@ const REPORT_SECTIONS=[
 function renderReportsTab(){
   // Vehicle dropdown — every plate across every report
   const plates=new Set();
-  state.reports.forEach(r=>r.vehicles.forEach(v=>plates.add(v.plate)));
+  reportViews().forEach(r=>r.vehicles.forEach(v=>plates.add(v.plate))); // B6 6-11: one entry per vehicle
   const vSel=document.getElementById('repVehicle');
   vSel.innerHTML='<option value="__all__">All Vehicles</option>'+[...plates].sort().map(p=>`<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
 
@@ -11132,7 +11204,8 @@ async function generateReport(){
   // Selection
   const vehFilter=document.getElementById('repVehicle').value;
   const periodVal=document.getElementById('repPeriod').value;
-  const reports=periodVal==='__all__'?state.reports.map((r,i)=>({r,i})):[{r:state.reports[+periodVal],i:+periodVal}];
+  // B6 6-11: display copies (the current month's is the same object as currentReport).
+  const reports=periodVal==='__all__'?state.reports.map((r,i)=>({r:reportView(r),i})):[{r:reportView(state.reports[+periodVal]),i:+periodVal}];
   const filterVeh=vs=>vehFilter==='__all__'?vs:vs.filter(v=>v.plate===vehFilter);
   // Approved driver submissions live in the DB, not in stored reports — merge
   // them into the ACTIVE report at export time (same view as the vehicle
@@ -11171,7 +11244,7 @@ async function generateReport(){
     }
     if(sections.includes('maint')||sections.includes('flags')){
       let gFlags=computeMaintFlags();
-      if(vehFilter!=='__all__')gFlags=gFlags.filter(f=>!f.plate||f.plate===vehFilter);
+      if(vehFilter!=='__all__')gFlags=gFlags.filter(f=>!f.plate||samePlateCanon(f.plate,vehFilter));
       const svc=gFlags.filter(f=>f.type==='service').length;
       const red=gFlags.filter(f=>f.severity==='red').length;
       attention.push(`<strong>${svc}</strong> overdue service${svc===1?'':'s'}`);
@@ -11264,11 +11337,13 @@ async function generateReport(){
   // ── Cost per km per vehicle ──
   if(sections.includes('cpk')){
     // The per-plate cpkCalc runs from repCpk (fuel only), vehicle filter applied
-    const plates=new Set();
-    reports.forEach(({r})=>filterVeh(r.vehicles).forEach(v=>plates.add(v.plate)));
+    const plates=new Set(),also={};
+    reports.forEach(({r})=>filterVeh(r.vehicles).forEach(v=>{plates.add(v.plate);(v.alsoPrinted||[]).forEach(p=>(also[v.plate]||(also[v.plate]=new Set())).add(p));}));
     const rows=[...plates].map(plate=>{
       const c=repCpk[plate];
-      return[plate,cpkNoRate(c)||'R'+c.rkm.toFixed(2),c.lowData?'Low data':c.kml!=null?c.kml.toFixed(2)+' km/L':'—'];
+      // B6 6-11 (D4): plain text here (the table escapes every cell).
+      const name=also[plate]?.size?`${plate} (also printed as ${[...also[plate]].join(', ')})`:plate;
+      return[name,cpkNoRate(c)||'R'+c.rkm.toFixed(2),c.lowData?'Low data':c.kml!=null?c.kml.toFixed(2)+' km/L':'—'];
     }).sort((a,b)=>a[0].localeCompare(b[0]));
     // Two side-by-side columns when the vehicle list is long enough to be worth splitting
     const cpkHead=['Vehicle','Cost / km','Efficiency'];
@@ -11302,7 +11377,7 @@ async function generateReport(){
   // ── Tyre inventory ──
   if(sections.includes('tyres')){
     let list=tyresData.slice();
-    if(vehFilter!=='__all__')list=list.filter(t=>t.plate===vehFilter);
+    if(vehFilter!=='__all__')list=list.filter(t=>samePlateCanon(t.plate,vehFilter));
     const rows=list.map(t=>[t.plate,t.position,(t.brand||'')+(t.model?' '+t.model:''),t.size||'—',t.cost!=null?fmtRand(t.cost):'—',t.odometer_fitted?t.odometer_fitted.toLocaleString('en-US')+' km':'—',t.date_fitted?fmtDDMMYYYY(t.date_fitted):'—']);
     body.push({title:'Tyre Inventory',html:repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted At','Date Fitted'],rows,[4,5])});
   }
@@ -11310,7 +11385,7 @@ async function generateReport(){
   // ── Maintenance history ──
   if(sections.includes('maint')){
     let list=maintJobs.slice();
-    if(vehFilter!=='__all__')list=list.filter(j=>j.plate===vehFilter);
+    if(vehFilter!=='__all__')list=list.filter(j=>samePlateCanon(j.plate,vehFilter));
     const rows=list.map(j=>[
       j.plate,fmtDDMMYYYY(j.date_in),(MAINT_CATEGORIES[j.category]||{}).label||j.category,
       j.component||'—',j.description,
@@ -11323,7 +11398,7 @@ async function generateReport(){
   // ── Red flags only ──
   if(sections.includes('flags')){
     let flags=computeMaintFlags();
-    if(vehFilter!=='__all__')flags=flags.filter(f=>!f.plate||f.plate===vehFilter);
+    if(vehFilter!=='__all__')flags=flags.filter(f=>!f.plate||samePlateCanon(f.plate,vehFilter));
     body.push({title:'Red Flags',html:flags.length?'<div class="rep-flags">'+flags.map(f=>
       `<div class="rep-flag-row"><span class="rep-dot ${f.severity==='red'?'red':'amber'}"></span><span class="rep-flag-plate">${escapeHtml(f.plate||'Fleet-wide')}</span><span class="rep-flag-text">${escapeHtml(stripTags(f.html))}</span></div>`
     ).join('')+'</div>':'<p class="rep-empty">No red flags detected. ✓</p>'});
