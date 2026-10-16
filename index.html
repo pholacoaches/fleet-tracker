@@ -829,9 +829,45 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .pa-btn:disabled { opacity:0.6; cursor:not-allowed; }
 .pa-note { font-size:12px; color:var(--text2); padding:10px 0; }
 .pa-err { font-size:12px; color:#C92A2A; padding:6px 0; }
+/* CPK fuel fix B6 (6-10) Load bus list (owner) */
+.bl-drop { display:block; border:2px dashed var(--border); border-radius:10px; padding:14px; text-align:center; font-size:13px; color:var(--text2); background:var(--surface2); cursor:pointer; margin-top:10px; }
+.bl-drop input { display:block; margin:8px auto 0; max-width:100%; font-family:var(--font); font-size:12px; }
+.bl-file { font-size:12px; color:var(--text2); margin:10px 0 0; overflow-wrap:anywhere; }
+.bl-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:12px 0; }
+.bl-stat { background:var(--surface2); border-radius:8px; padding:8px 10px; min-width:0; }
+.bl-stat b { display:block; font-size:16px; color:var(--text); }
+.bl-stat span { font-size:10px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
+.bl-fault { border:1.5px solid #FFA8A8; background:#FFF5F5; border-radius:8px; padding:8px 10px; margin-bottom:6px; font-size:12px; color:var(--text); overflow-wrap:anywhere; }
+.bl-fault b { color:#C92A2A; }
+.bl-line { display:flex; justify-content:space-between; gap:10px; font-size:12px; color:var(--text2); padding:6px 0; border-bottom:1px solid var(--border); }
+.bl-line span:first-child { font-weight:700; color:var(--text); overflow-wrap:anywhere; min-width:0; }
+.bl-line span + span { white-space:nowrap; }
+.bl-more summary { font-size:12px; font-weight:700; color:var(--accent); cursor:pointer; padding:6px 0; }
+.bl-tog { display:flex; align-items:center; gap:10px; font-size:12px; padding:7px 0; border-bottom:1px solid var(--border); color:var(--text2); }
+.bl-tog .bl-nm { flex:1; font-weight:700; color:var(--text); overflow-wrap:anywhere; min-width:0; }
+.bl-sw { width:34px; height:20px; border-radius:10px; background:#CED4DA; position:relative; flex-shrink:0; border:none; padding:0; cursor:pointer; }
+.bl-sw::after { content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left 0.15s; }
+.bl-sw.on { background:var(--accent); } .bl-sw.on::after { left:16px; }
+.bl-sw:disabled { opacity:0.6; cursor:not-allowed; }
+.bl-step { font-size:12px; padding:5px 0; overflow-wrap:anywhere; }
+.bl-step-ok { color:#2B8A3E; } .bl-step-bad { color:#C92A2A; } .bl-step-skip { color:var(--text3); }
+.bl-conf { background:var(--amber-light); border:1px solid var(--amber-border); border-radius:8px; padding:10px 12px; font-size:12px; color:var(--text); margin-top:10px; overflow-wrap:anywhere; }
+.bl-changed { background:var(--amber-light); border:1px solid var(--amber-border); border-radius:8px; padding:8px 10px; font-size:12px; color:var(--text); margin-top:10px; }
+.bl-foot { display:flex; gap:10px; align-items:center; padding:12px 22px; border-top:1px solid var(--border); flex-wrap:wrap; flex-shrink:0; }
+.bl-foot:empty { display:none; }
+.bl-why { flex:1; min-width:0; font-size:12px; color:var(--text2); overflow-wrap:anywhere; }
+.bl-why-bad { color:#C92A2A; }
+.bl-btn { padding:9px 18px; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; }
+.bl-cancel { background:#fff; border:1.5px solid #CED4DA; color:#495057; }
+.bl-go { background:var(--accent); border:none; color:#fff; }
+.bl-go:disabled { background:#ADB5BD; cursor:not-allowed; }
 @media (max-width:600px) {
   .pa-card { height:100%; max-height:none; }
   .pa-row { flex-direction:column; gap:6px; }
+  .bl-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .bl-foot { padding-left:14px; padding-right:14px; }
+  .bl-why { flex-basis:100%; }   /* footer text on its own line, buttons below */
+  .bl-btn { flex:1; }
   .cl-overlay { padding:0; }
   .cl-card { max-width:none; height:100%; border-radius:0; }
   .cl-filters, .cl-banner, .cl-list, .cl-footer { padding-left:14px; padding-right:14px; }
@@ -7187,6 +7223,205 @@ function paClick(ev){
   else if(act==='forget')forgetPlateAlias(b.dataset.id);
 }
 
+// ── LOAD BUS LIST (CPK fuel fix B6 6-10, Owner only) ────────────────────────
+// Pick a file -> readBusList: any fault refuses it (each named with its row)
+// BEFORE any plan -> planBusListLoad: kept / fleet no filled in / added
+// switched off / old plates remembered -> Load -> a second confirm -> just
+// before writing, the vehicle list and aliases are read again and planned
+// again; if that plan differs, nothing is written and the new plan is shown.
+// Writes, in steps, each reported (saved / not saved / not tried):
+//   1. fill EMPTY fleet numbers (one PATCH per vehicle, only while still empty)
+//   2. add the new vehicles switched off (one POST)
+//   3. remember the other plates as old-plate aliases (one POST)
+// A step that fails stops the rest. Pressing Load again re-reads and plans
+// again, so only what is still missing is written (the database's unique
+// plate / alias / fleet no rules refuse any second copy). Existing vehicles
+// are never changed except an empty fleet no. Switched-off vehicles (not
+// archived) can be switched ON here (vehicles.active) — one at a time, or
+// all with a confirm; switching off stays with Archive on Disc & Compliance.
+let _bl={stage:'pick',file:'',sheet:'',list:null,plan:null,faults:[],notes:[],steps:[],changed:false,busy:false,err:'',archived:new Set(),allAsk:false,gen:0};
+async function openBusList(){
+  if(!isOwner())return;
+  closeAccountPanel();
+  _bl={stage:'pick',file:'',sheet:'',list:null,plan:null,faults:[],notes:[],steps:[],changed:false,busy:true,err:'',archived:new Set(),allAsk:false,gen:_bl.gen+1};
+  document.getElementById('busListModal').style.display='flex';
+  const body=document.getElementById('blBody'),foot=document.getElementById('blFoot');
+  // On the card's own parts: the card stops clicks from reaching the page.
+  [body,foot].forEach(el=>{if(!el.__blClick){el.addEventListener('click',blClick);el.addEventListener('change',blChange);el.__blClick=true;}});
+  renderBusList();
+  await blReadFleet();
+  _bl.busy=false;renderBusList();
+}
+function closeBusList(){
+  if(_bl.busy&&_bl.stage==='loading')return; // a load in progress is not left half-way by a stray click
+  document.getElementById('busListModal').style.display='none';
+  _bl.gen++;
+}
+// Vehicles + live aliases + which plates are archived (read-only). false = not read.
+async function blReadFleet(){
+  const[vOk,aOk]=await Promise.all([fetchFleetPlates(),fetchPlateAliases()]);
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicle_compliance?select=plate,archived_at`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    if(res.ok){const rows=await res.json();_bl.archived=new Set((Array.isArray(rows)?rows:[]).filter(r=>r?.archived_at).map(r=>plateKey(r.plate)));}
+  }catch(err){console.warn('[FleetDesk] bus list: archived plates not read:',err);}
+  return vOk&&aOk;
+}
+async function blPickFile(file){
+  if(!file)return;
+  _bl.file=file.name;_bl.err='';_bl.changed=false;_bl.steps=[];
+  try{
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const w=busListRows(XLSX.read(bytes,{type:'array'}));
+    if(!w.ok){_bl.stage='refused';_bl.faults=[{row:0,text:w.reason}];_bl.notes=[];renderBusList();return;}
+    const list=readBusList(w.rows);
+    _bl.sheet=w.sheet;_bl.list=list;_bl.notes=list.notes;
+    if(!list.ok){_bl.stage='refused';_bl.faults=list.faults;renderBusList();return;}
+    _bl.busy=true;renderBusList();
+    const ok=await blReadFleet();_bl.busy=false;
+    if(!ok){_bl.stage='pick';_bl.err="The vehicle list could not be read, so the bus list can't be checked. Please try again.";renderBusList();return;}
+    blSetPlan(planBusListLoad(list,fleetVehicles,plateAliases));
+  }catch(err){
+    console.error('[FleetDesk] bus list file not read:',err);
+    _bl.stage='refused';_bl.faults=[{row:0,text:'the file could not be read as .xlsx, .xls or .csv'}];renderBusList();
+  }
+}
+function blSetPlan(plan){
+  _bl.plan=plan;
+  if(!plan.ok){_bl.stage='refused';_bl.faults=plan.faults;}
+  else _bl.stage='plan';
+  renderBusList();
+}
+// What a plan would write, for "has anything changed?".
+function blPlanKey(p){return JSON.stringify([p.add,p.setFleet,p.aliases].map(l=>l.map(x=>JSON.stringify(x)).sort()));}
+async function blLoad(again=false){
+  if(_bl.busy||!isOwner()||!_bl.list)return;
+  const shown=_bl.plan;
+  _bl.busy=true;_bl.stage='loading';_bl.err='';renderBusList();
+  // Just before writing: read again and plan again.
+  const ok=await blReadFleet();
+  if(!ok){_bl.busy=false;_bl.stage='confirm';_bl.err="The vehicle list could not be read again — nothing was changed. Please try again.";renderBusList();return;}
+  const plan=planBusListLoad(_bl.list,fleetVehicles,plateAliases);
+  if(!plan.ok||blPlanKey(plan)!==blPlanKey(shown)){_bl.busy=false;_bl.changed=again?'partial':'changed';blSetPlan(plan);return;}
+  const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'};
+  const steps=[{name:'Fleet numbers filled in',n:plan.setFleet.length,saved:0,state:'skip'},{name:'Vehicles added, switched off',n:plan.add.length,saved:0,state:'skip'},
+    {name:'Old plates remembered',n:plan.aliases.length,saved:0,state:'skip'}];
+  _bl.steps=steps;
+  const fail=(s,why)=>{s.state='bad';s.why=why;};
+  try{
+    // 1. Empty fleet numbers only (the filter keeps an existing one untouched).
+    const s1=steps[0];
+    if(s1.n){s1.state='run';
+      for(const v of plan.setFleet){
+        const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?plate=eq.${encodeURIComponent(v.plate)}&or=(fleet_no.is.null,fleet_no.eq.)&select=plate`,{method:'PATCH',headers:h,body:JSON.stringify({fleet_no:v.fleet_no})});
+        if(!res.ok){markDenied(res.status);fail(s1,`stopped at ${v.plate} (error ${res.status})`);break;}
+        const rows=await res.json().catch(()=>null);
+        if(Array.isArray(rows)&&rows.length===1)s1.saved++;
+      }
+      if(s1.state==='run')s1.state='ok';
+    }
+    // 2. New vehicles, switched off — one request, all or none.
+    const s2=steps[1];
+    if(s1.state!=='bad'&&s2.n){s2.state='run';
+      const rows=plan.add.map(a=>({plate:a.plate,active:false,fleet_no:a.fleet_no||null}));
+      const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{method:'POST',headers:h,body:JSON.stringify(rows)});
+      const back=res.ok?await res.json().catch(()=>null):null;
+      if(!res.ok||!Array.isArray(back)||back.length!==rows.length){if(!res.ok)markDenied(res.status);fail(s2,res.ok?'the database did not add them all':`error ${res.status}`);}
+      else{s2.saved=back.length;s2.state='ok';}
+    }
+    // 3. Old plates as aliases — one request, all or none.
+    const s3=steps[2];
+    if(s1.state!=='bad'&&s2.state!=='bad'&&s3.n){s3.state='run';
+      const rows=plan.aliases.map(a=>({alias:plateKey(a.alias),plate:plateKey(a.plate),kind:'old_plate',source:'bus_list'}));
+      const res=await fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?select=id`,{method:'POST',headers:h,body:JSON.stringify(rows)});
+      const back=res.ok?await res.json().catch(()=>null):null;
+      if(!res.ok||!Array.isArray(back)||back.length!==rows.length){if(!res.ok)markDenied(res.status);fail(s3,res.ok?'the database did not remember them all':`error ${res.status}`);}
+      else{s3.saved=back.length;s3.state='ok';}
+    }
+  }catch(err){
+    console.error('[FleetDesk] bus list load stopped:',err);
+    const s=steps.find(x=>x.state==='run');if(s)fail(s,'the connection dropped');
+  }
+  steps.forEach(s=>{if(s.state==='run')s.state='bad';});
+  console.log(`[FleetDesk] bus list load: ${steps.map(s=>`${s.name} ${s.saved}/${s.n} ${s.state}`).join(', ')}`);
+  await blReadFleet();
+  _bl.busy=false;_bl.stage='done';renderBusList();
+}
+// Switch ON (vehicles.active) — the same PATCH the compliance Restore uses.
+async function blSwitchOn(plates){
+  if(_bl.busy||!isOwner())return;
+  _bl.busy=true;_bl.allAsk=false;_bl.err='';renderBusList();
+  let done=0,failed=0;
+  for(const p of plates){if(await patchVehicleActive(plateKey(p),true))done++;else failed++;}
+  if(failed)_bl.err=failMsg(`${failed} vehicle${failed===1?'':'s'} could not be switched on. Please try again.`);
+  console.log(`[FleetDesk] switched on ${done} vehicle(s)${failed?`, ${failed} failed`:''}`);
+  await fetchFleetPlates();
+  _bl.busy=false;renderBusList();
+}
+function blOffList(){return fleetVehicles.filter(v=>!v.active&&!_bl.archived.has(plateKey(v.plate))).sort((a,b)=>plateKey(a.plate).localeCompare(plateKey(b.plate)));}
+function renderBusList(){
+  const e=escapeHtml,a=escAttr,b=_bl,p=b.plan;
+  const more=(list,line)=>list.length<=3?list.map(line).join(''):list.slice(0,3).map(line).join('')+`<details class="bl-more"><summary>+ ${list.length-3} more</summary>${list.slice(3).map(line).join('')}</details>`;
+  const pick=`<label class="bl-drop">Choose the bus list file (.xlsx, .xls or .csv)<input type="file" id="blFile" accept=".xlsx,.xls,.csv"${b.busy?' disabled':''}></label>`;
+  const fileLine=b.file?`<div class="bl-file">${e(b.file)}${b.sheet?` · sheet "${e(b.sheet)}"`:''}${b.list?` · ${b.list.counts.buses} buses · ${b.list.counts.plates} plates`:''}${b.stage==='plan'||b.stage==='confirm'?' · no faults':''}</div>`:'';
+  const notes=(b.notes||[]).length?`<div class="pa-note">${b.notes.map(e).join(' · ')}</div>`:'';
+  let main='',foot='';
+  const btn=(act,label,cls,dis)=>`<button type="button" class="bl-btn ${cls}" data-bl="${act}"${dis||b.busy?' disabled':''}>${label}</button>`;
+  if(b.stage==='refused'){
+    main=pick+fileLine+`<div class="pa-h">Can't load — ${b.faults.length} thing${b.faults.length===1?'':'s'} to fix ${b.plan?'first':'in the file first'}</div>`+
+      b.faults.map(f=>`<div class="bl-fault">${f.row?`<b>Row ${f.row}:</b> `:''}${e(f.text)}</div>`).join('')+notes;
+    foot=`<div class="bl-why bl-why-bad">${b.plan?'Fix this and choose the file again.':'Fix these in the file and choose it again.'} Nothing was changed.</div>${btn('close','Close','bl-cancel')}${btn('load','Load','bl-go',true)}`;
+  }else if(b.stage==='plan'||b.stage==='confirm'||b.stage==='loading'){
+    const nothing=!p.add.length&&!p.setFleet.length&&!p.aliases.length;
+    const veh=x=>fleetPlateRaw[plateKey(x)]??x;
+    main=(b.stage==='plan'?pick:'')+fileLine+(b.changed==='partial'?`<div class="bl-changed">Part of the list was saved before — this plan shows only what is still missing.</div>`
+        :b.changed?`<div class="bl-changed">Something changed since you opened this list — check the new plan.</div>`:'')+
+      `<div class="bl-stats"><div class="bl-stat"><b>${p.setFleet.length+p.unchanged}</b><span>Kept</span></div><div class="bl-stat"><b>${p.setFleet.length}</b><span>Fleet no filled in</span></div><div class="bl-stat"><b>${p.add.length}</b><span>Added, switched off</span></div><div class="bl-stat"><b>${p.aliases.length}</b><span>Old plates remembered</span></div></div>`+
+      (p.setFleet.length?`<div class="pa-h">Kept — fleet no filled in (${p.setFleet.length})</div>${more(p.setFleet,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
+      (p.add.length?`<div class="pa-h">Added, switched off — not in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
+      (p.aliases.length?`<div class="pa-h">Old plates remembered (${p.aliases.length})</div>${more(p.aliases,x=>`<div class="bl-line"><span>${e(x.alias)} → ${e(veh(x.plate))}</span></div>`)}`:'')+
+      (nothing?`<div class="pa-note">Nothing new — every bus on this list is already loaded.</div>`:'')+
+      `<div class="pa-note">${p.unchanged?`${p.unchanged} vehicle${p.unchanged===1?'':'s'} already up to date. `:''}${p.already?`${p.already} old plate${p.already===1?'':'s'} already remembered. `:''}${p.notOnList?`${p.notOnList} vehicle${p.notOnList===1?'':'s'} not on the list ${p.notOnList===1?'is':'are'} left as ${p.notOnList===1?'it is':'they are'}.`:''}</div>`+notes+
+      (b.stage==='confirm'?`<div class="bl-conf"><b>Load this bus list?</b> This fills in ${p.setFleet.length} fleet number${p.setFleet.length===1?'':'s'}, adds ${p.add.length} vehicle${p.add.length===1?'':'s'} switched off and remembers ${p.aliases.length} old plate${p.aliases.length===1?'':'s'}. Every change is in the Change log. Nothing is deleted.</div>`:'')+
+      (b.err?`<div class="pa-err" role="alert">${e(b.err)}</div>`:'');
+    foot=b.stage==='plan'?`<div class="bl-why">${nothing?'Nothing to load.':'Check the plan, then Load.'}</div>${btn('close','Cancel','bl-cancel')}${btn('load','Load','bl-go',nothing)}`
+      :b.stage==='confirm'?`<div class="bl-why"></div>${btn('back','Back','bl-cancel')}${btn('yes','Yes, load it','bl-go')}`
+      :`<div class="bl-why">Loading — please wait…</div>`;
+  }else if(b.stage==='done'){
+    const bad=b.steps.some(s=>s.state==='bad');
+    const st=s=>s.state==='ok'?`<div class="bl-step bl-step-ok">✓ ${e(s.name)}: ${s.saved} of ${s.n} saved</div>`:s.state==='bad'?`<div class="bl-step bl-step-bad">✗ ${e(s.name)}: not saved${s.saved?` (${s.saved} of ${s.n} were saved before it stopped)`:''} — ${e(s.why||'')}</div>`
+      :s.n?`<div class="bl-step bl-step-skip">– ${e(s.name)}: not tried (${s.n} waiting)</div>`:`<div class="bl-step bl-step-skip">– ${e(s.name)}: nothing to do</div>`;
+    main=`<div class="up-totals ${bad?'up-totals-fail':'up-totals-ok'}" style="margin-bottom:10px">${bad?'⚠️ Not everything was saved':'✓ Loaded'}</div>${b.steps.map(st).join('')}`+
+      (bad?`<div class="pa-note">Press Load again: the vehicle list is read again and only what is still missing is saved.</div>`:'');
+    foot=bad?`<div class="bl-why bl-why-bad">Not everything was saved.</div>${btn('close','Close','bl-cancel')}${btn('again','Load again','bl-go')}`:`<div class="bl-why"></div>${btn('close','Done','bl-go')}`;
+  }else{
+    main=pick+(b.err?`<div class="pa-err" role="alert">${e(b.err)}</div>`:'')+(b.busy?'<div class="pa-note">Reading the vehicle list…</div>':'');
+    foot='';
+  }
+  // Switched-off vehicles: always shown below (except while loading).
+  const off=b.stage==='loading'?[]:blOffList();
+  const offHtml=off.length?`<div class="pa-h">Switched-off vehicles (${off.length}) — switch on to show them in the driver app</div>`+
+    off.map(v=>`<div class="bl-tog"><button type="button" class="bl-sw" data-bl="on" data-plate="${a(v.plate)}" aria-label="Switch on ${a(v.plate)}"${b.busy?' disabled':''}></button><span class="bl-nm">${e(v.plate)}</span><span>${v.fleet_no?'fleet no '+e(v.fleet_no):''}</span></div>`).join('')+
+    (off.length>1?(b.allAsk?`<div class="bl-conf">Switch on all ${off.length} vehicles? They will show in the driver app and on Disc &amp; Compliance.<div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" style="background:var(--accent);border-color:var(--accent)" data-bl="allyes"${b.busy?' disabled':''}>Switch all on</button><button type="button" class="pa-btn" data-bl="allno">Cancel</button></div></div>`
+      :`<div class="pa-btns"><button type="button" class="pa-btn" data-bl="allask"${b.busy?' disabled':''}>Switch all on</button></div>`):'')
+    :(b.stage==='loading'?'':'<div class="pa-note">No switched-off vehicles.</div>');
+  document.getElementById('blBody').innerHTML=main+offHtml;
+  document.getElementById('blFoot').innerHTML=foot;
+}
+function blClick(ev){
+  const el=ev.target?.closest?.('[data-bl]');if(!el||_bl.busy)return;
+  const act=el.dataset.bl;
+  if(act==='close')closeBusList();
+  else if(act==='load'&&_bl.stage==='plan'){_bl.stage='confirm';_bl.err='';renderBusList();}
+  else if(act==='back'){_bl.stage='plan';renderBusList();}
+  else if(act==='yes')blLoad();
+  else if(act==='again'){_bl.changed=false;blLoad(true);}
+  else if(act==='on')blSwitchOn([el.dataset.plate]);
+  else if(act==='allask'){_bl.allAsk=true;renderBusList();}
+  else if(act==='allno'){_bl.allAsk=false;renderBusList();}
+  else if(act==='allyes')blSwitchOn(blOffList().map(v=>v.plate));
+}
+function blChange(ev){if(ev.target?.id==='blFile'&&ev.target.files?.[0])blPickFile(ev.target.files[0]);}
+
 function clFilterQuery(){
   let q='';
   const person=document.getElementById('clPerson').value;
@@ -11251,6 +11486,9 @@ initApp();
       <!-- CPK fuel fix B6 (6-8): owner only, inside the owner-only Company box -->
       <div class="login-hint" style="margin:12px 0 8px;">Plates the app has learned to match to your vehicles.</div>
       <button type="button" class="btn btn-outline" style="width:100%;" onclick="openPlateAliases()"><svg class="icon" aria-hidden="true"><use href="#icon-arrows-exchange"/></svg>Plate aliases</button>
+      <!-- CPK fuel fix B6 (6-10): owner only -->
+      <div class="login-hint" style="margin:12px 0 8px;">Load your own list of buses and plates; switch new buses on.</div>
+      <button type="button" class="btn btn-outline" style="width:100%;" onclick="openBusList()"><svg class="icon" aria-hidden="true"><use href="#icon-bus"/></svg>Load bus list</button>
     </div>
   </div>
 </div>
@@ -11264,6 +11502,19 @@ initApp();
     </div>
     <div class="cl-banner pa-intro">Plates the app matches to a vehicle by itself. Forget one and future uploads ask again. Fills already saved are not changed.</div>
     <div class="cl-list" id="paList"></div>
+  </div>
+</div>
+
+<!-- LOAD BUS LIST MODAL (CPK fuel fix B6 6-10, Owner only) — Change log pattern -->
+<div id="busListModal" class="cl-overlay" onclick="closeBusList()">
+  <div class="cl-card pa-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="blTitle">
+    <div class="cl-header">
+      <div class="cl-title" id="blTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bus"/></svg>Load bus list</div>
+      <button type="button" class="cl-close" onclick="closeBusList()" aria-label="Close">×</button>
+    </div>
+    <div class="cl-banner pa-intro">Load your own list of buses (Bus Number + Reg nr). Nothing changes until you press Load.</div>
+    <div class="cl-list" id="blBody"></div>
+    <div class="bl-foot" id="blFoot"></div>
   </div>
 </div>
 
