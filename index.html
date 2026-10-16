@@ -4080,6 +4080,116 @@ function resolvePlate(typed,fleetTyped,{vehicles=[],aliases=[]}={}){
   if(fleetV&&!shown.some(c=>c.plate===fleetV.plate))shown[shown.length-1]=list.find(c=>c.plate===fleetV.plate);
   return out({candidates:shown,oneTap:!tie&&!elsewhere&&safe?best.plate:null,why:why||'not on the vehicle list'});
 }
+// ── BUS LIST (CPK fuel fix B6 6-9) ──────────────────────────────────────────
+// A company's own bus list (Bus Number + Reg nr, old and new plates of one
+// bus written together, e.g. "HBY183MP / DJ17PXGP"). Read only here — the
+// Load screen (6-10) shows the plan and writes. Any fault refuses the list.
+// A plate is "clearly not a plate" only when, after plateKey, it is shorter
+// than 4 or longer than 12 characters or has no letter or no digit; the SA
+// shape is used only to spot a NEW-style plate (AA11AAGP).
+const BUS_COLS={fleet:['bus number','bus no','bus no.','bus nr','fleet no','fleet no.','fleet number','fleet nr'],
+  plate:['reg nr','reg nr.','reg no','reg no.','registration','registration number','plate','plates'],model:['model']};
+const BUS_NEW_STYLE=/^[A-Z]{2}\d{2}[A-Z]{2}GP$/;
+function busPlateOk(k){return k.length>=4&&k.length<=12&&/[A-Z]/.test(k)&&/\d/.test(k);}
+// The sheet of a workbook (.xlsx / .xls / .csv, read by SheetJS) that holds
+// the bus list: the one with Bus Number + Reg nr headings in its first 10 rows.
+function busListRows(wb){
+  const hits=(wb?.SheetNames||[]).map(n=>({n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})}))
+    .filter(s=>readBusList(s.rows).header>0);
+  if(!hits.length)return{ok:false,reason:'no sheet with "Bus Number" and "Reg nr" columns'};
+  if(hits.length>1)return{ok:false,reason:`${hits.length} sheets look like bus lists — keep only one`};
+  return{ok:true,sheet:hits[0].n,rows:hits[0].rows};
+}
+// rows (sheet_to_json header:1) -> {ok, header (row no, 0 = not found), buses:[{row, fleet, plates}],
+// faults:[{row, text}], notes:[text], counts}. Rows above the headings are not read.
+function readBusList(rows){
+  const key=s=>String(s??'').trim().toLowerCase().replace(/\s+/g,' ');
+  const txt=v=>String(v??'').trim();
+  let hi=-1,col={};
+  for(let i=0;i<Math.min(10,(rows||[]).length)&&hi<0;i++){
+    const c={};(rows[i]||[]).forEach((v,j)=>{const k=key(v);for(const[f,names]of Object.entries(BUS_COLS))if(names.includes(k)&&!(f in c))c[f]=j;});
+    if('fleet' in c&&'plate' in c){hi=i;col=c;}
+  }
+  if(hi<0)return{ok:false,header:0,reason:'no "Bus Number" and "Reg nr" columns found',buses:[],faults:[],notes:[],counts:{buses:0,plates:0}};
+  const head=(rows[hi]||[]).map(txt);
+  const buses=[],faults=[],notes=[],label=[];
+  const fault=(row,text)=>faults.push({row,text});
+  const byFleet=new Map(),byPlate=new Map();
+  for(let i=hi+1;i<rows.length;i++){
+    const r=rows[i]||[],row=i+1;
+    if(r.every(v=>!txt(v)))continue;
+    // D2: data in a column with no heading.
+    r.forEach((v,j)=>{if(txt(v)&&!head[j])fault(row,`data in a column with no heading (column ${j+1}: "${txt(v).slice(0,30)}")`);});
+    const fleet=txt(r[col.fleet]),plateTxt=txt(r[col.plate]),model='model' in col?txt(r[col.model]):'';
+    // D1: a label row — no plate, and no bus number (or "bus number" text with
+    // no digit at all, e.g. a section heading typed in that column).
+    if(!plateTxt&&(!fleet||!/\d/.test(fleet))){if(r.some((v,j)=>txt(v)&&head[j]))label.push(row);continue;}
+    if(!fleet){fault(row,`a plate with no bus number ("${plateTxt.slice(0,30)}")`);continue;}
+    const fk=plateKey(fleet);
+    if(byFleet.has(fk))fault(row,`bus ${fleet} is on the list twice (also row ${byFleet.get(fk)})`);else byFleet.set(fk,row);
+    const plates=[];
+    plateTxt.split(/[\/,;&\n]+/).map(s=>s.trim()).filter(Boolean).forEach(p=>{
+      const k=plateKey(p);
+      if(!busPlateOk(k)){fault(row,`bus ${fleet}: "${p.slice(0,30)}" is not a plate`);return;}
+      if(!plates.includes(k))plates.push(k);
+    });
+    if(!plates.length)fault(row,`bus ${fleet} has no plate in Reg nr`);
+    const ns=plates.filter(p=>BUS_NEW_STYLE.test(p));
+    if(ns.length>1)fault(row,`bus ${fleet} has ${ns.length} new-style plates (${ns.join(', ')}) — keep only the one in use`);
+    // D3: a plate written in the Model column ("Model - PLATE", the text after
+    // the last dash) that is not in Reg nr. Not a fault when it is a Reg nr
+    // plate or the start of one (written without its province letters).
+    const tail=model.includes('-')?plateKey(model.slice(model.lastIndexOf('-')+1)):'';
+    if(tail&&busPlateOk(tail)&&!plates.some(p=>p.startsWith(tail)))fault(row,`bus ${fleet}: plate ${tail} is in the Model column but not in Reg nr`);
+    plates.forEach(k=>{const o=byPlate.get(k);if(o&&o.fleet!==fk)fault(row,`plate ${k} is on bus ${fleet} and bus ${o.text} (row ${o.row})`);else if(!o)byPlate.set(k,{fleet:fk,text:fleet,row});});
+    buses.push({row,fleet,plates});
+  }
+  if(hi>0)notes.push(`row${hi>1?'s':''} above the headings not read (${hi===1?'row 1':`rows 1–${hi}`})`);
+  if(label.length)notes.push(`${label.length} label row${label.length===1?'':'s'} with no bus number and no plate skipped (row${label.length===1?'':'s'} ${label.join(', ')})`);
+  faults.sort((a,b)=>a.row-b.row);
+  return{ok:!faults.length,header:hi+1,buses,faults,notes,counts:{buses:buses.length,plates:buses.reduce((s,b)=>s+b.plates.length,0)}};
+}
+// What loading a (fault-free) bus list WOULD do — nothing is written here.
+//   vehicles [{plate, fleet_no, active}], aliases [{alias, plate, deleted_at}]
+// -> {ok, add:[{plate, fleet_no, active:false}], setFleet:[{plate, fleet_no}],
+//     aliases:[{alias, plate, kind:'old_plate', source:'bus_list'}], unchanged, already, notOnList, faults}
+// Greg's decisions: a bus already on the vehicle list keeps that vehicle's
+// plate (1a), new buses are added switched off (8), the bus's other plates
+// become old-plate aliases; a fleet no that differs (D5) or a plate already
+// remembered for another vehicle (D6) refuses the load.
+function planBusListLoad(list,vehicles=[],aliases=[]){
+  const vk=new Map(),vf=new Map(),am=new Map();
+  vehicles.forEach(v=>{const k=plateKey(v.plate);if(k)vk.set(k,v);const f=plateKey(v.fleet_no);if(f)vf.set(f,v);});
+  aliases.filter(a=>a&&!a.deleted_at).forEach(a=>am.set(plateKey(a.alias),plateKey(a.plate)));
+  const add=[],setFleet=[],out=[],faults=[],onList=new Set();let unchanged=0,already=0;
+  const fault=(row,text)=>faults.push({row,text});
+  for(const b of list?.buses||[]){
+    const fk=plateKey(b.fleet),hits=[...new Set(b.plates.map(p=>vk.get(p)).filter(Boolean))];
+    hits.forEach(v=>onList.add(v));
+    let cur='';
+    if(hits.length>1){fault(b.row,`bus ${b.fleet}: its plates are ${hits.length} different vehicles (${hits.map(v=>v.plate).join(', ')})`);continue;}
+    if(hits.length===1){
+      const v=hits[0],f=plateKey(v.fleet_no);cur=plateKey(v.plate);
+      if(f&&f!==fk){fault(b.row,`vehicle ${v.plate} has fleet no ${v.fleet_no}, the list says ${b.fleet}`);continue;}
+      if(!f){const o=vf.get(fk);if(o&&o!==v){fault(b.row,`fleet no ${b.fleet} is already on vehicle ${o.plate}`);continue;}setFleet.push({plate:v.plate,fleet_no:b.fleet});}
+      else unchanged++;
+    }else{
+      const ns=b.plates.filter(p=>BUS_NEW_STYLE.test(p));
+      cur=ns.length===1?ns[0]:b.plates.length===1?b.plates[0]:'';
+      if(!cur){fault(b.row,`bus ${b.fleet} has ${b.plates.length} plates and none is new-style — which one is in use?`);continue;}
+      const o=vf.get(fk);if(o){fault(b.row,`fleet no ${b.fleet} is already on vehicle ${o.plate}`);continue;}
+      add.push({plate:cur,fleet_no:b.fleet,active:false});
+    }
+    b.plates.filter(p=>p!==cur).forEach(p=>{
+      const t=am.get(p);
+      if(t&&t!==cur){fault(b.row,`plate ${p} is remembered for ${t}, the list says bus ${b.fleet} (${cur})`);return;}
+      if(t===cur){already++;return;}
+      out.push({alias:p,plate:cur,kind:'old_plate',source:'bus_list'});
+    });
+  }
+  const notOnList=vehicles.filter(v=>plateKey(v.plate)&&!onList.has(v)).length;
+  return{ok:!faults.length,add,setFleet,aliases:out,unchanged,already,notOnList,faults};
+}
 // Fills are grouped by plate key ("LR65 LPGP" and "LR65LPGP" are one
 // vehicle); the vehicle is saved under the first fill's spelling — a
 // vehicle's stored spelling when it was matched to one (6-6), else as printed.
