@@ -3731,10 +3731,13 @@ const MAX_KM_PER_DAY=1000;
 //   so one bad reading (even the first) never knocks out the good ones after
 //   it. Equal-length runs: the earliest one wins.
 //   Gaps (CPK_MAX_GAP_DAYS is a future per-company setting; 31 for now):
-//   two usable readings more than CPK_MAX_GAP_DAYS apart are never
-//   paired — fuel data is missing in between (e.g. months never uploaded),
-//   so those km would have no fuel against them. The run is split there
-//   into segments; each segment is measured on its own and added up.
+//   two usable readings are never paired across a stretch where two
+//   NEIGHBOURING FILLS (any fuel fill, with a usable km or not) are more
+//   than CPK_MAX_GAP_DAYS apart — fuel data is missing there (e.g. months
+//   never uploaded), so those km would have no fuel against them. A fill
+//   whose km is left out still shows the vehicle was filled that day, so it
+//   bridges (B7 7-1b). The run is split there into segments; each segment is
+//   measured on its own and added up.
 //   km             = per segment: last usable odometer - first usable odometer
 //   spend / litres = per segment: every fill AFTER its first usable one, up
 //                    to and including its last usable one (those tanks
@@ -3746,9 +3749,18 @@ const MAX_KM_PER_DAY=1000;
 const CPK_MIN_READINGS=3;
 const CPK_MAX_GAP_DAYS=31;
 function cpkFillDay(t){const d=parseDateStr(t.date);return isNaN(d)?null:d;}
-function cpkGapOk(a,b){
-  const da=cpkFillDay(a),db=cpkFillDay(b);
-  return !(da&&db)||(db-da)/86400000<=CPK_MAX_GAP_DAYS;
+// B7 (7-1b): may sorted fuel fills f[a] and f[b] be paired? Yes unless two
+// neighbouring fills from a to b (every fill, used km or not) are more than
+// CPK_MAX_GAP_DAYS apart. Fills with no readable date are passed over.
+function cpkFillsGapOk(f,a,b){
+  let prev=null;
+  for(let i=a;i<=b;i++){
+    const d=cpkFillDay(f[i]);
+    if(!d)continue;
+    if(prev&&(d-prev)/86400000>CPK_MAX_GAP_DAYS)return false;
+    prev=d;
+  }
+  return true;
 }
 function cpkOdoFits(a,b){
   const km=b.odometer-a.odometer;
@@ -3778,7 +3790,7 @@ function cpkCalc(fills,extras){
   const run=cpkOdoRun(f);
   const segs=[];
   run.forEach((i,k)=>{
-    if(k===0||!cpkGapOk(f[run[k-1]],f[i]))segs.push([i]);
+    if(k===0||!cpkFillsGapOk(f,run[k-1],i))segs.push([i]);
     else segs[segs.length-1].push(i);
   });
   const used=segs.filter(s=>s.length>=2);
@@ -3973,16 +3985,16 @@ function computeVehicleStats(v,fleetAvg){
   // cpkCalc). Blank when this fill's own odometer is not usable.
   txs.forEach(tx=>{tx.kmPerLitre=null;tx.costPerKm=null;});
   const c=cpkCalc(txs);
-  let prevUsable=null,segL=0,segR=0;
-  c.sorted.forEach(tx=>{
+  let prevUsable=null,prevIdx=-1,segL=0,segR=0;
+  c.sorted.forEach((tx,idx)=>{
     segL+=tx.litres||0;segR+=tx.amount||0;
     if(!c.usable.has(tx))return;
-    if(prevUsable&&cpkGapOk(prevUsable,tx)){
+    if(prevUsable&&cpkFillsGapOk(c.sorted,prevIdx,idx)){
       const km=tx.odometer-prevUsable.odometer;
       if(segL>0)tx.kmPerLitre=parseFloat((km/segL).toFixed(2));
       tx.costPerKm=parseFloat((segR/km).toFixed(2));
     }
-    prevUsable=tx;segL=0;segR=0;
+    prevUsable=tx;prevIdx=idx;segL=0;segR=0;
   });
   v.totalLitres=parseFloat(txs.reduce((s,t)=>s+t.litres,0).toFixed(2));
   v.totalAmount=parseFloat(txs.reduce((s,t)=>s+t.amount,0).toFixed(2));
