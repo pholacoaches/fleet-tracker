@@ -7842,6 +7842,17 @@ function ncClick(ev){
   else if(act==='go'){restoreNotCounted(k);return;}
   renderNotCounted();
 }
+// B7 (7-3b): the same value as JSON with object keys sorted at every level.
+// The database (jsonb) gives keys back in its own order (by length, then
+// alphabetically), so a month read back from the cloud lists an entry's keys
+// differently from this tab's copy made at upload — plain JSON.stringify
+// would call them different when nothing changed. Undefined keys are left
+// out, as JSON.stringify does.
+function stableJson(x){
+  if(Array.isArray(x))return'['+x.map(v=>stableJson(v)).join(',')+']';
+  if(x&&typeof x==='object')return'{'+Object.keys(x).filter(k=>x[k]!==undefined&&typeof x[k]!=='function').sort().map(k=>JSON.stringify(k)+':'+stableJson(x[k])).join(',')+'}';
+  return JSON.stringify(x)??'null';
+}
 async function restoreNotCounted(k){
   if(_nc.busy||!isOwner())return false;
   const period=_nc.period,local=state.reports.find(r=>reportPeriod(r)===period),p=ncPlan(local,k);
@@ -7857,8 +7868,9 @@ async function restoreNotCounted(k){
     const rows=await res.json().catch(()=>null);
     if(!Array.isArray(rows)||rows.length!==1||!rows[0]?.report||!rows[0].updated_at)return fail(stale);
     const rep=rows[0].report,ex=ncEntries(rep)[k];
-    // The same entry, still not restored, in the cloud copy.
-    if(!ex||ex.restored||JSON.stringify(ex)!==JSON.stringify(ncEntries(local)[k]))return fail(stale);
+    // The same entry, still not restored, in the cloud copy — compared by
+    // content (7-3b: the database stores keys in its own order).
+    if(!ex||ex.restored||stableJson(ex)!==stableJson(ncEntries(local)[k]))return fail(stale);
     const by={by:getAuthUserId()||'',at:new Date().toISOString()};
     const{plateRead,uploadKey,...f}=ex.fill;
     if(p.kept)f.plateChoice={how:'kept as printed',...by};
