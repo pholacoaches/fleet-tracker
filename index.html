@@ -3846,6 +3846,79 @@ function odometerFit(fill,history){
   }
   return{...r,state:'ok',reason:''};
 }
+// B7 (7-1): the odometer check for EVERY fill of an upload, vehicle by vehicle.
+// A vehicle's readings = its history (saved fills + approved readings, from
+// historyOf) + this file's fills for it. The longest run of readings that fit
+// together (cpkOdoRun, the CPK rule) is trusted; a fill outside it is a misfit
+// when odometerFit fails against that run (a fill at its neighbour's reading,
+// e.g. two fills on one day at one odometer, still fits). When the readings
+// left over hold another run just as long (e.g. only two readings and they
+// disagree), nobody can tell which is right: each file fill in either run that
+// fails against the other run is a misfit (tie). A misfit lists every OTHER
+// vehicle whose readings it fits (fitsOther, the loose rule); suggest = that
+// vehicle only when it is the only one AND its plate is close to the printed
+// plate or the printed fleet no is its fleet no (the strict rule). A
+// suggestion is only shown, never applied. Not connected yet (7-2).
+//   fills [{date, odometer, litres, plateRead (the vehicle), plateAsRead, fleetNoRead}]
+//   ctx   {vehicles:[{plate, fleet_no}], historyOf(plate) -> [{date, odometer, createdAt?}]}
+//   -> one per fill, same order: {fill, state:'ok'|'misfit'|'nokm'|'unchecked',
+//      reason, tie, near:{odometer,date}|null (the reading it disagrees with),
+//      fitsOther:[plate], suggest:plate|''}
+function odoFlags(fills,{vehicles=[],historyOf=()=>[]}={}){
+  const realDay=x=>/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(String(x?.date??'').trim());
+  const usable=x=>Number(x?.odometer)>0&&realDay(x);
+  const fileBy=new Map();
+  (fills||[]).forEach(f=>{const k=plateKey(f.plateRead);if(k&&usable(f))fileBy.set(k,[...(fileBy.get(k)||[]),f]);});
+  // Trusted run (and the equally long other run, if any) per vehicle, once.
+  const runs=new Map();
+  const runOf=(k,plate)=>{
+    if(runs.has(k))return runs.get(k);
+    const hist=(historyOf(plate)||[]).filter(usable).map(h=>({date:h.date,odometer:Number(h.odometer),createdAt:h.createdAt}));
+    const pts=[...hist,...(fileBy.get(k)||[])].sort(compareTxDate);
+    const idx=cpkOdoRun(pts),inRun=new Set(idx);
+    const rest=pts.filter((_,i)=>!inRun.has(i)),alt=cpkOdoRun(rest);
+    const r={pts,run:idx.map(i=>pts[i]),alt:alt.length&&alt.length===idx.length?alt.map(i=>rest[i]):null};
+    runs.set(k,r);return r;
+  };
+  const vs=[];const seenV=new Set();
+  vehicles.forEach(v=>{const k=plateKey(v?.plate);if(k&&!seenV.has(k)){seenV.add(k);vs.push({plate:v.plate,key:k,fleet:plateKey(v.fleet_no)});}});
+  return(fills||[]).map(f=>{
+    const out={fill:f,state:'ok',reason:'',tie:false,near:null,fitsOther:[],suggest:''};
+    if(!(Number(f.odometer)>0)){
+      // A reversal row (negative litres) never has a reading — not flagged.
+      if(Number(f.litres)>0){out.state='nokm';out.reason='no odometer reading';}
+      return out;
+    }
+    const unchecked=why=>{out.state='unchecked';out.reason=`${why} — not odometer-checked`;return out;};
+    if(!realDay(f))return unchecked('no date on this fill');
+    const k=plateKey(f.plateRead);
+    if(!k)return unchecked('no vehicle');
+    const r=runOf(k,f.plateRead);
+    if(r.pts.length<2)return unchecked('this vehicle has no odometer history yet');
+    const inMain=r.run.includes(f),inAlt=!!r.alt&&r.alt.includes(f);
+    let res=null;
+    if(r.alt&&(inMain||inAlt)){
+      res=odometerFit(f,inMain?r.alt:r.run);
+      if(res.state!=='blocked')return out;
+      out.tie=true;
+    }else if(inMain)return out;
+    else{
+      res=odometerFit(f,r.run);
+      if(res.state!=='blocked')return out;
+    }
+    out.state='misfit';out.reason=res.reason;out.near=res.before||res.after;
+    for(const v of vs){
+      if(v.key===k)continue;
+      const vr=runOf(v.key,v.plate);
+      if(vr.run.length&&odometerFit(f,vr.run).state==='ok')out.fitsOther.push(v.plate);
+    }
+    if(out.fitsOther.length===1){
+      const v=vs.find(x=>x.plate===out.fitsOther[0]),printed=plateKey(f.plateAsRead||f.plateRead),fleet=plateKey(f.fleetNoRead);
+      if(plateNear(printed,v.key)||(fleet&&v.fleet===fleet))out.suggest=v.plate;
+    }
+    return out;
+  });
+}
 // "Fuel missing?": a vehicle whose km/L is more than CPK_FUEL_MISSING_X times
 // the fleet median km/L of the same view almost certainly has fills missing
 // (bought elsewhere, or a supplier file not loaded yet), so its R/km is too
