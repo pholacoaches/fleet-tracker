@@ -751,6 +751,11 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-mrem { display:flex; align-items:flex-start; gap:6px; margin-top:8px; font-weight:700; color:var(--text); overflow-wrap:anywhere; cursor:pointer; }
 .up-mrem input { margin-top:2px; flex-shrink:0; }
 .up-mconf { margin-top:6px; padding:8px 10px; border-radius:8px; background:var(--amber-light); border:1px solid var(--amber-border); color:var(--text); overflow-wrap:anywhere; }
+/* B7 (7-3): duplicate rows (decided = grey), the money tie-out line */
+.up-item-done { background:var(--surface2); color:var(--text3); }
+.up-mcmp-n { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
+.up-tie { font-size:12px; color:var(--text2); margin:6px 0 10px; overflow-wrap:anywhere; }
+.up-tie-bad { color:#C92A2A; font-weight:700; }
 /* B7 (7-2): flagged odometer readings + the no-km box */
 .up-oin { width:120px; max-width:100%; padding:5px 8px; border:1.5px solid #CED4DA; border-radius:6px; font-family:var(--font); font-size:12px; }
 .up-nk summary { font-weight:700; color:var(--text); cursor:pointer; overflow-wrap:anywhere; }
@@ -833,6 +838,13 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .pa-btn:disabled { opacity:0.6; cursor:not-allowed; }
 .pa-note { font-size:12px; color:var(--text2); padding:10px 0; }
 .pa-err { font-size:12px; color:#C92A2A; padding:6px 0; }
+/* CPK fuel fix B7 (7-3) Not counted (Restore owner only) + "Kept as printed" tag */
+.nc-line { display:inline-flex; align-items:center; gap:6px; margin:0 0 12px; padding:6px 12px; border-radius:8px; border:1.5px solid var(--border); background:var(--surface2); font-family:var(--font); font-size:12px; font-weight:700; color:var(--text2); cursor:pointer; max-width:100%; overflow-wrap:anywhere; text-align:left; }
+.nc-tag { display:inline-block; font-size:10px; font-weight:700; border-radius:6px; padding:1px 6px; margin-right:4px; background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
+.nc-tie { margin-top:4px; font-weight:700; color:var(--text2); overflow-wrap:anywhere; }
+.nc-restored { color:#2B8A3E; }
+.nc-btn-go { background:var(--accent); border-color:var(--accent); color:#fff; }
+.badge-kept { background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
 /* CPK fuel fix B6 (6-10) Load bus list (owner) */
 .bl-drop { display:block; border:2px dashed var(--border); border-radius:10px; padding:14px; text-align:center; font-size:13px; color:var(--text2); background:var(--surface2); cursor:pointer; margin-top:10px; }
 .bl-drop input { display:block; margin:8px auto 0; max-width:100%; font-family:var(--font); font-size:12px; }
@@ -1657,6 +1669,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="tab-panel active" id="tab-overview">
       <div id="mgrActivity" class="ma-card hidden" data-role="owner"></div>
       <div id="alertBanner" class="hidden"></div>
+      <div id="notCountedLine" class="hidden"></div>
       <div class="stats-grid" id="statsGrid"></div>
     </div>
 
@@ -5254,6 +5267,8 @@ async function showFreightPreview(file,wb,sheetName){
     const preview=buildUploadPreview({
       source:'Freight',filename:file.name,ownMonth:scheduleDate.slice(3),prevMonthOk:true,plateMatch,
       fills:newFills,alreadySaved,plateChoices:choices,
+      // B7 (7-3): money tie-out — statement = the file's grand total (none: no line).
+      statementTotal:pivotTotal,alreadySavedAmount:[...fills,...noPlate].filter(isSaved).reduce((s,f)=>s+(Number(f.amount)||0),0),
       totals:pivotTotal!=null?{state:'ok',text:`Totals match — Final Price adds up to the file's grand total ${fmtRand(pivotTotal)}`}
         :{state:'none',text:'No grand total in this file to check against'},
       saveOffNote:mergeConflict(scheduleDate),
@@ -5273,7 +5288,8 @@ async function showFreightPreview(file,wb,sheetName){
         finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
           scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f)),
           ...(nc.length?{notCounted:nc}:{})},
-          {freight:[...saveFills,...(sum?.notCounted||[]).filter(x=>x.fill).map(x=>x.fill)].map(f=>f.uploadKey).filter(Boolean)});
+          // B7 (7-3): a duplicate row shares its twin's id — each id once.
+          {freight:[...new Set([...saveFills,...(sum?.notCounted||[]).filter(x=>x.fill).map(x=>x.fill)].map(f=>f.uploadKey).filter(Boolean))]});
       }
     });
 }
@@ -5383,9 +5399,18 @@ function monthLabel(mmYYYY){
   const names=['January','February','March','April','May','June','July','August','September','October','November','December'];
   return names[+m-1]?`${names[+m-1]} ${y}`:String(mmYYYY||'');
 }
+// B7 (7-3): the key of a row AS PRINTED — two new rows with the same key are
+// the same row printed twice ("Duplicate row"). Printed plate (plateAsRead)
+// and printed reading (odometerAsRead) are used, so a plate choice or an
+// odometer decision never changes it.
+function dupRowKey(f){
+  return JSON.stringify([String(f.date??''),String(f.time??''),String(f.plateAsRead??f.plateRead??'').trim().toUpperCase(),plateKey(f.fleetNoRead),
+    Number(f.odometerAsRead??f.odometer)||0,Number(f.litres)||0,Number(f.amount)||0,String(f.txnNo??'').trim(),String(f.merchant??'').trim(),String(f.source??'')]);
+}
 function buildUploadPreview(input){
   const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
-    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null,chain=null,plateMatch=null}=input;
+    totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null,chain=null,plateMatch=null,
+    statementTotal=null,feeTotal=0,alreadySavedAmount=0}=input;
   const monthOf=f=>String(f.date||'').slice(3);
   let prevMonth='';
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
@@ -5430,6 +5455,11 @@ function buildUploadPreview(input){
   groups.forEach(g=>items.push({id:id(),kind:'plate',required:true,fills:g.fills,fees:g.fees,sums:g.sums,
     text:`${g.label}: ${g.fills.length} fill${g.fills.length===1?'':'s'}${g.fees.length?` + ${g.fees.length} admin fee${g.fees.length===1?'':'s'}`:''} with no plate heading`}));
   const all=[...fills,...plateChoices.map(c=>c.fill),...groups.flatMap(g=>g.fills)];
+  // B7 (7-3): rows printed twice (or more) in this file — one item per group;
+  // Save waits for "Count both" or "Count once" (owner only).
+  const dups=new Map();
+  all.forEach(f=>{const k=dupRowKey(f);dups.set(k,[...(dups.get(k)||[]),f]);});
+  dups.forEach((g,k)=>{if(g.length>1)items.push({id:id(),kind:'dup',required:true,key:k,fills:g});});
   if(periodCheck&&ownMonth){
     const before=all.filter(f=>monthOf(f)===prevMonth);
     if(before.length&&prevMonthOk)info.push(`${before.length} fill${before.length===1?'':'s'} from ${monthLabel(prevMonth)} (the month before) — saved with this statement`);
@@ -5453,7 +5483,9 @@ function buildUploadPreview(input){
   if(saveOffNote)blocks.push(saveOffNote);
   if(!all.length&&!sheetChoice?.length)blocks.push('Nothing new to save — everything in this file is already saved.');
   return{source,how,filename,ownMonth,periodLabel:periodLabel(ownMonth,all),totals,notCounted:nc,info,items,blocks,fills:saveFills,
-    mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null,match};
+    mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null,match,
+    // B7 (7-3): for the money tie-out line (statement total null = none printed).
+    tie:statementTotal!=null&&isFinite(Number(statementTotal))?{statement:Number(statementTotal),fees:Number(feeTotal)||0,alreadySaved:Number(alreadySavedAmount)||0}:null};
 }
 // B6 (6-6): where a 'match' item stands with the current choices.
 // choice = choices[item.id]: {plate, how:'one tap'|'picked'} | PREVIEW_SKIP |
@@ -5591,9 +5623,25 @@ function previewSummary(preview,choices={}){
       out.push(f);
     });
   });
+  // B7 (7-3): duplicate rows. choices[id] = 'both' (owner or manager) |
+  // 'once' (OWNER only). Count once: the first row is saved, the others are
+  // kept under Not counted (never dropped). Count both is marked on every
+  // copy at the end (a manager's for Pending review). Undecided: Save waits.
+  let dupOpen=0;const dupStates={},dropped=new Set(),bothKeys=new Set();
+  preview.items.filter(i=>i.kind==='dup').forEach(i=>{
+    const c=choices[i.id];
+    const state=c==='both'?'both':c==='once'&&owner?'once':'open';
+    dupStates[i.id]={state};
+    if(state==='open'){dupOpen++;return;}
+    if(state==='both'){bothKeys.add(i.key);return;}
+    const rows=out.filter(f=>dupRowKey(f)===i.key);
+    rows.slice(1).forEach(f=>{dropped.add(f);notCounted.push({reason:'duplicate',fill:f,of:String(rows[0].txnNo??''),...by});});
+  });
+  for(let k=out.length-1;k>=0;k--)if(dropped.has(out[k]))out.splice(k,1);
   // B7 (7-2): flagged odometer readings (sure fills) — Save waits for each.
   let odoOpen=0;const odoStates={};
   preview.items.filter(i=>i.kind==='odo').forEach(i=>{
+    if(dropped.has(i.fill))return; // its row is a duplicate kept under Not counted
     const st=odoItemState(i,choices,m);
     odoStates[i.id]=st;
     if(st.state==='open'){odoOpen++;return;}
@@ -5618,6 +5666,9 @@ function previewSummary(preview,choices={}){
       return{state:'typed',value:v,fit};
     });
   });
+  // B7 (7-3): "Count both" on every copy (after the odometer decisions, which
+  // may have replaced a copy).
+  if(bothKeys.size)out.forEach((f,k)=>{if(bothKeys.has(dupRowKey(f)))out[k]={...f,dupChoice:{how:'counted both',...by,...review}};});
   // Trojan balance gaps: Save waits until each is confirmed as "still to come".
   let gapOpen=0;
   const gaps=preview.items.filter(i=>i.kind==='gap').map(i=>{const ok=choices[i.id]===PREVIEW_GAP;if(!ok)gapOpen++;return{side:i.side,confirmed:ok};});
@@ -5636,24 +5687,43 @@ function previewSummary(preview,choices={}){
   // Every reason Save is off, not just the first one.
   if(odoBlocked)blocks.push(`${odoBlocked} fill${odoBlocked===1?" doesn't":"s don't"} fit the chosen vehicle's odometer — choose another vehicle${owner?', or exclude the reading or the fill':''}.`);
   const why=[...blocks,open?`Choose a vehicle for ${open} item${open===1?'':'s'} to check.`:'',
+    dupOpen?`Decide ${dupOpen} duplicate row${dupOpen===1?'':'s'}${owner?'':' (only the owner can choose Count once)'}.`:'',
     odoOpen?`Decide ${odoOpen} flagged odometer reading${odoOpen===1?'':'s'}.`:'',
     gapOpen?`Say whether a statement in between is still to come (${gapOpen} balance gap${gapOpen===1?'':'s'}).`:'',
     // B7 (7-2): every fill excluded as "not our vehicle" -> say so (Save stays off).
-    !blocks.length&&!open&&!odoOpen&&!gapOpen&&!out.length?(notCounted.length?'Every fill is excluded — nothing to save. Press Cancel.':'Nothing to save.'):''].filter(Boolean).join(' ');
-  // Still to check: open plate choices + flagged readings + balance gaps + a sheet still to pick.
-  const pending=open+odoOpen+gapOpen+preview.items.filter(i=>i.kind==='sheet').length;
+    !blocks.length&&!open&&!dupOpen&&!odoOpen&&!gapOpen&&!out.length?(notCounted.length?'Every fill is excluded — nothing to save. Press Cancel.':'Nothing to save.'):''].filter(Boolean).join(' ');
+  // Still to check: open plate choices + duplicate rows + flagged readings + balance gaps + a sheet still to pick.
+  const pending=open+dupOpen+odoOpen+gapOpen+preview.items.filter(i=>i.kind==='sheet').length;
   // How many things block saving: each outside-the-month fill and each plate
   // that doesn't match counts once; every other reason (totals, note, nothing
   // new …) counts once.
   const periodN=preview.items.filter(i=>i.kind==='period').length;
   const staticMism=!preview.plateSums&&(preview.mismatches||[]).length?1:0;
-  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+odoBlocked+(!blocks.length&&!open&&!odoOpen&&!gapOpen&&!out.length?1:0);
+  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+odoBlocked+(!blocks.length&&!open&&!dupOpen&&!odoOpen&&!gapOpen&&!out.length?1:0);
   // The badge shows only what the list shows: outside-the-month fills,
   // plates that don't match and fills whose odometer doesn't fit. Other
   // reasons (nothing new, totals, a note) are explained by the footer.
   const blockingListed=periodN+mismatches.length+odoBlocked;
+  // B7 (7-3): money tie-out (cents, summed unrounded then rounded once):
+  // counted = fills saved + admin fees; not counted = excluded fills + fees.
+  let tie=null;
+  if(preview.tie){
+    const c=x=>Math.round(x*100);
+    const counted=c(out.reduce((s,f)=>s+n(f.amount),0)+preview.tie.fees+fees.reduce((s,f)=>s+n(f.amount),0));
+    const notC=c(notCounted.reduce((s,x)=>s+n(x.fill?.amount)+n(x.fee?.amount),0));
+    const saved=c(preview.tie.alreadySaved),stmt=c(preview.tie.statement);
+    tie={counted:counted/100,notCounted:notC/100,alreadySaved:saved/100,statement:stmt/100,ok:counted+notC+saved===stmt};
+  }
   return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates,aliases,
-    notCounted,odoOpen,odoStates,nokmStates};
+    notCounted,odoOpen,odoStates,nokmStates,dupOpen,dupStates,tie};
+}
+// B7 (7-3): "Counted R x + not counted R y = statement R z" (+ already saved
+// when part of the file was saved before). Text only; the caller escapes it.
+function tieOutText(t){
+  if(!t)return'';
+  const sum=Math.round((t.counted+t.notCounted+t.alreadySaved)*100)/100;
+  return`Counted ${fmtRand(t.counted)} + not counted ${fmtRand(t.notCounted)}${t.alreadySaved?` + already saved ${fmtRand(t.alreadySaved)}`:''}`+
+    (t.ok?` = statement ${fmtRand(t.statement)}`:` = ${fmtRand(sum)} — the statement says ${fmtRand(t.statement)}`);
 }
 // B7 (7-2): where a flagged odometer item ('odo') stands. choices[item.id] =
 //   {how:'excluded', bulk?}              "Exclude reading" / "Exclude all N readings"
@@ -5706,7 +5776,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
-  const order={sheet:-1,gap:-0.5,plate:0,match:0,odo:1,period:2,nokm:3};
+  const order={sheet:-1,gap:-0.5,plate:0,match:0,dup:0.5,odo:1,period:2,nokm:3};
   const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
   // B6 (6-6): a plate match item — drawn by refresh(), since it changes with
   // the choice: candidates (best one as one tap only when safe) + every
@@ -5816,8 +5886,24 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     }).join('');
     return`<details class="up-nk"${nkOpen?' open':''}><summary>${e(i.text)}</summary>${rows}</details>`;
   };
+  // B7 (7-3): a row printed twice (or more) — the rows side by side; "Count
+  // both" (owner or manager) / "Count once" (owner only). Wording agreed 17 Oct.
+  const renderDup=(i,st)=>{
+    const owner=!!preview.match?.isOwner,n=i.fills.length,f0=i.fills[0];
+    const btn=(act,label)=>`<button type="button" class="up-mbtn" data-act="${act}" data-item="${a(i.id)}">${label}</button>`;
+    const head=`<div class="up-mhead">Duplicate row${st.state==='open'?'<span class="up-tag up-tag-off">Blocks saving</span>':''}</div>`;
+    const km=f=>Number(f.odometer)>0?`${fmtKm(f.odometer)} km`:'none';
+    const rows=`<div class="up-mcmp${n>2?' up-mcmp-n':''}">${i.fills.map((f,k)=>`<div class="up-mside"><div class="up-mlab">Row ${k+1}</div>`+
+      [['date',`${f.date||''}${f.time?' '+f.time:''}`],['plate',f.plateAsRead||f.plateRead||'no plate printed'],['fleet no',f.fleetNoRead||'—'],['km',km(f)],
+        ['litres',fmtLitres(f.litres)],['amount',fmtRand(f.amount)],['txn no',f.txnNo||'—']].map(([k2,val])=>`<div><span class="up-mlab">${k2}</span> ${e(val)}</div>`).join('')+'</div>').join('')}</div>`;
+    const same=`<div class="up-item-why">Every printed field is the same.</div>`;
+    if(st.state==='both')return head+`<div class="up-item-why">${n>2?`Counted all ${n}`:'Counted both'}${owner?'':'. The owner will review it under Pending review.'}</div><div class="up-mbtns">${btn('dundo','Undo')}</div>`;
+    if(st.state==='once')return head+`<div class="up-item-why">Counted once — ${n>2?`the other ${n-1} rows are`:'the other row is'} kept under Not counted.</div><div class="up-mbtns">${btn('dundo','Undo')}</div>`;
+    return head+rows+same+`<div class="up-mbtns">${btn('dboth',n>2?`Count all ${n}`:'Count both')}${owner?btn('donce','Count once'):''}</div>`;
+  };
   const itemHtml=i=>{
     if(i.kind==='match')return`<div class="up-item" data-mitem="${a(i.id)}"></div>`;
+    if(i.kind==='dup')return`<div class="up-item" data-ditem="${a(i.id)}"></div>`;
     if(i.kind==='odo')return`<div class="up-item" data-oitem="${a(i.id)}"></div>`;
     if(i.kind==='nokm')return`<div class="up-item up-item-opt" data-nitem="${a(i.id)}"></div>`;
     const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
@@ -5840,6 +5926,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     <div class="up-body">
       <div class="up-col">
         <div class="up-totals up-totals-${state}">${state==='ok'?'✓ ':state==='fail'?'⚠️ ':''}${e(tot.text||(state==='none'?'No printed total to check against':''))}</div>
+        <div class="up-tie" id="upTie"></div>
         <div class="up-stats" id="upStats"></div>
         <div class="up-h">By month</div><div id="upMonths"></div>
         ${preview.info.map(t=>`<div class="up-note">${e(t)}</div>`).join('')}
@@ -5880,6 +5967,14 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       if(!el||!st)return;
       el.innerHTML=renderMatch(i,st);el.classList.toggle('up-item-off',st.blocked>0);
     });
+    // B7 (7-3): duplicate rows + the money tie-out line.
+    preview.items.filter(i=>i.kind==='dup').forEach(i=>{
+      const el=ov.querySelector(`[data-ditem="${i.id}"]`),st=s.dupStates[i.id];
+      if(!el||!st)return;
+      el.innerHTML=renderDup(i,st);el.classList.toggle('up-item-off',st.state==='open');el.classList.toggle('up-item-done',st.state!=='open');
+    });
+    const tieEl=$('#upTie');
+    tieEl.textContent=tieOutText(s.tie);tieEl.hidden=!s.tie;tieEl.classList.toggle('up-tie-bad',!!s.tie&&!s.tie.ok);
     // B7 (7-2): flagged readings, the no-km box, and "Exclude all N readings"
     // (plain misfits still open; a possible match is never in it).
     preview.items.filter(i=>i.kind==='odo').forEach(i=>{
@@ -5953,6 +6048,10 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       preview.items.filter(i=>i.kind==='odo'&&!i.flag.suggest&&sNow.odoStates[i.id]?.state==='open').forEach(i=>{choices[i.id]={how:'excluded',bulk:true};delete choices[i.id+'#edit'];});
       delete choices['#oall'];refresh();return;
     }
+    // B7 (7-3) duplicate rows.
+    if(act==='dboth'){choices[mi]='both';refresh();return;}
+    if(act==='donce'){choices[mi]='once';refresh();return;}
+    if(act==='dundo'){delete choices[mi];refresh();return;}
     if(act==='nuse'){const key=mi+'#t'+el.dataset.k;choices[key]=drafts[key]??'';refresh();return;}
     if(act==='nundo'){const key=mi+'#t'+el.dataset.k;delete choices[key];delete drafts[key];refresh();return;}
     if(act==='save'){
@@ -6033,6 +6132,8 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   const preview=buildUploadPreview({
     source:'Engen',how,filename,ownMonth:reportDate.slice(3),prevMonthOk:true,plateMatch,
     fills:newFills,alreadySaved:fills.length-newFills.length,
+    // B7 (7-3): money tie-out — statement = Schedule Total (fills + admin fees).
+    statementTotal:scheduleTotal,feeTotal:fees.total,alreadySavedAmount:allFills.filter(f=>isSaved(f)).reduce((s,f)=>s+(money(f.amount)||0),0),
     totals:totalsMatch==='yes'?{state:'ok',text:`Totals match — fills + fees = Schedule Total ${fmtRand(scheduleTotal)}`}
       :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
     plateCheck:{sums:plateSums,groups:orphanGroups},
@@ -6065,7 +6166,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
         scheduleTotal,fees:allFees,
         filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills),
         ...(nc.length?{notCounted:nc}:{})
-      },{engen:[...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>keyToSave('Engen',f))});
+      },{engen:[...new Set([...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>keyToSave('Engen',f)))]}); // B7 (7-3): each id once
     }
   });
 }
@@ -6434,6 +6535,7 @@ function renderDashboard(){
   const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue);
   const highSpend=r.vehicles.filter(v=>v.isHighSpend);
   renderAlertBanner();
+  renderNotCountedLine(); // B7 (7-3)
 
   const totalSpend=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
   const totalLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
@@ -6596,6 +6698,7 @@ function renderVehicleBlock(v,vi,noRate){
 
   const badges=[];
   if(v.readingsOnly)badges.push('<span class="badge badge-comp">Readings only</span>');
+  if(keptAsPrinted(v))badges.push('<span class="badge badge-kept">Kept as printed</span>'); // B7 (7-3)
   if(v.hasOdometerIssue)badges.push('<span class="badge badge-warn">Odo anomaly</span>');
   if(v.isHighSpend)badges.push(`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`);
   if(v.hasCompetitor)badges.push(`<span class="badge badge-comp">${svgIcon('gas-station')}Competitor fill</span>`);
@@ -6627,10 +6730,14 @@ function renderVehicleBlock(v,vi,noRate){
   return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span>${alsoPrintedHtml(v.alsoPrinted)}<div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
 }
 
+// B7 (7-3): a manager's "Keep as printed" (plateChoice how 'new vehicle' — the
+// Block 6 value — with review 'pending') shows "Kept as printed" until the
+// owner reviews it (7-4). The raw words "new vehicle" are never shown.
+function keptAsPrinted(v){return(v?.transactions||[]).some(t=>t?.plateChoice?.how==='new vehicle'&&t.plateChoice.review==='pending');}
 function renderVehicleTable(vehicles,noRate){
   const rows=vehicles.map(v=>v.readingsOnly
     ?`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td colspan="5" style="font-style:italic;color:var(--text3);">No fuel data this period — ${v.transactions.length} approved reading${v.transactions.length!==1?'s':''}</td><td class="vtd-flag">${v.hasOdometerIssue?svgIcon('alert-triangle'):''}</td></tr>`
-    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}${alsoPrintedHtml(v.alsoPrinted)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
+    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}${keptAsPrinted(v)?' <span class="badge badge-kept">Kept as printed</span>':''}${alsoPrintedHtml(v.alsoPrinted)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
   return`<table class="vehicles-table"><thead><tr><th>Plate</th><th>Fills</th><th>Total Litres</th><th>Total Spend</th><th>Avg Litres/Fill</th><th>Avg km/L</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -7221,8 +7328,12 @@ function csvCell(c){
 function exportCSV(){
   if(!currentReport){alert('No report loaded.');return;}
   // B6 6-11 (D5): the joined view, as on screen, + the plate each fill was printed as.
-  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','R/km','Competitor','Odometer Flag','Plate as printed']];
-  vehiclesWithDriverSubmissions().forEach(v=>{v.transactions.forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No',tx.driverSubmission?'':(tx.printedPlate||tx.plateAsRead||v.plate)]);});});
+  // B7 (7-3): + "Counted" (fills Yes; driver readings blank) and the month's
+  // not-counted fills ("No — Not our vehicle" / "No — Duplicate row").
+  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','R/km','Competitor','Odometer Flag','Plate as printed','Counted']];
+  vehiclesWithDriverSubmissions().forEach(v=>{v.transactions.forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No',tx.driverSubmission?'':(tx.printedPlate||tx.plateAsRead||v.plate),tx.driverSubmission?'':'Yes']);});});
+  ncOpenEntries(state.reports[activeReportIndex]).forEach(x=>{const f=x.fill;const pl=f.plateRead||f.plateAsRead||'';
+    rows.push([pl,f.date,f.merchant||'',f.odometer||'',f.litres,f.amount,'','',f.isCompetitor?'Yes':'No','No',f.plateAsRead||pl,'No — '+(NC_REASON[x.reason]||x.reason)]);});
   const csv=rows.map(r=>r.map(csvCell).join(',')).join('\n');
   const a=document.createElement('a');
   a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
@@ -7590,6 +7701,191 @@ function paClick(ev){
   if(act==='ask'){_paAsk=b.dataset.id;renderPlateAliases();}
   else if(act==='cancel'){_paAsk=null;renderPlateAliases();}
   else if(act==='forget')forgetPlateAlias(b.dataset.id);
+}
+
+// ── NOT COUNTED (CPK fuel fix B7 7-3) ───────────────────────────────────────
+// A month's fills kept OUT of its totals: "Not our vehicle" (the owner
+// excluded it at upload, 7-2) and "Duplicate row" (the extra copy of a row
+// printed twice, 7-3). Everyone sees the list; only the OWNER can Restore an
+// entry: the fill goes back into the month on its vehicle — with the same
+// odometer check as an upload — and the entry is kept, marked restored
+// (who / when): never deleted, never restored twice. Restore is a safe save:
+// the month is read fresh from the database, changed there, and written back
+// only if nobody changed it in between (updated_at); the fuel_reports trigger
+// writes the Change log entry.
+let _nc={period:'',ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',names:{},gen:0};
+const NC_REASON={'not our vehicle':'Not our vehicle',duplicate:'Duplicate row'};
+function ncEntries(rep){return Array.isArray(rep?.notCounted)?rep.notCounted:[];}
+function ncOpenEntries(rep){return ncEntries(rep).filter(x=>x&&x.fill&&!x.restored);}
+// The month's money tie-out (null when a statement in it printed no total).
+function monthTie(rep){
+  if(!rep||rep.scheduleTotal==null||!isFinite(Number(rep.scheduleTotal)))return null;
+  const c=x=>Math.round((Number(x)||0)*100);
+  const counted=(rep.vehicles||[]).reduce((s,v)=>s+(v.transactions||[]).filter(t=>!t.driverSubmission).reduce((a,t)=>a+c(t.amount),0),0)+c(rep.fees?.total);
+  const notC=ncEntries(rep).filter(x=>x&&!x.restored).reduce((s,x)=>s+c(x.fill?.amount)+c(x.fee?.amount),0);
+  const stmt=c(rep.scheduleTotal);
+  return{counted:counted/100,notCounted:notC/100,alreadySaved:0,statement:stmt/100,ok:counted+notC===stmt};
+}
+// Overview: "2 fills not counted · R4,000.00" under the Attention banner.
+function renderNotCountedLine(){
+  const el=document.getElementById('notCountedLine');if(!el)return;
+  const rep=state.reports[activeReportIndex],all=ncEntries(rep).filter(x=>x&&x.fill),open=ncOpenEntries(rep);
+  if(!all.length){el.classList.add('hidden');el.innerHTML='';return;}
+  const amt=open.reduce((s,x)=>s+(Number(x.fill.amount)||0),0);
+  el.innerHTML=`<button type="button" class="nc-line" onclick="openNotCounted()">${svgIcon('list')}${open.length?`${open.length} fill${open.length===1?'':'s'} not counted · ${escapeHtml(fmtRand(amt))}`:`Not counted: none left (${all.length} restored)`}</button>`;
+  el.classList.remove('hidden');
+}
+async function openNotCounted(){
+  const rep=state.reports[activeReportIndex];if(!rep)return;
+  _nc={period:reportPeriod(rep),ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',names:{},gen:_nc.gen+1};
+  const gen=_nc.gen;
+  document.getElementById('notCountedModal').style.display='flex';
+  const list=document.getElementById('ncList');
+  if(!list.__ncClick){
+    list.addEventListener('click',ncClick);
+    list.addEventListener('change',ev=>{if(ev.target?.dataset?.ncveh==null)return;_nc.veh=ev.target.value;_nc.odo=null;_nc.edit=false;_nc.err='';renderNotCounted();});
+    list.addEventListener('input',ev=>{if(ev.target?.dataset?.ncinput!=null)_nc.draft=ev.target.value;});
+    list.__ncClick=true;
+  }
+  renderNotCounted();
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    if(gen!==_nc.gen)return;
+    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_nc.names[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed login';});}
+  }catch(err){console.warn('[FleetDesk] not counted: names not read:',err);}
+  if(isOwner())await fetchFleetPlates(); // the vehicles a "not our vehicle" fill can go back on
+  if(gen===_nc.gen)renderNotCounted();
+}
+function closeNotCounted(){document.getElementById('notCountedModal').style.display='none';_nc.gen++;_nc.ask=-1;}
+// Where a restored fill goes: a duplicate back on its own vehicle; a "not our
+// vehicle" fill on the vehicle its printed plate matches (Block 6 rules), else
+// the owner chooses one (or keeps it as printed). Then the same odometer check
+// as an upload: a reading that doesn't fit needs Correct reading / Exclude reading.
+function ncPlan(rep,k){
+  const x=ncEntries(rep)[k];
+  if(!x||!x.fill||x.restored)return null;
+  const f=x.fill,printed=plateKey(f.plateAsRead||f.plateRead);
+  let vehPlate='',kept=false;
+  if(_nc.veh==='__kept__'&&printed){vehPlate=printed;kept=true;}
+  else if(_nc.veh){const v=fleetVehicles.find(y=>samePlate(y.plate,_nc.veh));vehPlate=v?v.plate:'';}
+  else if(x.reason==='duplicate')vehPlate=String(f.plateRead||printed||'');
+  else{const res=resolvePlate(String(f.plateAsRead||f.plateRead||''),plateKey(f.fleetNoRead),{vehicles:fleetVehicles,aliases:plateAliases});if(res.status==='match')vehPlate=res.plate;}
+  const fit=vehPlate?odometerFit(f,vehicleOdoHistory(vehPlate)):null;
+  return{x,f,printed,vehPlate,kept,fit,odo:_nc.odo,ready:!!vehPlate&&(fit.state!=='blocked'||!!_nc.odo)};
+}
+function renderNotCounted(){
+  const list=document.getElementById('ncList');if(!list)return;
+  const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
+  const rep=state.reports.find(r=>reportPeriod(r)===_nc.period);
+  const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
+  const who=id=>id?(_nc.names[id]||'a login'):'unknown';
+  const busOf=p=>{const v=fleetVehicles.find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
+  document.getElementById('ncTitleText').textContent=`Not counted — ${monthLabel(_nc.period)}`;
+  const tie=monthTie(rep);
+  document.getElementById('ncIntro').innerHTML=`Fills kept out of this month's totals.${owner?' Restore one to count it again.':' Only the owner can restore one.'}`+
+    (tie?`<div class="nc-tie${tie.ok?'':' up-tie-bad'}">${e(tieOutText(tie))}</div>`:'');
+  const btn=(act,label,k,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-nc="${act}"${k!=null?` data-k="${k}"`:''}${_nc.busy?' disabled':''}>${label}</button>`;
+  const row=(x,k)=>{
+    const f=x.fill||{},gone=!!x.restored,asking=owner&&_nc.ask===k&&!gone&&!!x.fill;
+    const main=x.fill?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateAsRead||f.plateRead||'no plate printed',f.fleetNoRead?'fleet no '+f.fleetNoRead:'',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(s=>`<span class="up-nw">${e(s)}</span>`).join(' · ')
+      :x.fee?`<span class="up-nw">admin fee ${e(x.fee.date||'')} · ${e(fmtRand(x.fee.amount))}</span>`:'';
+    const by=x.reason==='duplicate'?`Counted once by ${e(who(x.by))}`:`Excluded by ${e(who(x.by))}`;
+    let html=`<div class="pa-main"><span class="nc-tag">${e(NC_REASON[x.reason]||String(x.reason||''))}</span> ${main}</div>`+
+      `<div class="pa-sub">${by}${x.at?' · '+e(when(x.at)):''}</div>`+(gone?`<div class="pa-sub nc-restored">Restored by ${e(who(x.restored.by))} · ${e(when(x.restored.at))}</div>`:'');
+    if(asking){
+      const p=ncPlan(rep,k);
+      if(p&&!p.vehPlate){
+        const vs=fleetVehicles.slice().sort((u,w)=>plateKey(u.plate).localeCompare(plateKey(w.plate)));
+        html+=`<div class="up-mconf">Choose the vehicle this fill belongs to:<div class="pa-btns"><select data-ncveh="1" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>`+
+          vs.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+
+          (p.printed?`<option value="__kept__">${e(`Keep as printed (${p.printed}) — not added to the vehicle list`)}</option>`:'')+`</select>${btn('cancel','Cancel')}</div></div>`;
+      }else if(p){
+        const vl=p.kept?p.printed:busOf(p.vehPlate);
+        if(p.fit.state==='blocked'&&!p.odo){
+          const nr=p.fit.before||p.fit.after;
+          html+=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${vl}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div>`+
+            (_nc.edit?`<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-ncinput="1" value="${a(_nc.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('ouse','Use',k,true)}${btn('oedit0','Cancel')}</div>`
+              :`<div class="pa-btns">${btn('oedit','Correct reading')}${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>`)+
+            (_nc.err?`<div class="up-mbad">${e(_nc.err)}</div>`:'')+'</div>';
+        }else{
+          const note=p.odo?.how==='excluded'?'Reading excluded — the amount is still counted.':p.odo?.how==='corrected'?`Corrected to ${fmtKm(p.odo.value)} km (printed ${fmtKm(f.odometer)} km kept).`:'';
+          html+=`<div class="up-mconf">${e(`Restore this ${fmtRand(f.amount)} fill to ${monthLabel(_nc.period)} on ${vl}? It will be counted again; this record is kept.`)}`+
+            (note?`<div class="pa-sub">${e(note)} ${btn('oundo','Undo')}</div>`:'')+
+            `<div class="pa-btns">${btn('go','Restore',k,true)}${btn('cancel','Cancel')}</div>${_nc.err?`<div class="up-mbad">${e(_nc.err)}</div>`:''}</div>`;
+        }
+      }
+    }
+    const act=owner&&!gone&&x.fill&&!asking?`<div>${btn('ask','Restore',k)}</div>`:'';
+    return`<div class="pa-row${gone?' pa-gone':''}"><div>${html}</div>${act}</div>`;
+  };
+  const all=ncEntries(rep);
+  list.innerHTML=(!rep?'<div class="pa-note">This month is no longer here.</div>':all.length?all.map(row).join(''):'<div class="pa-note">Nothing is kept out of this month.</div>');
+}
+function ncClick(ev){
+  const b=ev.target?.closest?.('[data-nc]');if(!b||_nc.busy)return;
+  const act=b.dataset.nc,k=Number(b.dataset.k);
+  if(act==='ask'){if(!isOwner())return;_nc.ask=k;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.draft='';_nc.err='';}
+  else if(act==='cancel'){_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.err='';}
+  else if(act==='oex'){_nc.odo={how:'excluded'};_nc.err='';}
+  else if(act==='oedit'){_nc.edit=true;_nc.err='';}
+  else if(act==='oedit0'){_nc.edit=false;_nc.err='';}
+  else if(act==='oundo'){_nc.odo=null;_nc.edit=false;_nc.err='';}
+  else if(act==='ouse'){
+    // A corrected reading must fit this vehicle's other readings.
+    const rep=state.reports.find(r=>reportPeriod(r)===_nc.period),p=ncPlan(rep,_nc.ask);
+    const v=Math.round(Number(_nc.draft));
+    if(!p||!(v>0)||v>9999999)_nc.err='Type the reading in km (numbers only).';
+    else{const fit=odometerFit({...p.f,odometer:v},vehicleOdoHistory(p.vehPlate));
+      if(fit.state!=='ok')_nc.err=`${v.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+      else{_nc.odo={how:'corrected',value:v};_nc.edit=false;_nc.err='';}}
+  }
+  else if(act==='go'){restoreNotCounted(k);return;}
+  renderNotCounted();
+}
+async function restoreNotCounted(k){
+  if(_nc.busy||!isOwner())return false;
+  const period=_nc.period,local=state.reports.find(r=>reportPeriod(r)===period),p=ncPlan(local,k);
+  if(!p||!p.ready)return false;
+  const fail=t=>{_nc.busy=false;_nc.err=t;renderNotCounted();return false;};
+  const stale='This month changed since you opened it. Reload the page, then try again. Nothing was restored.';
+  if(loadDirtyPeriods().includes(period))return fail("This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was restored.");
+  _nc.busy=true;_nc.err='';renderNotCounted();
+  const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&select=period,report,updated_at`,{headers:h});
+    if(!res.ok){markDenied(res.status);return fail('Could not read this month. Nothing was restored — please try again.');}
+    const rows=await res.json().catch(()=>null);
+    if(!Array.isArray(rows)||rows.length!==1||!rows[0]?.report||!rows[0].updated_at)return fail(stale);
+    const rep=rows[0].report,ex=ncEntries(rep)[k];
+    // The same entry, still not restored, in the cloud copy.
+    if(!ex||ex.restored||JSON.stringify(ex)!==JSON.stringify(ncEntries(local)[k]))return fail(stale);
+    const by={by:getAuthUserId()||'',at:new Date().toISOString()};
+    const{plateRead,uploadKey,...f}=ex.fill;
+    if(p.kept)f.plateChoice={how:'kept as printed',...by};
+    if(p.odo?.how==='excluded'){f.odometerAsRead=Number(f.odometer)||0;f.odometer=0;f.odoChoice={how:'excluded',...by};}
+    if(p.odo?.how==='corrected'){f.odometerAsRead=Number(f.odometer)||0;f.odometer=p.odo.value;f.odoChoice={how:'corrected',...by};}
+    f.restored={...by};
+    rep.vehicles=Array.isArray(rep.vehicles)?rep.vehicles:[];
+    const vi=rep.vehicles.findIndex(v=>samePlate(v.plate,p.vehPlate));
+    if(vi>=0){rep.vehicles[vi].transactions.push(f);rep.vehicles[vi].transactions.sort((u,w)=>parseDateStr(u.date)-parseDateStr(w.date));}
+    else rep.vehicles.push({plate:p.vehPlate,transactions:[f]});
+    ex.restored={...by};
+    const fa=rep.vehicles.reduce((s,v)=>s+(Number(v.totalAmount)||0),0)/rep.vehicles.length;
+    rep.vehicles=rep.vehicles.map(v=>computeVehicleStats(v,fa));
+    const pr=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&updated_at=eq.${encodeURIComponent(rows[0].updated_at)}&select=period`,{
+      method:'PATCH',headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({report:rep})});
+    if(!pr.ok){markDenied(pr.status);return fail('Could not restore it. Nothing was changed — please try again.');}
+    // return=representation: 0 rows back = someone changed the month first (204 lies).
+    const back=await pr.json().catch(()=>null);
+    if(!Array.isArray(back)||back.length!==1){noteDenied();return fail(stale);}
+    const idx=state.reports.findIndex(r=>reportPeriod(r)===period);
+    if(idx>=0)state.reports[idx]=rep;
+    saveStorage(state);
+    console.log('[FleetDesk] Not-counted fill restored');
+    _nc.busy=false;_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;
+    renderDashboard();renderNotCounted();
+    return true;
+  }catch(err){console.error('[FleetDesk] restore failed:',err);return fail('Could not restore it. Nothing was changed — please try again.');}
 }
 
 // ── LOAD BUS LIST (CPK fuel fix B6 6-10, Owner only) ────────────────────────
@@ -8745,19 +9041,21 @@ async function fetchFleetPlates(){
 // B6 (6-6): the plateMatch setting for "Check before saving", read fresh at
 // each upload (vehicle list + live aliases + who is uploading). A vehicle's
 // odometer history = its fills in the saved reports + approved readings.
+// A vehicle's odometer history for the odometer checks (upload and Restore):
+// its saved fills + approved driver readings. B6 6-11: by vehicle — fills
+// saved under its old plates count too.
+function vehicleOdoHistory(plate){
+  const k=plateKey(canonPlate(plate));
+  const fills=(state.reports||[]).flatMap(r=>(r.vehicles||[]).filter(v=>plateKey(canonPlate(v.plate))===k).flatMap(v=>v.transactions||[]))
+    .filter(t=>!t.driverSubmission&&Number(t.odometer)>0).map(t=>({date:t.date,odometer:Number(t.odometer)}));
+  const reads=(approvedData||[]).filter(n=>n.status==='approved'&&plateKey(canonPlate(n.plate))===k&&Number(n.odometer)>0)
+    .map(n=>({date:fmtDDMMYYYY(n.created_at),odometer:Number(n.odometer),createdAt:n.created_at}));
+  return[...fills,...reads];
+}
 async function loadPlateMatch(){
   const[vehOk]=await Promise.all([fetchFleetPlates(),fetchPlateAliases()]);
   await profileReady;
-  // B6 6-11: by vehicle — fills saved under its old plates count too.
-  const historyOf=plate=>{
-    const k=plateKey(canonPlate(plate));
-    const fills=(state.reports||[]).flatMap(r=>(r.vehicles||[]).filter(v=>plateKey(canonPlate(v.plate))===k).flatMap(v=>v.transactions||[]))
-      .filter(t=>!t.driverSubmission&&Number(t.odometer)>0).map(t=>({date:t.date,odometer:Number(t.odometer)}));
-    const reads=(approvedData||[]).filter(n=>n.status==='approved'&&plateKey(canonPlate(n.plate))===k&&Number(n.odometer)>0)
-      .map(n=>({date:fmtDDMMYYYY(n.created_at),odometer:Number(n.odometer),createdAt:n.created_at}));
-    return[...fills,...reads];
-  };
-  return{loaded:vehOk,vehicles:fleetVehicles,aliases:plateAliases,historyOf,isOwner:isOwner(),userId:getAuthUserId()||'',at:new Date().toISOString()};
+  return{loaded:vehOk,vehicles:fleetVehicles,aliases:plateAliases,historyOf:vehicleOdoHistory,isOwner:isOwner(),userId:getAuthUserId()||'',at:new Date().toISOString()};
 }
 
 // B6 (6-7): the owner's confirmed "Remember" choices -> plate_aliases. Only
@@ -11879,8 +12177,20 @@ initApp();
       <div class="cl-title" id="paTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-arrows-exchange"/></svg>Plate aliases</div>
       <button type="button" class="cl-close" onclick="closePlateAliases()" aria-label="Close">×</button>
     </div>
-    <div class="cl-banner pa-intro">Plates the app matches to a vehicle by itself. Forget one and future uploads ask again. Fills already saved are not changed.</div>
+    <div class="cl-banner pa-intro">Plates the app matches to a vehicle by itself. Forget one and future uploads ask again.</div>
     <div class="cl-list" id="paList"></div>
+  </div>
+</div>
+
+<!-- NOT COUNTED MODAL (CPK fuel fix B7 7-3) — Change log pattern; Restore is owner only -->
+<div id="notCountedModal" class="cl-overlay" onclick="closeNotCounted()">
+  <div class="cl-card pa-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="ncTitle">
+    <div class="cl-header">
+      <div class="cl-title" id="ncTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-list"/></svg><span id="ncTitleText">Not counted</span></div>
+      <button type="button" class="cl-close" onclick="closeNotCounted()" aria-label="Close">×</button>
+    </div>
+    <div class="cl-banner pa-intro" id="ncIntro"></div>
+    <div class="cl-list" id="ncList"></div>
   </div>
 </div>
 
