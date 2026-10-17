@@ -751,6 +751,10 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-mrem { display:flex; align-items:flex-start; gap:6px; margin-top:8px; font-weight:700; color:var(--text); overflow-wrap:anywhere; cursor:pointer; }
 .up-mrem input { margin-top:2px; flex-shrink:0; }
 .up-mconf { margin-top:6px; padding:8px 10px; border-radius:8px; background:var(--amber-light); border:1px solid var(--amber-border); color:var(--text); overflow-wrap:anywhere; }
+/* B7 (7-2): flagged odometer readings + the no-km box */
+.up-oin { width:120px; max-width:100%; padding:5px 8px; border:1.5px solid #CED4DA; border-radius:6px; font-family:var(--font); font-size:12px; }
+.up-nk summary { font-weight:700; color:var(--text); cursor:pointer; overflow-wrap:anywhere; }
+.up-nk-row { margin-top:6px; padding-top:6px; border-top:1px solid var(--border); overflow-wrap:anywhere; }
 @media (max-width:600px) {
   .up-overlay { padding:0; }
   .up-card { max-width:none; max-height:none; height:100%; border-radius:0; }
@@ -3919,6 +3923,8 @@ function odoFlags(fills,{vehicles=[],historyOf=()=>[]}={}){
       if(res.state!=='blocked')return out;
     }
     out.state='misfit';out.reason=res.reason;out.near=res.before||res.after;
+    // Blocked by a reading on the same day (no other day to name): that one.
+    if(!out.near){const s=(out.tie&&inMain?r.alt:r.run).find(p=>p!==f&&p.date===f.date);if(s)out.near={odometer:Number(s.odometer),date:s.date};}
     for(const v of vs){
       if(v.key===k)continue;
       const vr=runOf(v.key,v.plate);
@@ -4073,6 +4079,8 @@ function finaliseAndSave(reportData,uploadIds){
         ex.vehicles[ei].transactions.sort((a,b)=>parseDateStr(a.date)-parseDateStr(b.date));
       }else{ex.vehicles.push(nv);}
     });
+    // B7 (7-2): fills kept as not counted join the month's list (never dropped).
+    if(reportData.notCounted?.length)ex.notCounted=[...(ex.notCounted||[]),...reportData.notCounted];
     if(reportData.sources)ex.sources=[...new Set([...(ex.sources||[]),...reportData.sources])];
     ex.filename=(ex.filename||'')+' + '+reportData.filename;
     const fa=ex.vehicles.reduce((s,v)=>s+v.totalAmount,0)/ex.vehicles.length;
@@ -5260,9 +5268,12 @@ async function showFreightPreview(file,wb,sheetName){
       onSave:async(saveFills,sum)=>{
         if(!await addNewVehicles(sum?.newVehicles))return;
         if(!await addPlateAliases(sum?.aliases))return;
+        // B7 (7-2): "not our vehicle" fills saved as not counted, ids recorded.
+        const nc=(sum?.notCounted||[]).map(x=>x.fill?{...x,fill:(({uploadKey,...f})=>f)(x.fill)}:x);
         finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
-          scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f))},
-          {freight:saveFills.map(f=>f.uploadKey).filter(Boolean)});
+          scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f)),
+          ...(nc.length?{notCounted:nc}:{})},
+          {freight:[...saveFills,...(sum?.notCounted||[]).filter(x=>x.fill).map(x=>x.fill)].map(f=>f.uploadKey).filter(Boolean)});
       }
     });
 }
@@ -5301,12 +5312,17 @@ async function showFreightPreview(file,wb,sheetName){
 // returns {source,how,filename,ownMonth,totals,notCounted,info,items,blocks,fills}
 //   items  [{id,kind,text,required,fill|fills}]: kind 'plate' (Save waits for
 //          a choice), 'gap' (Save waits for "A statement in between is still
-//          to come"), 'period' (blocks saving), 'odometer' (optional, Block 7).
+//          to come"), 'period' (blocks saving), 'odo' (B7: an odometer reading
+//          that doesn't fit its vehicle — Save waits for a decision), 'nokm'
+//          (B7: one box listing the fills with no odometer; never blocks).
 //          Plates that don't match come from previewSummary (live).
 //   blocks [text] — why Save is off whatever is chosen
+// PREVIEW_SKIP = "Exclude fill (not our vehicle)" since B7 (7-2): OWNER only;
+// the fill is never dropped — it is saved in the report's notCounted list
+// (who / when) and its upload id is recorded.
 const PREVIEW_SKIP='__skip__',PREVIEW_GAP='__gap__';
-// B6 (6-6) plate items: "New vehicle" for the whole item; per fill "Save
-// without its odometer" (owner only, safe match only).
+// B6 (6-6) plate items: "New vehicle" for the whole item; per fill "Exclude
+// reading" (was "Save without its odometer"; owner only, safe match only).
 const PREVIEW_NEW='__new__',PREVIEW_NOODO='__noodo__';
 // Splits a preview's new fills by plate match (see plateMatch above).
 // -> {sure: fills to save as they are, items: [{key, typed, fleet, fills, res,
@@ -5389,11 +5405,11 @@ function buildUploadPreview(input){
     if(chain.refuse)blocks.push(chain.refuse);
   }
   // B6 (6-6): plate match against the vehicle list (+ remembered aliases).
-  let saveFills=fills,match=null;
+  let saveFills=fills,match=null,unsureFills=[];
   if(plateMatch){
     if(!plateMatch.loaded)blocks.push("The vehicle list could not be loaded, so plates can't be checked. Nothing can be saved — please try again.");
     const sp=plateMatchSplit(fills,plateChoices,plateMatch);
-    saveFills=sp.sure;
+    saveFills=sp.sure;unsureFills=sp.items.flatMap(g=>g.fills);
     sp.items.forEach(g=>items.push({id:id(),kind:'match',required:true,typed:g.typed,fleet:g.fleet,fills:g.fills,res:g.res,
       preset:g.preset,ref:g.ref,text:g.reason||(g.preset?`remembered: ${g.typed} = ${g.preset.plate}`:g.res.why)}));
     if(sp.inactive)info.push(`${sp.inactive} fill${sp.inactive===1?'':'s'} on vehicles switched off — saved on them`);
@@ -5403,6 +5419,12 @@ function buildUploadPreview(input){
     match={isOwner:!!plateMatch.isOwner,userId:plateMatch.userId||'',at:plateMatch.at||'',vehicles:plateMatch.vehicles||[],
       aliases:plateMatch.aliases||[],source:String(source||'').toLowerCase(),
       historyOf:p=>[...hist(p),...saveFills.filter(f=>samePlate(f.plateRead,p))]};
+    // B7 (7-2): every sure fill's odometer against its vehicle (odoFlags).
+    // A misfit is an item Save waits for; the printed reading is never changed
+    // without a decision.
+    odoFlags(saveFills,{vehicles:match.vehicles,historyOf:hist}).forEach(fl=>{
+      if(fl.state==='misfit')items.push({id:id(),kind:'odo',required:true,fill:fl.fill,flag:fl});
+    });
   }else plateChoices.forEach(c=>items.push({id:id(),kind:'plate',required:true,text:c.reason,fill:c.fill,ref:c.ref||''}));
   const groups=plateCheck?.groups||[];
   groups.forEach(g=>items.push({id:id(),kind:'plate',required:true,fills:g.fills,fees:g.fees,sums:g.sums,
@@ -5414,9 +5436,15 @@ function buildUploadPreview(input){
     all.filter(f=>monthOf(f)!==ownMonth&&!(prevMonthOk&&monthOf(f)===prevMonth)).forEach(f=>
       items.push({id:id(),kind:'period',required:true,fill:f,text:`dated ${f.date} — outside ${monthLabel(ownMonth)}`}));
   }
-  // A reversal row (negative litres) never has an odometer reading — not an item.
-  all.filter(f=>Number(f.litres)>0&&!(Number(f.odometer)>0)).forEach(f=>
-    items.push({id:id(),kind:'odometer',required:false,fill:f,text:'no odometer reading (checked in a later update)'}));
+  // B7 (7-2): ONE box for the fills with no odometer (a reversal row, negative
+  // litres, never has one — not listed). Never blocks Save. Sure fills come
+  // first: only they can get a typed reading (owner), their vehicle is known.
+  const noKm=f=>Number(f.litres)>0&&!(Number(f.odometer)>0);
+  const sureNoKm=match?saveFills.filter(noKm):[];
+  const restNoKm=match?[...unsureFills,...groups.flatMap(g=>g.fills)].filter(noKm):all.filter(noKm);
+  const nk=[...sureNoKm,...restNoKm];
+  if(nk.length)items.push({id:id(),kind:'nokm',required:false,fills:nk,typeable:sureNoKm.length,
+    text:`${nk.length} fill${nk.length===1?'':'s'} without an odometer reading · amounts still counted`});
   if(alreadySaved>0)nc.unshift(`${alreadySaved} already saved, not counted`);
   if(totals.state==='fail')blocks.push("The totals don't match the statement. Nothing can be saved — please upload the file again.");
   if(!plateCheck&&mismatches.length)blocks.push(MISMATCH_BLOCK);
@@ -5438,7 +5466,8 @@ function matchItemState(item,choices,match){
   const c=item.id in choices?choices[item.id]:(item.preset||undefined);
   const fl=item.fills.map(f=>({fill:f,fit:null,action:'save'}));
   if(c===undefined)return{state:'open',plate:'',safe:false,fills:fl,blocked:0};
-  if(c===PREVIEW_SKIP)return{state:'skip',plate:'',safe:false,fills:fl.map(x=>({...x,action:'skip'})),blocked:0};
+  // B7 (7-2): "Exclude fill (not our vehicle)" is the owner's only.
+  if(c===PREVIEW_SKIP)return match?.isOwner?{state:'skip',plate:'',safe:false,fills:fl.map(x=>({...x,action:'skip'})),blocked:0}:{state:'open',plate:'',safe:false,fills:fl,blocked:0};
   if(c===PREVIEW_NEW){
     // A plate must have been printed to keep it as a new vehicle.
     if(!plateKey(item.typed))return{state:'open',plate:'',safe:false,fills:fl,blocked:0};
@@ -5451,7 +5480,7 @@ function matchItemState(item,choices,match){
   let blocked=0;
   const fills=fl.map((x,k)=>{
     const per=choices[item.id+'#'+k];
-    if(per===PREVIEW_SKIP)return{...x,action:'skip'};
+    if(per===PREVIEW_SKIP&&match?.isOwner)return{...x,action:'skip'};
     const fit=odometerFit(x.fill,hist);
     if(fit.state!=='blocked')return{...x,fit,action:'save'};
     if(per===PREVIEW_NOODO&&match?.isOwner&&safe)return{...x,fit,action:'noodo'};
@@ -5473,8 +5502,8 @@ function aliasFor(item,st,match,choices){
   if(c?.how==='remembered')return null;
   const typed=plateKey(item.typed),chosen=plateKey(st.plate),fleet=plateKey(item.fleet);
   if(!typed)return null; // no plate printed: nothing to remember
-  if(st.fills.some(x=>x.action==='noodo'))return{why:'not together with "Save without its odometer"'};
-  if(!st.fills.some(x=>x.action==='save'))return null; // every fill skipped
+  if(st.fills.some(x=>x.action==='noodo'))return{why:'not together with "Exclude reading"'};
+  if(!st.fills.some(x=>x.action==='save'))return null; // every fill excluded
   const vs=match.vehicles||[];
   const own=vs.find(v=>plateKey(v.plate)===typed);
   const fv=fleet?vs.filter(v=>plateKey(v.fleet_no)===fleet):[];
@@ -5506,11 +5535,22 @@ function previewSummary(preview,choices={}){
   const out=[...preview.fills],fees=[];
   // Live per-plate check: a chosen plate gets the group's fills + fees.
   const sums=preview.plateSums?Object.fromEntries(Object.entries(preview.plateSums).map(([p,s])=>[p,{...s}])):null;
+  // B7 (7-2): every decision is saved with who / when; a MANAGER's is flagged
+  // for the owner's "Pending review". "Exclude fill (not our vehicle)" (owner
+  // only) never drops a fill: it goes to notCounted, saved with the report.
+  const m=preview.match,owner=!!m?.isOwner,by={by:m?.userId||'',at:m?.at||''},review=owner?{}:{review:'pending'};
+  const notCounted=[];
+  const exclude=f=>notCounted.push({reason:'not our vehicle',fill:f,...by});
   let open=0,skipped=0;
   preview.items.filter(i=>i.kind==='plate').forEach(i=>{
     const c=choices[i.id];
     if(!c){open++;return;}
-    if(c===PREVIEW_SKIP){skipped++;return;}
+    if(c===PREVIEW_SKIP){
+      if(!owner){open++;return;}
+      skipped++;(i.fills||[i.fill]).forEach(exclude);
+      (i.fees||[]).forEach(fee=>notCounted.push({reason:'not our vehicle',fee:{date:fee.date,amount:fee.amount},...by}));
+      return;
+    }
     const plate=plateKey(c);
     (i.fills||[i.fill]).forEach(f=>out.push({...f,plateRead:plate}));
     (i.fees||[]).forEach(f=>fees.push({plate,date:f.date,amount:f.amount}));
@@ -5531,24 +5571,51 @@ function previewSummary(preview,choices={}){
       const{label,...row}=st.remember;aliases.push(row);
     }
     if(st.state==='open'){open++;return;}
-    const by={by:preview.match?.userId||'',at:preview.match?.at||''};
     if(st.state==='new'){
-      i.fills.forEach(f=>out.push({...f,plateRead:st.plate,plateChoice:{how:'new vehicle',...by}}));
+      // Manager: "Keep as printed" goes on the owner's Pending review.
+      i.fills.forEach(f=>out.push({...f,plateRead:st.plate,plateChoice:{how:'new vehicle',...by,...review}}));
       // Owner: the plate joins the vehicle list (switched off). Manager: saved
       // under the printed plate, no vehicle added.
       if(preview.match?.isOwner&&!newVehicles.some(v=>v.plate===st.plate))newVehicles.push({plate:st.plate,fleet_no:i.fleet||''});
       return;
     }
     st.fills.forEach(x=>{
-      if(x.action==='skip'){skipped++;return;}
+      if(x.action==='skip'){skipped++;exclude(x.fill);return;}
       if(x.action==='blocked'){odoBlocked++;return;}
       const how=(i.id in choices?choices[i.id]:i.preset)?.how||'picked';
       // The chosen vehicle's stored spelling (st.plate comes from the vehicle list).
       const f={...x.fill,plateRead:st.plate,plateChoice:{how,...by}};
-      // Set aside: CPK and odometer history use `odometer` (0 = none); the
-      // printed reading stays as odometerAsRead for Block 7 / the fuel check.
-      if(x.action==='noodo'){f.odometerAsRead=f.odometer;f.odometer=0;f.plateChoice.odometerSetAside=true;}
+      // "Exclude reading" (owner, safe match): CPK and odometer history use
+      // `odometer` (0 = none); the printed reading stays as odometerAsRead.
+      if(x.action==='noodo'){f.odometerAsRead=f.odometer;f.odometer=0;f.odoChoice={how:'excluded',...by};}
       out.push(f);
+    });
+  });
+  // B7 (7-2): flagged odometer readings (sure fills) — Save waits for each.
+  let odoOpen=0;const odoStates={};
+  preview.items.filter(i=>i.kind==='odo').forEach(i=>{
+    const st=odoItemState(i,choices,m);
+    odoStates[i.id]=st;
+    if(st.state==='open'){odoOpen++;return;}
+    const k=out.indexOf(i.fill),f=i.fill;
+    if(k<0)return;
+    if(st.state==='excluded')out[k]={...f,odometer:0,odometerAsRead:f.odometer,odoChoice:{how:'excluded',...(st.bulk?{bulk:true}:{}),...by,...review}};
+    else if(st.state==='corrected')out[k]={...f,odometer:st.value,odometerAsRead:f.odometer,odoChoice:{how:'corrected',...by}};
+    else if(st.state==='moved')out[k]={...f,plateRead:st.plate,plateChoice:{how:'moved',from:f.plateRead,...by,...review}};
+  });
+  // B7 (7-2): readings the owner typed in the no-km box (must fit; never blocks).
+  const nokmStates={};
+  preview.items.filter(i=>i.kind==='nokm').forEach(i=>{
+    nokmStates[i.id]=i.fills.map((f,k)=>{
+      const raw=choices[i.id+'#t'+k];
+      if(raw==null||raw===''||!owner||k>=i.typeable)return{state:'none'};
+      const v=Math.round(Number(raw));
+      if(!(v>0)||v>9999999)return{state:'bad',err:'Type the reading in km (numbers only).'};
+      const fit=odometerFit({...f,odometer:v},(m?.historyOf?m.historyOf(f.plateRead):[]).filter(h=>h!==f));
+      if(fit.state==='blocked')return{state:'bad',err:`${v.toLocaleString('en-US')} km doesn't fit: ${fit.reason}`};
+      const kk=out.indexOf(f);
+      if(kk>=0)out[kk]={...f,odometer:v,odometerAsRead:Number(f.odometer)||0,odoChoice:{how:'typed',...by}};
+      return{state:'typed',value:v,fit};
     });
   });
   // Trojan balance gaps: Save waits until each is confirmed as "still to come".
@@ -5567,23 +5634,56 @@ function previewSummary(preview,choices={}){
   const counts={fills:out.length,litres:r2(out.reduce((s,f)=>s+n(f.litres),0)),amount:r2(out.reduce((s,f)=>s+n(f.amount),0)),
     vehicles:new Set(out.map(f=>plateKey(f.plateRead)).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
-  if(odoBlocked)blocks.push(`${odoBlocked} fill${odoBlocked===1?" doesn't":"s don't"} fit the chosen vehicle's odometer — skip ${odoBlocked===1?'it':'them'} or choose another vehicle.`);
-  const why=[...blocks,open?`Choose a vehicle or "Skip this fill" for ${open} item${open===1?'':'s'} to check.`:'',
+  if(odoBlocked)blocks.push(`${odoBlocked} fill${odoBlocked===1?" doesn't":"s don't"} fit the chosen vehicle's odometer — choose another vehicle${owner?', or exclude the reading or the fill':''}.`);
+  const why=[...blocks,open?`Choose a vehicle for ${open} item${open===1?'':'s'} to check.`:'',
+    odoOpen?`Decide ${odoOpen} flagged odometer reading${odoOpen===1?'':'s'}.`:'',
     gapOpen?`Say whether a statement in between is still to come (${gapOpen} balance gap${gapOpen===1?'':'s'}).`:'',
-    !blocks.length&&!open&&!gapOpen&&!out.length?'Nothing to save.':''].filter(Boolean).join(' ');
-  // Still to check: open plate choices + balance gaps + a sheet still to pick.
-  const pending=open+gapOpen+preview.items.filter(i=>i.kind==='sheet').length;
+    // B7 (7-2): every fill excluded as "not our vehicle" -> say so (Save stays off).
+    !blocks.length&&!open&&!odoOpen&&!gapOpen&&!out.length?(notCounted.length?'Every fill is excluded — nothing to save. Press Cancel.':'Nothing to save.'):''].filter(Boolean).join(' ');
+  // Still to check: open plate choices + flagged readings + balance gaps + a sheet still to pick.
+  const pending=open+odoOpen+gapOpen+preview.items.filter(i=>i.kind==='sheet').length;
   // How many things block saving: each outside-the-month fill and each plate
   // that doesn't match counts once; every other reason (totals, note, nothing
   // new …) counts once.
   const periodN=preview.items.filter(i=>i.kind==='period').length;
   const staticMism=!preview.plateSums&&(preview.mismatches||[]).length?1:0;
-  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+odoBlocked+(!blocks.length&&!open&&!gapOpen&&!out.length?1:0);
+  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+odoBlocked+(!blocks.length&&!open&&!odoOpen&&!gapOpen&&!out.length?1:0);
   // The badge shows only what the list shows: outside-the-month fills,
   // plates that don't match and fills whose odometer doesn't fit. Other
   // reasons (nothing new, totals, a note) are explained by the footer.
   const blockingListed=periodN+mismatches.length+odoBlocked;
-  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates,aliases};
+  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates,aliases,
+    notCounted,odoOpen,odoStates,nokmStates};
+}
+// B7 (7-2): where a flagged odometer item ('odo') stands. choices[item.id] =
+//   {how:'excluded', bulk?}              "Exclude reading" / "Exclude all N readings"
+//   {how:'corrected', value}             "Correct reading" — OWNER only, must fit
+//   {how:'moved', plate}                 another vehicle — only for a possible
+//                                        match, odometer checked there (no Remember)
+// -> {state:'open'|'excluded'|'corrected'|'moved', bulk, value, plate, err}
+function odoItemState(item,choices,match){
+  const c=choices[item.id],f=item.fill;
+  if(!c)return{state:'open'};
+  if(c.how==='excluded')return{state:'excluded',bulk:!!c.bulk};
+  // The vehicle's readings without this fill (its own printed reading is the one in doubt).
+  const histOf=p=>(match?.historyOf?match.historyOf(p):[]).filter(h=>h!==f);
+  if(c.how==='corrected'){
+    if(!match?.isOwner)return{state:'open'};
+    const v=Math.round(Number(c.value));
+    if(!(v>0)||v>9999999)return{state:'open',err:'Type the reading in km (numbers only).'};
+    const fit=odometerFit({...f,odometer:v},histOf(f.plateRead));
+    if(fit.state!=='ok')return{state:'open',err:`${v.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`};
+    return{state:'corrected',value:v};
+  }
+  if(c.how==='moved'){
+    if(!item.flag?.suggest)return{state:'open'};
+    const v=(match?.vehicles||[]).find(x=>samePlate(x.plate,c.plate));
+    if(!v||samePlate(v.plate,f.plateRead))return{state:'open'};
+    const fit=odometerFit(f,histOf(v.plate));
+    if(fit.state==='blocked')return{state:'open',err:`It doesn't fit ${v.plate} either: ${fit.reason}`};
+    return{state:'moved',plate:v.plate,fit};
+  }
+  return{state:'open'};
 }
 
 // CPK fuel fix B4: draws the "Check before saving" screen for a preview from
@@ -5597,6 +5697,8 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   const old=document.getElementById('uploadPreview');
   if(old){old.__close?.();old.remove();}
   const e=escapeHtml,a=escAttr,choices={};
+  // B7 (7-2): readings typed but not yet used (kept across redraws); the no-km box open or not.
+  const drafts={};let nkOpen=false;
   let locked=false;
   const plates=[...new Set(vehicles.map(plateKey).filter(Boolean))].sort();
   // Each part on one line (a number never splits); the line wraps between parts.
@@ -5604,7 +5706,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
-  const order={sheet:-1,gap:-0.5,plate:0,match:0,period:2,odometer:3};
+  const order={sheet:-1,gap:-0.5,plate:0,match:0,odo:1,period:2,nokm:3};
   const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
   // B6 (6-6): a plate match item — drawn by refresh(), since it changes with
   // the choice: candidates (best one as one tap only when safe) + every
@@ -5630,12 +5732,13 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
         (best?cands.filter(c=>c!==best):[]).map(c=>`<option value="${a(c.plate)}">${e(c.plate)} — ${e(c.reason)}</option>`).join('')+
         allVeh.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+
         (newOpt?`<option value="${a(PREVIEW_NEW)}">${e(newOpt)}</option>`:'')+
-        `<option value="${a(PREVIEW_SKIP)}">Skip ${n===1?'this fill':'these fills'}</option></select>`;
+        // B7 (7-2): replaces "Skip"; owner only, the fills are kept as not counted.
+        (owner?`<option value="${a(PREVIEW_SKIP)}">Exclude ${n===1?'fill':'fills'} (not our vehicle)</option>`:'')+'</select>';
       return head+i.fills.slice(0,2).map(mLine).join('')+(n>2?`<div class="up-item-why">+ ${n-2} more</div>`:'')+why+
         (best?cand(best,true):cands.map(c=>cand(c,false)).join(''))+sel;
     }
-    if(st.state==='skip')return head+`<div class="up-item-why">Skipped — ${n===1?'this fill is':`these ${n} fills are`} not saved.</div>`+change;
-    if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, switched off, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles).`}</div>`+change;
+    if(st.state==='skip')return head+`<div class="up-item-why">Excluded — not our vehicle. ${n===1?'This fill is':`These ${n} fills are`} kept in the not-counted list, not counted.</div>`+change;
+    if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, switched off, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles). The owner will review it under Pending review.`}</div>`+change;
     // Chosen: printed vs chosen side by side, then each fill's odometer check.
     const v=mv.find(x=>samePlate(x.plate,st.plate))||{plate:st.plate,fleet_no:''};
     const f0=i.fills[0],last=st.fills.find(x=>x.fit)?.fit?.last;
@@ -5646,9 +5749,11 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const lines=st.fills.map((x,k)=>{
       const per=choices[i.id+'#'+k];
       const btn=(act,label)=>`<button type="button" class="up-mbtn" data-act="${act}" data-item="${a(i.id)}" data-k="${k}">${label}</button>`;
-      if(x.action==='blocked')return`<div class="up-mfill">${mLine(x.fill)}<div class="up-mbad">${e(x.fit.reason)}</div><div class="up-mbtns">${btn('fskip','Skip this fill')}${owner&&st.safe?btn('fnoodo','Save without its odometer'):''}</div></div>`;
-      if(per===PREVIEW_SKIP)return`<div class="up-mfill">${mLine(x.fill)}<div class="up-item-why">Skipped — not saved.</div><div class="up-mbtns">${btn('fundo','Undo')}</div></div>`;
-      if(x.action==='noodo')return`<div class="up-mfill">${mLine(x.fill)}<div class="up-mwarn">Saved without its odometer — set aside for a later check.</div><div class="up-mbtns">${btn('fundo','Undo')}</div></div>`;
+      // B7 (7-2): owner only — "Exclude reading" (safe match only, as before) or
+      // "Exclude fill (not our vehicle)"; a manager can only choose another vehicle.
+      if(x.action==='blocked')return`<div class="up-mfill">${mLine(x.fill)}<div class="up-mbad">${e(x.fit.reason)}</div>${owner?`<div class="up-mbtns">${st.safe?btn('fnoodo','Exclude reading'):''}${btn('fskip','Exclude fill (not our vehicle)')}</div>`:''}</div>`;
+      if(x.action==='skip')return`<div class="up-mfill">${mLine(x.fill)}<div class="up-item-why">Excluded — not our vehicle (kept in the not-counted list).</div><div class="up-mbtns">${btn('fundo','Undo')}</div></div>`;
+      if(x.action==='noodo')return`<div class="up-mfill">${mLine(x.fill)}<div class="up-mwarn">Reading excluded — the fuel amount is still counted.</div><div class="up-mbtns">${btn('fundo','Undo')}</div></div>`;
       return'';
     }).join('');
     const fits=st.fills.filter(x=>x.action==='save'&&x.fit?.state==='ok').length;
@@ -5670,8 +5775,51 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     }
     return head+cmp+sum+lines+remHtml+change;
   };
+  // B7 (7-2): "bus 501 (QQ11RRGP)" when the vehicle has a fleet no, else its plate.
+  const busOf=p=>{const v=mv.find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p||'no plate');};
+  // B7 (7-2): a flagged odometer reading (wording agreed with Greg, 17 Oct).
+  const renderOdo=(i,st)=>{
+    const f=i.fill,fl=i.flag,owner=!!preview.match?.isOwner;
+    const btn=(act,label,go)=>`<button type="button" class="up-mbtn${go?' up-mbtn-go':''}" data-act="${act}" data-item="${a(i.id)}">${label}</button>`;
+    const near=fl.near?` (nearest: ${fmtKm(fl.near.odometer)} km on ${fl.near.date})`:'';
+    const head=`<div class="up-mhead">Odometer reading flagged${st.state==='open'?'<span class="up-tag up-tag-off">Blocks saving</span>':''}</div>`;
+    const text=`<div class="up-item-why">${e(`${fmtKm(f.odometer)} km doesn't fit ${busOf(f.plateRead)}'s other readings${near}. The ${fmtRand(f.amount)} is still counted.`)}</div>`+mLine(f);
+    const undo=`<div class="up-mbtns">${btn('oundo','Undo')}</div>`;
+    if(st.state==='excluded')return head+text+`<div class="up-mwarn">Reading excluded — the ${e(fmtRand(f.amount))} is still counted. ${owner?'It will appear under Excluded readings.':'The owner will review it under Pending review.'}</div>`+undo;
+    if(st.state==='corrected')return head+text+`<div class="up-mok">✓ Corrected to ${e(fmtKm(st.value))} km (printed ${e(fmtKm(f.odometer))} km kept).</div>`+undo;
+    if(st.state==='moved')return head+text+`<div class="up-mok">✓ Moved to ${e(busOf(st.plate))} — its odometer fits there.</div>`+undo;
+    const err=st.err?`<div class="up-mbad">${e(st.err)}</div>`:'';
+    // A possible match is decided one by one: choose a vehicle (odometer checked
+    // there, no Remember) or exclude the reading.
+    if(fl.suggest){
+      const sv=mv.find(v=>samePlate(v.plate,fl.suggest));
+      const list=[sv,...allVeh.filter(v=>!samePlate(v.plate,fl.suggest)&&!samePlate(v.plate,f.plateRead))].filter(Boolean);
+      const sel=`<select data-oselect="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>`+
+        list.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+'</select>';
+      return head+text+`<div class="up-mwarn">${e(`Possible match: ${busOf(fl.suggest)}`)}</div>`+err+sel+`<div class="up-mbtns">${btn('oex','Exclude reading')}</div>`;
+    }
+    const editing=owner&&choices[i.id+'#edit'];
+    const edit=editing?`<div class="up-mbtns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-oinput="${a(i.id)}" value="${a(drafts[i.id]??'')}" placeholder="km" aria-label="Correct odometer reading">${btn('ouse','Use',true)}${btn('ocancel','Cancel')}</div>`:'';
+    return head+text+err+edit+(editing?'':`<div class="up-mbtns">${btn('oex','Exclude reading')}${owner?btn('oedit','Correct reading'):''}</div>`);
+  };
+  // B7 (7-2): the one box of fills with no odometer — never blocks Save; the
+  // owner may add a reading to a fill whose vehicle is known (it must fit).
+  const renderNokm=(i,sts)=>{
+    const owner=!!preview.match?.isOwner;
+    const rows=i.fills.map((f,k)=>{
+      const st=sts?.[k]||{state:'none'},key=i.id+'#t'+k;
+      const nb=(act,label,go)=>`<button type="button" class="up-mbtn${go?' up-mbtn-go':''}" data-act="${act}" data-item="${a(i.id)}" data-k="${k}">${label}</button>`;
+      let act='';
+      if(st.state==='typed')act=`<div class="up-mok">✓ ${e(fmtKm(st.value))} km added</div><div class="up-mbtns">${nb('nundo','Undo')}</div>`;
+      else if(owner&&k<i.typeable)act=`<div class="up-mbtns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-ninput="${a(key)}" value="${a(drafts[key]??'')}" placeholder="km" aria-label="Odometer reading">${nb('nuse','Add reading')}</div>${st.state==='bad'?`<div class="up-mbad">${e(st.err)}</div>`:''}`;
+      return`<div class="up-nk-row"><span class="up-nw">${e(busOf(f.plateRead))}</span> · <span class="up-nw">${e(f.date||'')}</span> · <span class="up-nw">${e(fmtRand(f.amount))}</span>${act}</div>`;
+    }).join('');
+    return`<details class="up-nk"${nkOpen?' open':''}><summary>${e(i.text)}</summary>${rows}</details>`;
+  };
   const itemHtml=i=>{
     if(i.kind==='match')return`<div class="up-item" data-mitem="${a(i.id)}"></div>`;
+    if(i.kind==='odo')return`<div class="up-item" data-oitem="${a(i.id)}"></div>`;
+    if(i.kind==='nokm')return`<div class="up-item up-item-opt" data-nitem="${a(i.id)}"></div>`;
     const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
     return`<div class="up-item${off?' up-item-off':''}${opt?' up-item-opt':''}">
       ${(i.fills||(i.fill?[i.fill]:[])).map(f=>`<div class="up-item-fill">${fillLine(f)}</div>`).join('')}
@@ -5680,7 +5828,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
       ${i.kind==='sheet'?`<select data-sheet="1" aria-label="This company's sheet"><option value="">Choose sheet…</option>${i.sheets.map(n=>`<option value="${a(n)}">${e(n)}</option>`).join('')}</select>`:''}
       ${i.kind==='gap'?`<select data-item="${a(i.id)}" aria-label="Balance gap"><option value="">Choose…</option><option value="${a(PREVIEW_GAP)}">A statement in between is still to come</option></select>`:''}
-      ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option><option value="${a(PREVIEW_SKIP)}">Skip this fill</option>${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
+      ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${preview.match?.isOwner?`<option value="${a(PREVIEW_SKIP)}">Exclude fill (not our vehicle)</option>`:''}${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
     </div>`;
   };
   const ov=document.createElement('div');
@@ -5700,7 +5848,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       <div class="up-col">
         <div class="up-h">Check before saving <span class="up-count" id="upCount"></span></div>
         <div id="upMism"></div>
-        ${items.length?items.map(itemHtml).join(''):'<div class="up-note" id="upNothing">Nothing to check.</div>'}
+        ${items.length?items.map((i,k)=>(i.kind==='odo'&&items.findIndex(x=>x.kind==='odo')===k?'<div id="upOdoAll"></div>':'')+itemHtml(i)).join(''):'<div class="up-note" id="upNothing">Nothing to check.</div>'}
         <details class="up-all"><summary id="upAllSum"></summary><div id="upAll"></div></details>
       </div>
     </div>
@@ -5732,6 +5880,25 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       if(!el||!st)return;
       el.innerHTML=renderMatch(i,st);el.classList.toggle('up-item-off',st.blocked>0);
     });
+    // B7 (7-2): flagged readings, the no-km box, and "Exclude all N readings"
+    // (plain misfits still open; a possible match is never in it).
+    preview.items.filter(i=>i.kind==='odo').forEach(i=>{
+      const el=ov.querySelector(`[data-oitem="${i.id}"]`),st=s.odoStates[i.id];
+      if(!el||!st)return;
+      el.innerHTML=renderOdo(i,st);el.classList.toggle('up-item-off',st.state==='open');
+    });
+    preview.items.filter(i=>i.kind==='nokm').forEach(i=>{
+      const el=ov.querySelector(`[data-nitem="${i.id}"]`);
+      if(!el)return;
+      const d=el.querySelector('details');if(d)nkOpen=d.open; // keep it open / closed across the redraw
+      el.innerHTML=renderNokm(i,s.nokmStates[i.id]);
+    });
+    const plain=preview.items.filter(i=>i.kind==='odo'&&!i.flag.suggest&&s.odoStates[i.id]?.state==='open');
+    const owner=!!preview.match?.isOwner,nA=plain.length,oa=$('#upOdoAll'); // just above the first flagged reading
+    if(oa)oa.innerHTML=nA<2?'':choices['#oall']==='ask'
+      ?`<div class="up-mconf">${e(owner?`Exclude ${nA} readings? The fuel amounts are still counted. They'll appear under Excluded readings.`:`Exclude ${nA} readings? The fuel amounts are still counted. The owner will review them under Pending review.`)}
+        <div class="up-mbtns"><button type="button" class="up-mbtn up-mbtn-go" data-act="oallyes">Exclude ${nA} readings</button><button type="button" class="up-mbtn" data-act="oallno">Cancel</button></div></div>`
+      :`<div class="up-mbtns" style="margin-bottom:8px;"><button type="button" class="up-mbtn" data-act="oall">Exclude all ${nA} readings</button></div>`;
     $('#upWhy').textContent=s.why;
     const btn=$('#upSave');btn.textContent=`Save ${s.counts.fills} fill${s.counts.fills===1?'':'s'}`;btn.disabled=locked||!s.canSave;
     return s;
@@ -5750,6 +5917,9 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       choices[mid]=val===PREVIEW_SKIP||val===PREVIEW_NEW?val:{plate:val,how:'picked'};
       clearPerFill(mid);refresh();return;
     }
+    // B7 (7-2): a possible match moved to a vehicle (odometer checked there).
+    const oid=ev.target?.dataset?.oselect;
+    if(oid){if(ev.target.value)choices[oid]={how:'moved',plate:ev.target.value};refresh();return;}
     const id=ev.target?.dataset?.item;if(!id)return;if(ev.target.value)choices[id]=ev.target.value;else delete choices[id];refresh();
   });
   // Per-fill choices of a match item live under "<item id>#<fill index>".
@@ -5769,12 +5939,33 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     if(act==='mrem'){if(choices[mi+'#rem'])delete choices[mi+'#rem'];else choices[mi+'#rem']='ask';refresh();return;}
     if(act==='mremyes'){choices[mi+'#rem']='yes';refresh();return;}
     if(act==='mremno'){delete choices[mi+'#rem'];refresh();return;}
+    // B7 (7-2) odometer items: Exclude reading / Correct reading (owner) / Undo;
+    // "Exclude all N readings" asks first; the no-km box's typed readings.
+    if(act==='oex'){choices[mi]={how:'excluded'};refresh();return;}
+    if(act==='oedit'){choices[mi+'#edit']=true;refresh();ov.querySelector(`[data-oinput="${mi}"]`)?.focus();return;}
+    if(act==='ouse'){choices[mi]={how:'corrected',value:drafts[mi]??''};refresh();return;}
+    if(act==='ocancel'){delete choices[mi+'#edit'];if(choices[mi]?.how==='corrected')delete choices[mi];refresh();return;}
+    if(act==='oundo'){delete choices[mi];delete choices[mi+'#edit'];refresh();return;}
+    if(act==='oall'){choices['#oall']='ask';refresh();return;}
+    if(act==='oallno'){delete choices['#oall'];refresh();return;}
+    if(act==='oallyes'){
+      const sNow=previewSummary(preview,choices);
+      preview.items.filter(i=>i.kind==='odo'&&!i.flag.suggest&&sNow.odoStates[i.id]?.state==='open').forEach(i=>{choices[i.id]={how:'excluded',bulk:true};delete choices[i.id+'#edit'];});
+      delete choices['#oall'];refresh();return;
+    }
+    if(act==='nuse'){const key=mi+'#t'+el.dataset.k;choices[key]=drafts[key]??'';refresh();return;}
+    if(act==='nundo'){const key=mi+'#t'+el.dataset.k;delete choices[key];delete drafts[key];refresh();return;}
     if(act==='save'){
       const s=refresh();
       if(locked||!s.canSave)return;
       locked=true;ov.querySelectorAll('button,select').forEach(b=>b.disabled=true);
       close();onSave?.(s.fills,s);
     }
+  });
+  // B7 (7-2): typed readings are kept as drafts until "Use" / "Add reading".
+  ov.addEventListener('input',ev=>{
+    const k=ev.target?.dataset?.oinput||ev.target?.dataset?.ninput;
+    if(k)drafts[k]=ev.target.value;
   });
   document.addEventListener('keydown',onKey);
   document.body.appendChild(ov);
@@ -5863,14 +6054,18 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
       // Fee rows of a plate choice join the report's fee rows under that plate.
       const rows=[...fees.rows,...(sum?.fees||[])];
       const allFees={count:rows.length,total:rows.reduce((s,f)=>s+Math.round(f.amount*100),0)/100,rows};
+      // B7 (7-2): fills excluded as "not our vehicle" are saved as not counted
+      // (never dropped) and their ids recorded, so a re-upload doesn't offer them again.
+      const nc=sum?.notCounted||[];
       finaliseAndSave({
         scheduleDate:reportDate,reportDate,printDate:headerData?.scheduleDate||'',
         customer:TENANT?.display_name||'—',
         accountNo:headerData?.accountNo||'—',
         fleetNo:headerData?.fleetNo||'—',
         scheduleTotal,fees:allFees,
-        filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills)
-      },{engen:saveFills.map(f=>keyToSave('Engen',f))});
+        filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills),
+        ...(nc.length?{notCounted:nc}:{})
+      },{engen:[...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>keyToSave('Engen',f))});
     }
   });
 }
@@ -7354,7 +7549,12 @@ function renderPlateAliases(){
     const main=`<div class="pa-main"><span class="up-nw">${e(paPrinted(r))}</span><span class="pa-arrow">→</span><span class="up-nw">${e(veh(r.plate))}</span></div>`;
     const sub=`<div class="pa-sub">${e(PA_KIND[r.kind]||r.kind||'')} · ${e(PA_SOURCE[r.source]||r.source||'')}</div>`+
       `<div class="pa-sub">Added by ${e(who(r.created_by))}${r.created_at?' · '+e(when(r.created_at)):''}${gone?` · Forgotten by ${e(r.deleted_by_name||who(r.deleted_by))} · ${e(when(r.deleted_at))}`:''}</div>`;
-    const conf=asking?`<div class="pa-conf">Forget ${e(paPrinted(r))} → ${e(veh(r.plate))}? Future uploads will ask again which vehicle ${e(paPrinted(r))} is. Fills already saved stay on ${e(veh(r.plate))}.
+    // B7 (7-2): accurate wording — fills saved AS PRINTED were only shown under
+    // the vehicle through this alias (6-11), so they split back; a pair alias
+    // never joined old fills.
+    const after=r.kind==='pair'?'Fills already saved don\'t change.'
+      :`Fills saved on ${e(veh(r.plate))} stay there. Fills saved as printed ${e(paPrinted(r))} will show under ${e(paPrinted(r))} again.`;
+    const conf=asking?`<div class="pa-conf">Forget ${e(paPrinted(r))} → ${e(veh(r.plate))}? Future uploads will ask again. ${after}
       <div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" data-pa="forget" data-id="${a(r.id)}"${_paBusy?' disabled':''}>Forget</button><button type="button" class="pa-btn" data-pa="cancel"${_paBusy?' disabled':''}>Cancel</button></div></div>`:'';
     const btn=!gone&&!asking?`<div><button type="button" class="pa-btn pa-btn-del" data-pa="ask" data-id="${a(r.id)}">Forget</button></div>`:'';
     return`<div class="pa-row${gone?' pa-gone':''}"><div>${main}${sub}${conf}</div>${btn}</div>`;
