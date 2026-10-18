@@ -845,6 +845,11 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .nc-restored { color:#2B8A3E; }
 .nc-btn-go { background:var(--accent); border-color:var(--accent); color:#fff; }
 .badge-kept { background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
+/* CPK fuel fix B7 (7-4b): Attention lines are buttons; driver readings to check */
+.ab-line { background:none; border:none; padding:0; margin:0; font:inherit; color:inherit; cursor:pointer; text-decoration:underline; text-decoration-color:rgba(0,0,0,0.25); text-underline-offset:2px; display:inline-flex; align-items:center; gap:4px; text-align:left; }
+.ab-line:hover { text-decoration-color:currentColor; }
+.dc-why { color:#C92A2A; }
+.dc-done { color:#2B8A3E; }
 /* CPK fuel fix B6 (6-10) Load bus list (owner) */
 .bl-drop { display:block; border:2px dashed var(--border); border-radius:10px; padding:14px; text-align:center; font-size:13px; color:var(--text2); background:var(--surface2); cursor:pointer; margin-top:10px; }
 .bl-drop input { display:block; margin:8px auto 0; max-width:100%; font-family:var(--font); font-size:12px; }
@@ -3982,21 +3987,54 @@ function cpkLeftOutNote(list){
   return p.length?' ('+p.join(', ')+')':'';
 }
 
+// B7 (7-4b): the fuel odometer flag, by the 7-1 rule (odoFlags) over the
+// vehicle's readings in ALL months (fills under its old plates too, 6-11) plus
+// its approved driver readings. A FUEL fill is flagged only when it has a
+// reading, nobody has decided it (no odoChoice) and it doesn't fit the other
+// readings. Excluded / corrected / typed / no-km fills never raise it; driver
+// readings are never flagged here (they keep their own history warning).
+// Cached per vehicle until its readings change (the signature below), so a
+// redraw costs nothing. -> Map(fill key -> {reason, near, tie})
+const _fuelFlagCache=new Map();
+function fuelFillFlagKey(t){return[String(t.date||''),String(t.time||''),Number(t.odometer)||0,String(t.txnNo||''),String(t.plateAsRead||'')].join('|');}
+function vehicleFuelFlags(plate){
+  const k=plateKey(canonPlate(plate));
+  if(!k)return new Map();
+  const fills=(state.reports||[]).flatMap(r=>(r.vehicles||[]).filter(v=>plateKey(canonPlate(v.plate))===k).flatMap(v=>v.transactions||[])).filter(t=>t&&!t.driverSubmission);
+  const reads=(approvedData||[]).filter(n=>n.status==='approved'&&plateKey(canonPlate(n.plate))===k&&Number(n.odometer)>0)
+    .map(n=>({date:fmtDDMMYYYY(n.created_at),odometer:Number(n.odometer),createdAt:n.created_at}));
+  const sig=fills.map(t=>fuelFillFlagKey(t)+'|'+(t.odoChoice?.how||'')).join(';')+'#'+reads.map(r=>r.createdAt+'|'+r.odometer).join(';');
+  const c=_fuelFlagCache.get(k);
+  if(c&&c.sig===sig)return c.flags;
+  const flags=new Map();
+  odoFlags(fills.map(t=>({...t,plateRead:plate})),{vehicles:[],historyOf:()=>reads}).forEach(fl=>{
+    if(fl.state==='misfit'&&!fl.fill.odoChoice)flags.set(fuelFillFlagKey(fl.fill),{reason:fl.reason,near:fl.near,tie:!!fl.tie});
+  });
+  _fuelFlagCache.set(k,{sig,flags});
+  return flags;
+}
+// The one wording for a flagged fuel reading (card note, Reports): "235,311 km
+// doesn't fit the other readings (nearest: 325,660 km on 09.03.2026)".
+function odoFlagText(tx,f){
+  const fmt=n=>Number(n).toLocaleString('en-US');
+  return`${fmt(tx.odometer)} km doesn't fit the other readings${f?.near?` (nearest: ${fmt(f.near.odometer)} km on ${f.near.date})`:''}`;
+}
+// Flagged fuel readings in a list of vehicles (the Attention line + the stat card count readings, not vehicles).
+function flaggedFillCount(vehicles){return(vehicles||[]).reduce((n,v)=>n+(v.transactions||[]).filter(t=>t.odometerFlag&&!t.driverSubmission).length,0);}
+// B7 (7-4b): approved driver readings whose history warning (Below last / Big
+// jump, from the Worker) the owner has not cleared yet. Only the last 10
+// approved readings per vehicle are loaded (approvedData), so older ones are
+// not seen here. history_cleared_at exists only after Greg's SQL (B7 7-4b).
+function driverReadingsToCheck(){return(approvedData||[]).filter(n=>n.status==='approved'&&n.history_flag&&!n.history_cleared_at);}
 function computeVehicleStats(v,fleetAvg){
   const txs=v.transactions;
-  // Odometer flags look at every row, driver readings included (unchanged).
-  txs.forEach((tx,i)=>{
-    if(i>0){
-      const prev=txs[i-1],km=tx.odometer-prev.odometer;
-      if(km<0)tx.odometerFlag=true;
-      // Forward jumps flag too (odo-sanity fix 1). Only when both odometers
-      // were actually captured — 0/null means "not captured", not a jump.
-      // Elapsed time floors at 1 day so same-day pairs get the full allowance.
-      if(km>0&&prev.odometer>0&&tx.odometer>0){
-        const days=Math.max(1,(parseDateStr(tx.date)-parseDateStr(prev.date))/86400000);
-        if(km/days>MAX_KM_PER_DAY)tx.odometerFlag=true;
-      }
-    }
+  // B7 (7-4b): fuel odometer flags from vehicleFuelFlags (all months, 7-1
+  // rule). Only `odometerFlag:true` is stored on a flagged fill (as before);
+  // an unflagged fill gets no key, a driver reading never one.
+  const flags=vehicleFuelFlags(v.plate);
+  txs.forEach(tx=>{
+    const f=!tx.driverSubmission&&Number(tx.odometer)>0&&!tx.odoChoice?flags.get(fuelFillFlagKey(tx)):null;
+    if(f)tx.odometerFlag=true;else delete tx.odometerFlag;
   });
   // Per-fill km/L and R/km: fuel fills only, km since the PREVIOUS usable
   // fill odometer (never a driver reading); fuel = this fill plus any fills
@@ -6584,9 +6622,9 @@ function renderDashboard(){
       <div class="stat-sub">Active this period</div>
     </div>
     <div class="stat-card">
-      <div class="stat-label">Odometer Alerts</div>
-      <div class="stat-value">${odomAlerts.length}</div>
-      <div class="stat-sub">Require verification</div>
+      <div class="stat-label">Odometer Readings Flagged</div>
+      <div class="stat-value">${flaggedFillCount(r.vehicles)}</div>
+      <div class="stat-sub">Fuel readings that don't fit · ${odomAlerts.length} vehicle${odomAlerts.length===1?'':'s'}</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">High Spend Vehicles</div>
@@ -6699,7 +6737,7 @@ function renderVehicleBlock(v,vi,noRate){
   const badges=[];
   if(v.readingsOnly)badges.push('<span class="badge badge-comp">Readings only</span>');
   if(keptAsPrinted(v))badges.push(keptAsPrintedTag(v)); // B7 (7-3 / 7-4a)
-  if(v.hasOdometerIssue)badges.push('<span class="badge badge-warn">Odo anomaly</span>');
+  if(v.hasOdometerIssue)badges.push('<span class="badge badge-warn">Odometer flagged</span>'); // B7 (7-4b) wording
   if(v.isHighSpend)badges.push(`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`);
   if(v.hasCompetitor)badges.push(`<span class="badge badge-comp">${svgIcon('gas-station')}Competitor fill</span>`);
   const alertClass=(v.hasOdometerIssue||v.isHighSpend)?'alert-red':v.hasCompetitor?'alert-blue':'';
@@ -6712,7 +6750,9 @@ function renderVehicleBlock(v,vi,noRate){
     return`<tr><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td></tr>`;
   }).join('');
 
-  const odoNote=v.hasOdometerIssue?`<div class="vc-note note-warn">${svgIcon('alert-triangle')}<span>Odometer query: one or more readings are lower than the previous entry or jumped implausibly far. Please verify with the fuel supplier or the driver — may be a data capture error.</span></div>`:'';
+  // B7 (7-4b): one line per flagged fuel reading, the 7-1 wording.
+  const odoNote=v.hasOdometerIssue?(()=>{const fl=vehicleFuelFlags(v.plate);
+    return`<div class="vc-note note-warn">${svgIcon('alert-triangle')}<span>${v.transactions.filter(t=>t.odometerFlag).map(t=>escapeHtml(`${fmtTxDate(t.date)}: ${odoFlagText(t,fl.get(fuelFillFlagKey(t)))}`)).join('<br>')}<br>Please check with the fuel supplier.</span></div>`;})():'';
   // Per-fill km/L and R/km stay visible as evidence; this line warns they may be off.
   const fuelNote=noRate==='Fuel missing?'?`<div class="vc-note note-muted"><span>Some fuel may be missing — figures may be off.</span></div>`:'';
   const highNote=v.isHighSpend?`<div class="vc-note note-high"><span class="status-dot"></span><span>High spend alert: this vehicle's fuel cost is significantly above the fleet average for this period. Please review.</span></div>`:'';
@@ -7958,6 +7998,60 @@ async function restoreNotCounted(k){
   _nc.busy=false;_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;
   renderDashboard();renderNotCounted();
   return true;
+}
+
+// ── DRIVER READINGS TO CHECK (CPK fuel fix B7 7-4b) ─────────────────────────
+// Approved driver readings that carry a history warning (Below last / Big
+// jump) until the owner clears them. Everyone sees the list; the OWNER clears
+// one with who / when (history_cleared_at / _by on the reading — the reading
+// itself and its warning are kept; the odometer_readings trigger writes the
+// Change log entry). The Clear button shows only when the database has the
+// column (Greg's 7-4b SQL): the row then carries the key.
+let _dc={busy:false,err:'',names:{},gen:0};
+async function openDriverChecks(){
+  _dc={busy:false,err:'',names:{},gen:_dc.gen+1};
+  const gen=_dc.gen;
+  document.getElementById('driverCheckModal').style.display='flex';
+  const list=document.getElementById('dcList');
+  if(!list.__dcClick){list.addEventListener('click',ev=>{const b=ev.target?.closest?.('[data-dc]');if(b&&!_dc.busy)clearDriverCheck(b.dataset.id);});list.__dcClick=true;}
+  renderDriverChecks();
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    if(gen!==_dc.gen)return;
+    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_dc.names[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});renderDriverChecks();}
+  }catch(err){console.warn('[FleetDesk] driver checks: names not read:',err);}
+}
+function closeDriverChecks(){document.getElementById('driverCheckModal').style.display='none';_dc.gen++;}
+function renderDriverChecks(){
+  const list=document.getElementById('dcList');if(!list)return;
+  const e=escapeHtml,a=escAttr,owner=isOwner();
+  const rows=driverReadingsToCheck().slice().sort((x,y)=>new Date(y.created_at)-new Date(x.created_at));
+  const canClear=owner&&rows.some(r=>'history_cleared_at' in r);
+  document.getElementById('dcIntro').innerHTML=`Approved driver readings whose odometer doesn't fit the vehicle's history.${owner?(canClear?' Clear one once you have checked it.':' Clearing needs the database update first.'):' Only the owner can clear one.'}`;
+  const busOf=p=>{const v=fleetVehicles.find(x=>samePlate(x.plate,canonPlate(p)));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||canonPlate(p));};
+  list.innerHTML=(_dc.err?`<div class="pa-err" role="alert">${e(_dc.err)}</div>`:'')+(rows.length?rows.map(r=>`<div class="pa-row"><div>
+      <div class="pa-main"><span class="up-nw">${e(busOf(r.plate))}</span> · <span class="up-nw">${e(r.driver_name||'—')}</span> · <span class="up-nw">${e(fmtDDMMYYYY(r.created_at))} ${e(fmtTimeHM(r.created_at))}</span> · <span class="up-nw">${e(Number(r.odometer).toLocaleString('en-US'))} km</span></div>
+      <div class="pa-sub dc-why">${e(historyWarnText(r))}</div></div>${canClear?`<div><button type="button" class="pa-btn" data-dc="clear" data-id="${a(r.id)}"${_dc.busy?' disabled':''}>Clear</button></div>`:''}</div>`).join('')
+    :'<div class="pa-note">Nothing to check.</div>');
+}
+async function clearDriverCheck(id){
+  if(_dc.busy||!isOwner()||!CL_UUID_RE.test(String(id||'')))return false;
+  const rec=(approvedData||[]).find(n=>n.id===id);
+  if(!rec||!('history_cleared_at' in rec))return false;
+  _dc.busy=true;_dc.err='';renderDriverChecks();
+  const fail=t=>{_dc.busy=false;_dc.err=t;renderDriverChecks();return false;};
+  try{
+    const by={history_cleared_at:new Date().toISOString(),history_cleared_by:getAuthUserId()||null};
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?id=eq.${encodeURIComponent(id)}&history_cleared_at=is.null&select=id`,{
+      method:'PATCH',headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify(by)});
+    // return=representation: 0 rows back = nothing was cleared (already cleared, or refused — 204 lies).
+    const rows=res.ok?await res.json().catch(()=>null):null;
+    if(!res.ok||!Array.isArray(rows)||rows.length!==1){if(!res.ok)markDenied(res.status);else noteDenied();return fail('Could not clear it. Nothing was changed — please try again.');}
+    Object.assign(rec,by);
+    _dc.busy=false;
+    renderDriverChecks();renderDashboard();
+    return true;
+  }catch(err){console.error('[FleetDesk] clear driver check failed:',err);return fail('Could not clear it. Nothing was changed — please try again.');}
 }
 
 // ── LOAD BUS LIST (CPK fuel fix B6 6-10, Owner only) ────────────────────────
@@ -9336,28 +9430,55 @@ function updateDiscTabBadge(){
   else{badge.style.display='none';}
 }
 
-// Overview alert banner — fuel anomalies + compliance, rebuilt whenever either changes
+// Overview alert banner — flagged fuel readings, driver readings to check, spend, compliance; rebuilt whenever any changes
 function renderAlertBanner(){
   const ab=document.getElementById('alertBanner');
   if(!ab||!currentReport)return;
   const r=currentReport;
+  // B7 (7-4b): every line is a button that opens what it is about; plain
+  // wording ("flagged", never "anomaly"). Odometer = flagged FUEL readings
+  // (7-1 rule, all months); driver readings have their own line.
   const alerts=[];
-  const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue);
+  const line=(icon,text,act)=>alerts.push(`<button type="button" class="ab-line" onclick="${act}">${icon}${escapeHtml(text)}</button>`);
+  const n=(c,one,many)=>`${c} ${c===1?one:many}`;
+  const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue),flagged=flaggedFillCount(r.vehicles);
   const highSpend=r.vehicles.filter(v=>v.isHighSpend);
   const competitor=r.vehicles.filter(v=>v.hasCompetitor);
-  if(odomAlerts.length>0)alerts.push(`${svgIcon('alert-triangle')}${odomAlerts.length} vehicle(s) have odometer anomalies`);
-  if(highSpend.length>0)alerts.push(`<span class="status-dot"></span>${highSpend.length} vehicle(s) are significantly above fleet average spend`);
-  if(competitor.length>0)alerts.push(`${svgIcon('gas-station')}${competitor.length} vehicle(s) used competitor fuel stations`);
+  const drv=driverReadingsToCheck();
+  if(flagged>0)line(svgIcon('alert-triangle'),`${n(flagged,'fuel odometer reading','fuel odometer readings')} flagged`,"goToVehicleCard('odometer')");
+  if(drv.length>0)line(svgIcon('alert-triangle'),`${n(drv.length,'driver reading','driver readings')} to check`,'openDriverChecks()');
+  if(highSpend.length>0)line('<span class="status-dot"></span>',`${n(highSpend.length,'vehicle is','vehicles are')} well above the fleet's average spend`,"goToVehicleCard('spend')");
+  if(competitor.length>0)line(svgIcon('gas-station'),`${n(competitor.length,'vehicle','vehicles')} used other fuel stations`,"goToVehicleCard('competitor')");
   const cc=getComplianceAlertCounts();
-  if(cc.overdue>0)alerts.push(`<span class="status-dot"></span>${cc.overdue} compliance item(s) OVERDUE — vehicle(s) not road-legal until renewed`);
-  if(cc.week>0)alerts.push(`${svgIcon('alert-triangle')}${cc.week} compliance item(s) expire this week`);
-  if(cc.book>0)alerts.push(`${svgIcon('certificate')}${cc.book} compliance item(s) due within 30 days — book now`);
-  if(cc.soon>0)alerts.push(`${svgIcon('certificate')}${cc.soon} compliance item(s) expiring within 45 days`);
+  if(cc.overdue>0)line('<span class="status-dot"></span>',`${n(cc.overdue,'compliance item','compliance items')} OVERDUE — not road-legal until renewed`,"goToCompliance('overdue')");
+  if(cc.week>0)line(svgIcon('alert-triangle'),`${n(cc.week,'compliance item expires','compliance items expire')} this week`,"goToCompliance('week')");
+  if(cc.book>0)line(svgIcon('certificate'),`${n(cc.book,'compliance item','compliance items')} due within 30 days — book now`,"goToCompliance('book')");
+  if(cc.soon>0)line(svgIcon('certificate'),`${n(cc.soon,'compliance item','compliance items')} expiring within 45 days`,"goToCompliance('soon')");
   if(alerts.length>0){
     ab.classList.remove('hidden');
     ab.innerHTML=`${svgIcon('alert-triangle','alert-banner-lead')}<div><strong>Attention Required</strong><br>${alerts.join(' &nbsp;·&nbsp; ')}</div>`;
     ab.className='alert-banner';
   }else{ab.classList.add('hidden');}
+}
+// B7 (7-4b): an Attention line opens what it is about. kind 'odometer' |
+// 'spend' | 'competitor' -> Vehicles → Vehicle Blocks, the first matching card
+// opened and scrolled to; a compliance tier -> Vehicles → Disc & Compliance
+// with that filter.
+function goToVehicleCard(kind){
+  const list=vehiclesWithDriverSubmissions();
+  const v=list.find(x=>kind==='odometer'?x.hasOdometerIssue:kind==='spend'?x.isHighSpend:x.hasCompetitor);
+  switchDashTab('vehicles');switchVehSub('blocks');
+  if(!v)return;
+  const el=document.getElementById('vc-'+plateDomId(v.plate));
+  if(!el)return;
+  el.classList.add('open');
+  el.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function goToCompliance(tier){
+  switchDashTab('vehicles');switchVehSub('discs',true);
+  const sel=document.getElementById('discFilter');
+  if(sel&&[...sel.options].some(o=>o.value===tier)){sel.value=tier;renderDiscView();}
+  document.getElementById('sec-discs')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
 function toggleComplianceEdit(plate){
@@ -11968,9 +12089,9 @@ async function generateReport(){
   if(sections.includes('odo')){
     const rows=[];
     reports.forEach(({r})=>filterVeh(repVeh(r)).filter(v=>v.hasOdometerIssue).forEach(v=>{
-      v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([v.plate,r.scheduleDate||'—',t.date,t.odometer?t.odometer.toLocaleString('en-US'):'—']));
+      v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([v.plate,r.scheduleDate||'—',t.date,t.odometer?t.odometer.toLocaleString('en-US'):'—',odoFlagText(t,vehicleFuelFlags(v.plate).get(fuelFillFlagKey(t)))])); // B7 (7-4b): + why
     }));
-    body.push({title:'Odometer Alerts',html:rows.length?repTable(['Vehicle','Period','Date','Flagged Odometer'],rows,[3]):'<p class="rep-empty">No odometer anomalies found. ✓</p>'});
+    body.push({title:'Odometer Readings Flagged',html:rows.length?repTable(['Vehicle','Period','Date','Flagged Odometer','Why'],rows,[3]):'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording
   }
 
   // ── High spend vehicles: top-5 total-spend bar chart (spend + litres per bar) ──
@@ -12247,6 +12368,18 @@ initApp();
     </div>
     <div class="cl-banner pa-intro">Plates the app matches to a vehicle by itself. Forget one and future uploads ask again.</div>
     <div class="cl-list" id="paList"></div>
+  </div>
+</div>
+
+<!-- DRIVER READINGS TO CHECK (CPK fuel fix B7 7-4b) — Change log pattern; Clear is owner only -->
+<div id="driverCheckModal" class="cl-overlay" onclick="closeDriverChecks()">
+  <div class="cl-card pa-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="dcTitle">
+    <div class="cl-header">
+      <div class="cl-title" id="dcTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-alert-triangle"/></svg>Driver readings to check</div>
+      <button type="button" class="cl-close" onclick="closeDriverChecks()" aria-label="Close">×</button>
+    </div>
+    <div class="cl-banner pa-intro" id="dcIntro"></div>
+    <div class="cl-list" id="dcList"></div>
   </div>
 </div>
 
