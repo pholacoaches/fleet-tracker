@@ -8008,6 +8008,39 @@ async function restoreNotCounted(k){
 // Change log entry). The Clear button shows only when the database has the
 // column (Greg's 7-4b SQL): the row then carries the key.
 let _dc={busy:false,err:'',names:{},gen:0};
+// B7 (7-4b2): redraw everything that shows driver readings to check — the
+// Attention banner and the list if it is open. Called after Approve / Flag /
+// Delete / Clear in this tab and by the 10-second poll (changes from other tabs).
+function refreshDriverChecks(){
+  if(currentReport)renderAlertBanner();
+  if(document.getElementById('driverCheckModal')?.style.display==='flex')renderDriverChecks();
+}
+// B7 (7-4b2): every poll also asks for the readings that CARRY a warning (a
+// few rows: id, status, flag, cleared by / when) and brings this tab's copies
+// in line — approved / flagged / deleted / cleared in another tab. Only rows
+// this tab already holds are updated, moved or dropped; nothing is added, so
+// the last-10-per-vehicle set never grows. -> true when something changed.
+async function syncFlaggedReadings(){
+  const res=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/odometer_readings?select=id,status,history_flag,history_cleared_at,history_cleared_by&history_flag=not.is.null&deleted_at=is.null`,
+    {headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+  if(!res.ok)return false;
+  const rows=await res.json();
+  if(!Array.isArray(rows))return false;
+  const byId=new Map(rows.map(r=>[r.id,r]));
+  let changed=false;
+  const drop=id=>{approvedData=approvedData.filter(n=>n.id!==id);pendingData=pendingData.filter(n=>n.id!==id);notifData=notifData.filter(n=>n.id!==id);};
+  [...approvedData,...pendingData].filter(n=>n&&n.history_flag).forEach(n=>{
+    const r=byId.get(n.id);
+    // Gone (deleted) or flagged elsewhere: it belongs in neither list.
+    if(!r||r.status==='flagged'){drop(n.id);changed=true;return;}
+    if((r.history_cleared_at??null)!==(n.history_cleared_at??null)||(r.history_cleared_by??null)!==(n.history_cleared_by??null)){n.history_cleared_at=r.history_cleared_at??null;n.history_cleared_by=r.history_cleared_by??null;changed=true;}
+    const st=r.status||'pending';
+    if(st==='approved'&&!approvedData.some(x=>x.id===n.id)){pendingData=pendingData.filter(x=>x.id!==n.id);n.status='approved';approvedData.unshift(n);changed=true;}
+    else if(st==='pending'&&!pendingData.some(x=>x.id===n.id)){approvedData=approvedData.filter(x=>x.id!==n.id);n.status='pending';pendingData.unshift(n);changed=true;}
+  });
+  if(changed){rebuildNotifData();updateNotifBadge();if(notifOpen)renderNotifPanel();filterVehicles();refreshDriverChecks();}
+  return changed;
+}
 async function openDriverChecks(){
   _dc={busy:false,err:'',names:{},gen:_dc.gen+1};
   const gen=_dc.gen;
@@ -8026,8 +8059,11 @@ function renderDriverChecks(){
   const list=document.getElementById('dcList');if(!list)return;
   const e=escapeHtml,a=escAttr,owner=isOwner();
   const rows=driverReadingsToCheck().slice().sort((x,y)=>new Date(y.created_at)-new Date(x.created_at));
-  const canClear=owner&&rows.some(r=>'history_cleared_at' in r);
-  document.getElementById('dcIntro').innerHTML=`Approved driver readings whose odometer doesn't fit the vehicle's history.${owner?(canClear?' Clear one once you have checked it.':' Clearing needs the database update first.'):' Only the owner can clear one.'}`;
+  // B7 (7-4b2): the column is detected on ANY loaded approved reading, not on
+  // the rows still in the list (an empty list said "needs the database update").
+  const colLive=(approvedData||[]).some(r=>'history_cleared_at' in r);
+  const canClear=owner&&colLive;
+  document.getElementById('dcIntro').innerHTML=`Approved driver readings whose odometer doesn't fit the vehicle's history.${owner?(colLive?' Clear one once you have checked it.':(approvedData||[]).length?' Clearing needs the database update first.':''):' Only the owner can clear one.'}`;
   const busOf=p=>{const v=fleetVehicles.find(x=>samePlate(x.plate,canonPlate(p)));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||canonPlate(p));};
   list.innerHTML=(_dc.err?`<div class="pa-err" role="alert">${e(_dc.err)}</div>`:'')+(rows.length?rows.map(r=>`<div class="pa-row"><div>
       <div class="pa-main"><span class="up-nw">${e(busOf(r.plate))}</span> · <span class="up-nw">${e(r.driver_name||'—')}</span> · <span class="up-nw">${e(fmtDDMMYYYY(r.created_at))} ${e(fmtTimeHM(r.created_at))}</span> · <span class="up-nw">${e(Number(r.odometer).toLocaleString('en-US'))} km</span></div>
@@ -8049,7 +8085,7 @@ async function clearDriverCheck(id){
     if(!res.ok||!Array.isArray(rows)||rows.length!==1){if(!res.ok)markDenied(res.status);else noteDenied();return fail('Could not clear it. Nothing was changed — please try again.');}
     Object.assign(rec,by);
     _dc.busy=false;
-    renderDriverChecks();renderDashboard();
+    renderDashboard();refreshDriverChecks();
     return true;
   }catch(err){console.error('[FleetDesk] clear driver check failed:',err);return fail('Could not clear it. Nothing was changed — please try again.');}
 }
@@ -8421,6 +8457,21 @@ function clValueHtml(v){
   const t=escapeHtml(clValueText(v));
   return grey?`<span class="cl-muted">${t}</span>`:t;
 }
+// B7 (7-4b2): a "… by" field (history_cleared_by, deleted_by, created_by)
+// holds a login id — shown as the name: the company's logins, else a name seen
+// in loaded rows, else "a removed user"; "name not available" when the logins
+// list could not be read. Never the raw id.
+function clPersonText(v){
+  if(typeof v!=='string'||!CL_UUID_RE.test(v))return null;
+  const p=_clProfiles.find(x=>x.id===v);
+  if(p)return p.label;
+  if(_clSeenUsers.has(v))return _clSeenUsers.get(v);
+  return _clProfiles.length?'a removed user':'name not available';
+}
+function clFieldValueHtml(f,v){
+  const name=/_by$/.test(f)?clPersonText(v):null;
+  return name!==null?escapeHtml(name):clValueHtml(v);
+}
 
 function clRecordLabel(r){
   const src=r.after||r.before||{};
@@ -8443,7 +8494,7 @@ function clPrepareRow(r){
   const b=r.before||{},a=r.after||{};
   const changes=fields.map(f=>({f,b:b[f],a:a[f]}));
   const text=[who,what,record,CL_ACTIONS[r.action]||r.action,
-    ...changes.map(c=>`${c.f} ${clValueText(c.b)} ${clValueText(c.a)}`)].join(' ').toLowerCase();
+    ...changes.map(c=>`${c.f} ${/_by$/.test(c.f)?(clPersonText(c.b)??clValueText(c.b)):clValueText(c.b)} ${/_by$/.test(c.f)?(clPersonText(c.a)??clValueText(c.a)):clValueText(c.a)}`)].join(' ').toLowerCase();
   return{...r,_who:who,_what:what,_record:record,_changes:changes,_text:text};
 }
 
@@ -8457,7 +8508,7 @@ function clChangeHtml(r){
   if(r._changes.length===0)return'<span class="cl-muted">Edited</span>';
   const open=_clExpanded.has(r.id);
   const shown=open?r._changes:r._changes.slice(0,3);
-  const lines=shown.map(c=>`<div class="cl-change"><span class="cl-field">${escapeHtml(c.f.replace(/_/g,' '))}:</span> ${clValueHtml(c.b)} <span class="cl-arrow">→</span> ${clValueHtml(c.a)}</div>`).join('');
+  const lines=shown.map(c=>`<div class="cl-change"><span class="cl-field">${escapeHtml(c.f.replace(/_/g,' '))}:</span> ${clFieldValueHtml(c.f,c.b)} <span class="cl-arrow">→</span> ${clFieldValueHtml(c.f,c.a)}</div>`).join('');
   const extra=r._changes.length-3;
   const toggle=extra>0
     ?`<button type="button" class="cl-more" onclick="clToggleMore(${escAttr(JSON.stringify(r.id))})">${open?'Show less':'+'+extra+' more'}</button>`
@@ -8984,6 +9035,9 @@ async function pollForNewSubmissions(){
   if(document.hidden||!navigator.onLine||_pollRunning)return;
   _pollRunning=true;
   try{
+    // B7 (7-4b2): changes to readings this tab already holds (approved /
+    // flagged / deleted / cleared elsewhere) — only the flagged ones are asked for.
+    await syncFlaggedReadings().catch(err=>{if(!(err&&err.name==='AbortError'))console.error('[FleetDesk] Flagged-readings sync error:',err);});
     const res=await fetchAllWithTimeout(
       `${SUPABASE_URL}/rest/v1/odometer_readings?select=*&created_at=gt.${encodeURIComponent(pollTimestamp)}&deleted_at=is.null&order=created_at.asc`,
       {headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}}
@@ -9005,6 +9059,7 @@ async function pollForNewSubmissions(){
     updateNotifBadge();
     filterVehicles();
     if(notifOpen)renderNotifPanel();
+    refreshDriverChecks(); // B7 (7-4b2): a new approved reading with a warning (rare: approvals come later)
     console.log('[FleetDesk]',rows.length,'row(s) added to batch. Total in window:',batchRows.length);
 
     // Open a 30s window on the first new row — more rows keep accumulating until it fires
@@ -9088,18 +9143,23 @@ function subBadgeHtml(kind,text){
 // Worker's verdict at submit time; the baseline SHOWN is looked up live from
 // approvedData (last-10-approved RPC) so it stays current if other readings
 // were approved since.
-function lastApprovedReading(plate){
-  let best=null;
+// B7 (7-4b2): the newest APPROVED reading of the same vehicle (6-11 join) made
+// BEFORE this one, from the loaded set (last 10 per vehicle). Null when none
+// is loaded — the text then says so instead of showing a wrong number. (The
+// old lastApprovedReading took the newest reading overall, which after
+// approval was the reading itself.)
+function approvedReadingBefore(rec){
+  let best=null;const t=new Date(rec.created_at);
   (approvedData||[]).forEach(n=>{
-    if(n.status==='approved'&&samePlateCanon(n.plate,plate)&&n.odometer&&(!best||new Date(n.created_at)>new Date(best.created_at)))best=n;
+    if(n.id!==rec.id&&n.status==='approved'&&samePlateCanon(n.plate,rec.plate)&&n.odometer&&new Date(n.created_at)<t&&(!best||new Date(n.created_at)>new Date(best.created_at)))best=n;
   });
   return best;
 }
 function historyWarnText(rec){
-  const last=lastApprovedReading(rec.plate);
-  const lastStr=last?`${last.odometer.toLocaleString('en-US')} km on ${fmtDDMMYYYY(last.created_at)}`:'not on file';
-  if(rec.history_flag==='below_last')return`Below the last approved reading — last approved: ${lastStr}`;
-  if(rec.history_flag==='jump')return`Implausible jump — over ${MAX_KM_PER_DAY.toLocaleString('en-US')} km/day since the last approved reading (${lastStr})`;
+  const last=approvedReadingBefore(rec);
+  const lastStr=last?`${last.odometer.toLocaleString('en-US')} km on ${fmtDDMMYYYY(last.created_at)}`:"that reading isn't loaded (only the last 10 per vehicle are)";
+  if(rec.history_flag==='below_last')return`Below the reading approved before it — ${lastStr}`;
+  if(rec.history_flag==='jump')return`Over ${MAX_KM_PER_DAY.toLocaleString('en-US')} km/day since the reading approved before it — ${lastStr}`;
   return'';
 }
 
@@ -12647,6 +12707,7 @@ async function updateSubmissionStatus(id,status){
     }
     updateNotifBadge();
     filterVehicles();
+    refreshDriverChecks(); // B7 (7-4b2): an approval can add a reading to check; a flag removes one
     return true;
   }catch(err){
     console.error('[FleetDesk] Status update error:',err);
@@ -12693,6 +12754,7 @@ async function deleteReading(id){
     // whole dashboard to flip, not just the vehicle blocks.
     if(state.reports.length===0)renderDashboard();
     else filterVehicles();
+    refreshDriverChecks(); // B7 (7-4b2)
     if(_dhCode){
       _dhRows=_dhRows.filter(r=>r.id!==id);
       renderDriverHistoryList(_dhHasMore);
