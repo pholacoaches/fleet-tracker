@@ -6698,7 +6698,7 @@ function renderVehicleBlock(v,vi,noRate){
 
   const badges=[];
   if(v.readingsOnly)badges.push('<span class="badge badge-comp">Readings only</span>');
-  if(keptAsPrinted(v))badges.push('<span class="badge badge-kept">Kept as printed</span>'); // B7 (7-3)
+  if(keptAsPrinted(v))badges.push(keptAsPrintedTag(v)); // B7 (7-3 / 7-4a)
   if(v.hasOdometerIssue)badges.push('<span class="badge badge-warn">Odo anomaly</span>');
   if(v.isHighSpend)badges.push(`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`);
   if(v.hasCompetitor)badges.push(`<span class="badge badge-comp">${svgIcon('gas-station')}Competitor fill</span>`);
@@ -6730,14 +6730,36 @@ function renderVehicleBlock(v,vi,noRate){
   return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span>${alsoPrintedHtml(v.alsoPrinted)}<div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
 }
 
+// B7 (7-4a): THE one label for a SAVED choice on a fill, everywhere one is
+// shown (vehicle card / table tag, Not counted panel; Pending review, Excluded
+// readings and the CPK lists in 7-4b+). The raw saved words ('new vehicle',
+// 'kept as printed', 'pending', …) never reach the screen. Labels agreed with
+// Greg 18 Oct. kind: 'plate' (plateChoice) | 'odo' (odoChoice) | 'dup'
+// (dupChoice) | 'restored'. '' = nothing to show (a plain plate match).
+function choiceLabel(kind,c){
+  if(!c||typeof c!=='object')return'';
+  const how=String(c.how||'');
+  if(kind==='plate'){
+    if(how==='kept as printed'||(how==='new vehicle'&&c.review==='pending'))return'Kept as printed';
+    if(how==='new vehicle')return'New vehicle (added switched off)';
+    if(how==='moved')return`Moved from ${c.from||'another vehicle'}`;
+    return'';
+  }
+  if(kind==='odo')return how==='excluded'?'Excluded':how==='corrected'?'Corrected':how==='typed'?'Reading added':'';
+  if(kind==='dup')return how==='counted both'?'Counted both':'';
+  if(kind==='restored')return'Restored';
+  return'';
+}
 // B7 (7-3): a manager's "Keep as printed" (plateChoice how 'new vehicle' — the
-// Block 6 value — with review 'pending') shows "Kept as printed" until the
-// owner reviews it (7-4). The raw words "new vehicle" are never shown.
-function keptAsPrinted(v){return(v?.transactions||[]).some(t=>t?.plateChoice?.how==='new vehicle'&&t.plateChoice.review==='pending');}
+// Block 6 value — with review 'pending') shows its label until the owner
+// reviews it (7-4b).
+function keptAsPrintedChoice(v){return(v?.transactions||[]).find(t=>t?.plateChoice?.how==='new vehicle'&&t.plateChoice.review==='pending')?.plateChoice||null;}
+function keptAsPrinted(v){return!!keptAsPrintedChoice(v);}
+function keptAsPrintedTag(v){const c=keptAsPrintedChoice(v);return c?`<span class="badge badge-kept">${escapeHtml(choiceLabel('plate',c))}</span>`:'';}
 function renderVehicleTable(vehicles,noRate){
   const rows=vehicles.map(v=>v.readingsOnly
     ?`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td colspan="5" style="font-style:italic;color:var(--text3);">No fuel data this period — ${v.transactions.length} approved reading${v.transactions.length!==1?'s':''}</td><td class="vtd-flag">${v.hasOdometerIssue?svgIcon('alert-triangle'):''}</td></tr>`
-    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}${keptAsPrinted(v)?' <span class="badge badge-kept">Kept as printed</span>':''}${alsoPrintedHtml(v.alsoPrinted)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
+    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}${keptAsPrinted(v)?' '+keptAsPrintedTag(v):''}${alsoPrintedHtml(v.alsoPrinted)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
   return`<table class="vehicles-table"><thead><tr><th>Plate</th><th>Fills</th><th>Total Litres</th><th>Total Spend</th><th>Avg Litres/Fill</th><th>Avg km/L</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -7334,10 +7356,17 @@ function exportCSV(){
   vehiclesWithDriverSubmissions().forEach(v=>{v.transactions.forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No',tx.driverSubmission?'':(tx.printedPlate||tx.plateAsRead||v.plate),tx.driverSubmission?'':'Yes']);});});
   ncOpenEntries(state.reports[activeReportIndex]).forEach(x=>{const f=x.fill;const pl=f.plateRead||f.plateAsRead||'';
     rows.push([pl,f.date,f.merchant||'',f.odometer||'',f.litres,f.amount,'','',f.isCompetitor?'Yes':'No','No',f.plateAsRead||pl,'No — '+(NC_REASON[x.reason]||x.reason)]);});
+  downloadCsv(`fleet_fuel_${currentReport.scheduleDate||'export'}.csv`,rows);
+}
+// B7 (7-4a): every CSV download goes through here. The UTF-8 BOM in front
+// makes Excel read the file as UTF-8, so "—" and "·" show correctly (without
+// it "No — Duplicate row" opened as "No â€" Duplicate row"). rows = arrays of
+// cells; csvCell guards every cell (audit fix #3).
+function downloadCsv(filename,rows){
   const csv=rows.map(r=>r.map(csvCell).join(',')).join('\n');
   const a=document.createElement('a');
-  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
-  a.download=`fleet_fuel_${currentReport.scheduleDate||'export'}.csv`;
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(String.fromCharCode(0xFEFF)+csv); // BOM as plain code, never an invisible character in this file
+  a.download=filename;
   a.click();
 }
 
@@ -7589,7 +7618,7 @@ async function clLoadPeople(){
     const rows=await res.json();
     if(!Array.isArray(rows))return;
     _clProfiles=rows.filter(p=>p&&p.id).map(p=>({id:p.id,
-      label:(typeof p.full_name==='string'&&p.full_name.trim())||(typeof p.email==='string'&&p.email.trim())||'Unnamed login'}));
+      label:(typeof p.full_name==='string'&&p.full_name.trim())||(typeof p.email==='string'&&p.email.trim())||'Unnamed user'}));
     clRefreshPeople();
   }catch(err){console.warn('[FleetDesk] Change log people fetch error:',err);}
 }
@@ -7640,7 +7669,7 @@ async function loadPlateAliasList(){
     const rows=await res.json();
     _paRows=Array.isArray(rows)?rows:[];
     _paNames={};
-    if(ppl?.ok){const p=await ppl.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_paNames[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed login';});}
+    if(ppl?.ok){const p=await ppl.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_paNames[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});}
     _paLoadErr='';
   }catch(err){if(gen!==_paGen)return;console.error('[FleetDesk] plate aliases list failed:',err);_paLoadErr='Could not load the plate aliases. Please try again.';}
   renderPlateAliases();
@@ -7653,7 +7682,7 @@ function paPrinted(r){
 function renderPlateAliases(){
   const e=escapeHtml,a=escAttr;
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  const who=id=>id?(_paNames[id]||'a removed login'):'unknown';
+  const who=id=>id?(_paNames[id]||'a removed user'):'unknown'; // B7 (7-4a): names, never "a login"
   const veh=p=>{const s=fleetPlateRaw[plateKey(p)];return s!==undefined?s:`${p} (not on the vehicle list)`;};
   const row=r=>{
     const gone=!!r.deleted_at,asking=_paAsk===r.id;
@@ -7751,7 +7780,7 @@ async function openNotCounted(){
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
     if(gen!==_nc.gen)return;
-    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_nc.names[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed login';});}
+    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_nc.names[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});}
   }catch(err){console.warn('[FleetDesk] not counted: names not read:',err);}
   if(isOwner())await fetchFleetPlates(); // the vehicles a "not our vehicle" fill can go back on
   if(gen===_nc.gen)renderNotCounted();
@@ -7778,7 +7807,9 @@ function renderNotCounted(){
   const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
   const rep=state.reports.find(r=>reportPeriod(r)===_nc.period);
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  const who=id=>id?(_nc.names[id]||'a login'):'unknown';
+  // Names only (Greg 18 Oct): a name this login may not read shows as
+  // "name not available" (managers can't read other profiles — Attribution, before Savika).
+  const who=id=>id?(_nc.names[id]||'name not available'):'unknown';
   const busOf=p=>{const v=fleetVehicles.find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
   document.getElementById('ncTitleText').textContent=`Not counted — ${monthLabel(_nc.period)}`;
   const tie=monthTie(rep);
@@ -7790,8 +7821,10 @@ function renderNotCounted(){
     const main=x.fill?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateAsRead||f.plateRead||'no plate printed',f.fleetNoRead?'fleet no '+f.fleetNoRead:'',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(s=>`<span class="up-nw">${e(s)}</span>`).join(' · ')
       :x.fee?`<span class="up-nw">admin fee ${e(x.fee.date||'')} · ${e(fmtRand(x.fee.amount))}</span>`:'';
     const by=x.reason==='duplicate'?`Counted once by ${e(who(x.by))}`:`Excluded by ${e(who(x.by))}`;
+    // B7 (7-4a): saved choices on the fill itself, through the one label helper.
+    const tags=[choiceLabel('plate',f.plateChoice),choiceLabel('odo',f.odoChoice),choiceLabel('dup',f.dupChoice)].filter(Boolean).map(t=>`<span class="nc-tag">${e(t)}</span>`).join(' ');
     let html=`<div class="pa-main"><span class="nc-tag">${e(NC_REASON[x.reason]||String(x.reason||''))}</span> ${main}</div>`+
-      `<div class="pa-sub">${by}${x.at?' · '+e(when(x.at)):''}</div>`+(gone?`<div class="pa-sub nc-restored">Restored by ${e(who(x.restored.by))} · ${e(when(x.restored.at))}</div>`:'');
+      `<div class="pa-sub">${by}${x.at?' · '+e(when(x.at)):''}${tags?' · '+tags:''}</div>`+(gone?`<div class="pa-sub nc-restored">${e(choiceLabel('restored',x.restored))} by ${e(who(x.restored.by))} · ${e(when(x.restored.at))}</div>`:'');
     if(asking){
       const p=ncPlan(rep,k);
       if(p&&!p.vehPlate){
@@ -7808,7 +7841,7 @@ function renderNotCounted(){
               :`<div class="pa-btns">${btn('oedit','Correct reading')}${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>`)+
             (_nc.err?`<div class="up-mbad">${e(_nc.err)}</div>`:'')+'</div>';
         }else{
-          const note=p.odo?.how==='excluded'?'Reading excluded — the amount is still counted.':p.odo?.how==='corrected'?`Corrected to ${fmtKm(p.odo.value)} km (printed ${fmtKm(f.odometer)} km kept).`:'';
+          const note=p.odo?.how==='excluded'?`Reading ${choiceLabel('odo',p.odo).toLowerCase()} — the amount is still counted.`:p.odo?.how==='corrected'?`${choiceLabel('odo',p.odo)} to ${fmtKm(p.odo.value)} km (printed ${fmtKm(f.odometer)} km kept).`:'';
           html+=`<div class="up-mconf">${e(`Restore this ${fmtRand(f.amount)} fill to ${monthLabel(_nc.period)} on ${vl}? It will be counted again; this record is kept.`)}`+
             (note?`<div class="pa-sub">${e(note)} ${btn('oundo','Undo')}</div>`:'')+
             `<div class="pa-btns">${btn('go','Restore',k,true)}${btn('cancel','Cancel')}</div>${_nc.err?`<div class="up-mbad">${e(_nc.err)}</div>`:''}</div>`;
@@ -7853,51 +7886,78 @@ function stableJson(x){
   if(x&&typeof x==='object')return'{'+Object.keys(x).filter(k=>x[k]!==undefined&&typeof x[k]!=='function').sort().map(k=>JSON.stringify(k)+':'+stableJson(x[k])).join(',')+'}';
   return JSON.stringify(x)??'null';
 }
+// B7 (7-4a): THE one safe save for any edit to a SAVED month — Restore now;
+// Pending review, Readings to check, 7-5 (correct a reading) and 7-6 (move a
+// fill) later. Rules, in order:
+//   1. a month with local changes not yet in the cloud is refused ('dirty');
+//   2. the month is read FRESH from the database ('read' if that fails,
+//      'stale' if it is not exactly one live row);
+//   3. change(rep, by) edits that fresh copy — the caller stamps who / when
+//      (by = {by, at}), keeps the original data, and returns '' to go on or a
+//      reason ('stale' when someone changed the thing it is editing);
+//   4. the vehicle stats are recomputed;
+//   5. ONE PATCH guarded by updated_at, return=representation: 0 rows back =
+//      someone saved the month first → 'stale', nothing written here;
+//   6. this tab's copy and the cache are replaced by what was saved.
+// The fuel_reports trigger writes the Change log entry. Never deletes.
+// -> {ok:true, rep} | {ok:false, why:'dirty'|'read'|'stale'|'write'|<reason from change>}
+async function saveMonthSafely(period,change){
+  if(loadDirtyPeriods().includes(period))return{ok:false,why:'dirty'};
+  const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&select=period,report,updated_at`,{headers:h});
+    if(!res.ok){markDenied(res.status);return{ok:false,why:'read'};}
+    const rows=await res.json().catch(()=>null);
+    if(!Array.isArray(rows)||rows.length!==1||!rows[0]?.report||!rows[0].updated_at)return{ok:false,why:'stale'};
+    const rep=rows[0].report;
+    rep.vehicles=Array.isArray(rep.vehicles)?rep.vehicles:[];
+    const by={by:getAuthUserId()||'',at:new Date().toISOString()};
+    const refuse=change(rep,by);
+    if(refuse)return{ok:false,why:refuse};
+    const fa=rep.vehicles.reduce((s,v)=>s+(Number(v.totalAmount)||0),0)/rep.vehicles.length;
+    rep.vehicles=rep.vehicles.map(v=>computeVehicleStats(v,fa));
+    const pr=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&updated_at=eq.${encodeURIComponent(rows[0].updated_at)}&select=period`,{
+      method:'PATCH',headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({report:rep})});
+    if(!pr.ok){markDenied(pr.status);return{ok:false,why:'write'};}
+    // return=representation: 0 rows back = someone changed the month first (204 lies).
+    const back=await pr.json().catch(()=>null);
+    if(!Array.isArray(back)||back.length!==1){noteDenied();return{ok:false,why:'stale'};}
+    const idx=state.reports.findIndex(r=>reportPeriod(r)===period);
+    if(idx>=0)state.reports[idx]=rep;
+    saveStorage(state);
+    return{ok:true,rep};
+  }catch(err){console.error('[FleetDesk] month save failed:',err);return{ok:false,why:'write'};}
+}
 async function restoreNotCounted(k){
   if(_nc.busy||!isOwner())return false;
   const period=_nc.period,local=state.reports.find(r=>reportPeriod(r)===period),p=ncPlan(local,k);
   if(!p||!p.ready)return false;
   const fail=t=>{_nc.busy=false;_nc.err=t;renderNotCounted();return false;};
   const stale='This month changed since you opened it. Reload the page, then try again. Nothing was restored.';
-  if(loadDirtyPeriods().includes(period))return fail("This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was restored.");
   _nc.busy=true;_nc.err='';renderNotCounted();
-  const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
-  try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&select=period,report,updated_at`,{headers:h});
-    if(!res.ok){markDenied(res.status);return fail('Could not read this month. Nothing was restored — please try again.');}
-    const rows=await res.json().catch(()=>null);
-    if(!Array.isArray(rows)||rows.length!==1||!rows[0]?.report||!rows[0].updated_at)return fail(stale);
-    const rep=rows[0].report,ex=ncEntries(rep)[k];
+  const r=await saveMonthSafely(period,(rep,by)=>{
+    const ex=ncEntries(rep)[k];
     // The same entry, still not restored, in the cloud copy — compared by
     // content (7-3b: the database stores keys in its own order).
-    if(!ex||ex.restored||stableJson(ex)!==stableJson(ncEntries(local)[k]))return fail(stale);
-    const by={by:getAuthUserId()||'',at:new Date().toISOString()};
+    if(!ex||ex.restored||stableJson(ex)!==stableJson(ncEntries(local)[k]))return'stale';
     const{plateRead,uploadKey,...f}=ex.fill;
     if(p.kept)f.plateChoice={how:'kept as printed',...by};
     if(p.odo?.how==='excluded'){f.odometerAsRead=Number(f.odometer)||0;f.odometer=0;f.odoChoice={how:'excluded',...by};}
     if(p.odo?.how==='corrected'){f.odometerAsRead=Number(f.odometer)||0;f.odometer=p.odo.value;f.odoChoice={how:'corrected',...by};}
     f.restored={...by};
-    rep.vehicles=Array.isArray(rep.vehicles)?rep.vehicles:[];
     const vi=rep.vehicles.findIndex(v=>samePlate(v.plate,p.vehPlate));
     if(vi>=0){rep.vehicles[vi].transactions.push(f);rep.vehicles[vi].transactions.sort((u,w)=>parseDateStr(u.date)-parseDateStr(w.date));}
     else rep.vehicles.push({plate:p.vehPlate,transactions:[f]});
     ex.restored={...by};
-    const fa=rep.vehicles.reduce((s,v)=>s+(Number(v.totalAmount)||0),0)/rep.vehicles.length;
-    rep.vehicles=rep.vehicles.map(v=>computeVehicleStats(v,fa));
-    const pr=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&updated_at=eq.${encodeURIComponent(rows[0].updated_at)}&select=period`,{
-      method:'PATCH',headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({report:rep})});
-    if(!pr.ok){markDenied(pr.status);return fail('Could not restore it. Nothing was changed — please try again.');}
-    // return=representation: 0 rows back = someone changed the month first (204 lies).
-    const back=await pr.json().catch(()=>null);
-    if(!Array.isArray(back)||back.length!==1){noteDenied();return fail(stale);}
-    const idx=state.reports.findIndex(r=>reportPeriod(r)===period);
-    if(idx>=0)state.reports[idx]=rep;
-    saveStorage(state);
-    console.log('[FleetDesk] Not-counted fill restored');
-    _nc.busy=false;_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;
-    renderDashboard();renderNotCounted();
-    return true;
-  }catch(err){console.error('[FleetDesk] restore failed:',err);return fail('Could not restore it. Nothing was changed — please try again.');}
+    return'';
+  });
+  if(!r.ok)return fail(r.why==='dirty'?"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was restored."
+    :r.why==='read'?'Could not read this month. Nothing was restored — please try again.'
+    :r.why==='stale'?stale:'Could not restore it. Nothing was changed — please try again.');
+  console.log('[FleetDesk] Not-counted fill restored');
+  _nc.busy=false;_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;
+  renderDashboard();renderNotCounted();
+  return true;
 }
 
 // ── LOAD BUS LIST (CPK fuel fix B6 6-10, Owner only) ────────────────────────
@@ -9363,11 +9423,7 @@ function exportComplianceCSV(){
     });
   });
   if(rows.length===1){alert('Nothing is overdue or due within 45 days — no CSV to export.');return;}
-  const csv=rows.map(r=>r.map(csvCell).join(',')).join('\n');
-  const a=document.createElement('a');
-  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
-  a.download='compliance_due_45days_'+new Date().toISOString().slice(0,10)+'.csv';
-  a.click();
+  downloadCsv('compliance_due_45days_'+new Date().toISOString().slice(0,10)+'.csv',rows); // B7 (7-4a): UTF-8 BOM
 }
 
 async function renderDiscsTab(){
