@@ -856,6 +856,13 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .pr-line:hover { text-decoration-color:currentColor; }
 .pr-status { font-size:12px; font-weight:700; color:var(--text2); white-space:nowrap; }
 .tx-table tr.tx-hl td { background:#FFF3BF; }
+/* CPK fuel fix B7 (7-4e): "Km not counted" card (a button) + the CPK lists */
+.stat-card-btn { font-family:var(--font); text-align:left; cursor:pointer; width:100%; }
+.cpk-lists { margin-top:20px; }
+.cpk-lists .pa-h { margin-top:18px; }
+.cpk-lists .pa-h:first-child { margin-top:0; }
+.cpk-lists .vehicles-table-wrap { margin-top:6px; }
+.cpk-gap { display:inline-flex; align-items:center; gap:6px; margin:14px 0 0; padding:6px 12px; border-radius:8px; border:1.5px solid var(--border); background:var(--surface2); font-family:var(--font); font-size:12px; font-weight:700; color:var(--text2); cursor:pointer; max-width:100%; overflow-wrap:anywhere; text-align:left; }
 /* CPK fuel fix B6 (6-10) Load bus list (owner) */
 .bl-drop { display:block; border:2px dashed var(--border); border-radius:10px; padding:14px; text-align:center; font-size:13px; color:var(--text2); background:var(--surface2); cursor:pointer; margin-top:10px; }
 .bl-drop input { display:block; margin:8px auto 0; max-width:100%; font-family:var(--font); font-size:12px; }
@@ -1703,6 +1710,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div id="cpkModeNote" class="hidden" style="font-size:12px;color:var(--text3);margin:0 0 14px;">Fuel, maintenance and tyres</div>
       <div class="stats-grid" id="cpkCards"></div>
       <div class="vehicles-table-wrap" id="cpkTableWrap"></div>
+      <div class="cpk-lists" id="cpkLists"></div>
     </div>
 
     <!-- TAB: PERFORMANCE -->
@@ -3837,7 +3845,11 @@ function cpkCalc(fills,extras){
     else segs[segs.length-1].push(i);
   });
   const used=segs.filter(s=>s.length>=2);
-  const r={sorted:f,usable:new Set(run.map(i=>f[i])),
+  // B7 (7-4e): counted = the fills whose money is in R/km (every fill after
+  // the first of a used segment, once there is a rate); alone = run fills
+  // with no other fill within CPK_MAX_GAP_DAYS on either side (a segment of
+  // one). Both are for the CPK lists; the maths below is unchanged.
+  const r={sorted:f,usable:new Set(run.map(i=>f[i])),counted:new Set(),alone:new Set(segs.filter(s=>s.length===1).map(s=>f[s[0]])),
     readings:used.reduce((n,s)=>n+s.length,0),
     km:null,spend:0,litres:0,extra:0,firstOdo:null,lastOdo:null,rkm:null,kml:null};
   r.lowData=r.readings<CPK_MIN_READINGS;
@@ -3845,7 +3857,7 @@ function cpkCalc(fills,extras){
   r.km=0;
   used.forEach(s=>{
     const a=s[0],b=s[s.length-1];
-    for(let i=a+1;i<=b;i++){r.spend+=f[i].amount||0;r.litres+=f[i].litres||0;}
+    for(let i=a+1;i<=b;i++){r.spend+=f[i].amount||0;r.litres+=f[i].litres||0;r.counted.add(f[i]);}
     r.km+=f[b].odometer-f[a].odometer;
     const from=cpkFillDay(f[a]),to=cpkFillDay(f[b]);
     (extras||[]).forEach(x=>{if(from&&to&&x.day>=from&&x.day<=to)r.extra+=x.cost;});
@@ -6808,7 +6820,7 @@ function choiceLabel(kind,c){
     if(how==='moved')return`Moved from ${c.from||'another vehicle'}`;
     return'';
   }
-  if(kind==='odo')return how==='excluded'?'Excluded':how==='corrected'?'Corrected':how==='typed'?'Reading added':'';
+  if(kind==='odo')return how==='excluded'?'Excluded':how==='corrected'?'Corrected':how==='typed'?'Reading added':how==='kept as printed'?'Kept as printed':'';
   if(kind==='dup')return how==='counted both'?'Counted both':how==='counted once'?'Counted once':'';
   if(kind==='restored')return'Restored';
   return'';
@@ -7177,6 +7189,7 @@ async function renderCpkTab(){
   if(cpkCost==='all')await fetchCpkCosts();
 
   const rows=cpkRows();
+  const lists=cpkListItems(rows); // B7 (7-4e): the "Km not counted" card + the lists below the table
   const known=rows.filter(r=>r.rkm!=null);
   const fleetKm=known.reduce((s,r)=>s+r.km,0);
   const fleetAvg=fleetKm>0?known.reduce((s,r)=>s+r.costBase,0)/fleetKm:null;
@@ -7199,6 +7212,11 @@ async function renderCpkTab(){
       <div class="stat-value">${costliest?escapeHtml(costliest.plate):'\u2014'}</div>
       <div class="stat-sub">${costliest?'<span class="cpk-num">R'+costliest.rkm.toFixed(2)+'/km</span>':'No usable odometer data'}</div>
     </div>
+    <button type="button" class="stat-card stat-card-btn" onclick="cpkScrollLists()" aria-label="Km not counted \u2014 see which readings">
+      <div class="stat-label">Km Not Counted</div>
+      <div class="stat-value cpk-num">${fmtRand(lists.card.amount)}</div>
+      <div class="stat-sub">not in R/km \u00b7 ${lists.card.n} fill${lists.card.n===1?'':'s'} \u00b7 ${scopeSub} \u00b7 click to see which</div>
+    </button>
   `;
 
   const sorted=[...rows].sort((a,b)=>{
@@ -7210,6 +7228,191 @@ async function renderCpkTab(){
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${
     sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong>${alsoPrintedHtml(r.alsoPrinted)}</td><td class="cpk-num">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
   }</tbody></table>`;
+  renderCpkLists(lists);
+}
+
+// \u2500\u2500 CPK LISTS (CPK fuel fix B7 7-4e) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+// Under the CPK table, for the page's scope (This period / Overall):
+//   card   "Km not counted": the money the table's rows keep out of R/km
+//          (spend \u2212 costBase per row with a rate, the whole spend without
+//          one) and the fills it belongs to \u2014 every fill outside the used
+//          segments' spans or the first of a span (cpkCalc.counted holds the
+//          rest: tank-to-tank, a misfit INSIDE a span still fuels the km), or
+//          any fill of a vehicle with no rate. amount = \u03a3 amount of those
+//          fills (+ extras outside the km windows in All costs mode).
+//   toCheck  saved fuel readings that fail the 7-1 rule (vehicleFuelFlags \u2014
+//            the Attention line's flags) with NO decision yet. Owner: Exclude
+//            reading / Correct reading / Keep as printed (decideSavedReading).
+//   excluded every fill with an odometer decision (excluded / corrected /
+//            kept as printed) with its status; "Confirm exclusion" on a
+//            manager's pending one (confirmReview, 7-4c).
+//   gap      rule 2: readings inside the run with no other fill within
+//            CPK_MAX_GAP_DAYS on either side (cpkCalc.alone) \u2014 no km counted
+//            for them. No action.
+// Items carry the month and the row key (fillRowKey) of their saved fill;
+// the fills here are the display copies (6-11), never written to.
+function cpkListItems(rows){
+  const out={rows,card:{amount:0,n:0},toCheck:[],excluded:[],gap:[]};
+  const reps=(cpkScope==='period'?(state.reports[activeReportIndex]?[state.reports[activeReportIndex]]:[]):state.reports);
+  // Which month each display fill belongs to.
+  const monthOf=new Map();
+  reps.forEach(r=>{const p=reportPeriod(r);(reportView(r).vehicles||[]).forEach(v=>(v.transactions||[]).forEach(t=>monthOf.set(t,p)));});
+  const days=(a,b)=>{const da=cpkFillDay(a),db=cpkFillDay(b);return da&&db?Math.abs(Math.round((db-da)/86400000)):null;};
+  (rows||[]).forEach(r=>{
+    const c=r.calc;if(!c)return;
+    out.card.amount+=r.rkm!=null?r.spend-r.costBase:r.spend;
+    const counted=r.rkm!=null?c.counted:new Set();
+    const flags=vehicleFuelFlags(r.plate);
+    c.sorted.forEach(t=>{
+      if(!counted.has(t))out.card.n++;
+      const period=monthOf.get(t)||'',base={plate:r.plate,period,fill:t,fk:fillRowKey(t)};
+      const dec=t.odoChoice&&typeof t.odoChoice==='object'?t.odoChoice:null;
+      if(!dec&&Number(t.odometer)>0){
+        const fl=flags.get(fuelFillFlagKey(t));
+        if(fl)out.toCheck.push({...base,why:odoFlagText(t,fl)});
+        // Rule 2 exactly (18 Oct count): inside the run, alone in its segment —
+        // whether or not the 7-1 rule also flags it (a tie can be both).
+        if(c.alone.has(t)){
+          let near=null;c.sorted.forEach(o=>{if(o===t)return;const d=days(o,t);if(d!=null&&(near==null||d<near))near=d;});
+          out.gap.push({...base,why:(near==null?`the vehicle's only dated fill in ${cpkScope==='period'?'this period':'all periods'}`:`the nearest other fill is ${near} day${near===1?'':'s'} away`)+(fl?' · also under Readings to check':'')});
+        }
+      }
+      if(dec&&(dec.how==='excluded'||dec.how==='corrected'||dec.how==='kept as printed')){
+        const st=dec.how==='corrected'?'corrected':dec.how==='kept as printed'?'kept':dec.review==='pending'?'pending':dec.review==='confirmed'?'confirmed':'excluded';
+        out.excluded.push({...base,choice:dec,st});
+      }
+    });
+  });
+  out.card.amount=Math.round(out.card.amount*100)/100;
+  const pk=p=>{const[m,y]=String(p).split('.');return(+y||0)*100+(+m||0);};
+  const byDate=(a,b)=>pk(b.period)-pk(a.period)||parseDateStr(b.fill.date)-parseDateStr(a.fill.date)||String(a.plate).localeCompare(String(b.plate));
+  out.toCheck.sort(byDate);out.excluded.sort(byDate);out.gap.sort(byDate);
+  return out;
+}
+let _cl={busy:'',err:'',errKey:'',ask:'',draft:'',gapOpen:false};
+function cpkScrollLists(){document.getElementById('cpkLists')?.scrollIntoView({behavior:'smooth',block:'start'});}
+function renderCpkLists(lists){
+  const el=document.getElementById('cpkLists');if(!el)return;
+  const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
+  const who=id=>id?(_profileNames[id]||'name not available'):'unknown';
+  const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
+  const busOf=p=>{const v=(fleetVehicles||[]).find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
+  const dirty=loadDirtyPeriods(),all=cpkScope!=='period';
+  const idOf=i=>i.period+'|'+i.plate+'|'+i.fk;
+  const btn=(act,label,id,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-cl="${act}" data-id="${a(id)}"${_cl.busy||dirty.includes(id.split('|')[0])?' disabled':''}>${e(label)}</button>`;
+  let month='';const head=i=>{if(!all||i.period===month)return'';month=i.period;return`<div class="pa-h">${e(monthLabel(month))}</div>`;};
+  // 1. Readings to check.
+  let html=`<div class="pa-h">Readings to check (${lists.toCheck.length})</div>`;
+  if(!lists.toCheck.length)html+='<div class="pa-note">Nothing to check.</div>';
+  month='';
+  lists.toCheck.forEach(i=>{
+    const id=idOf(i),asking=owner&&_cl.ask===id,err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
+    const right=owner&&!asking?`<div class="pa-btns">${btn('exclude','Exclude reading',id)}${btn('edit','Correct reading',id)}${btn('keep','Keep as printed',id)}</div>`:'';
+    const ask=asking?`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`:err;
+    html+=head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub dc-why">${e(i.why)}</div>${ask}</div>${right}</div>`;
+  });
+  // 2. Excluded readings.
+  html+=`<div class="pa-h">Excluded readings (${lists.excluded.length})</div>`;
+  if(!lists.excluded.length)html+='<div class="pa-note">No reading has been excluded or corrected.</div>';
+  else{
+    month='';
+    const status=i=>i.st==='pending'?'Pending review':i.st==='confirmed'?'Confirmed':i.st==='corrected'?`Corrected \u00b7 ${fmtKm(i.fill.odometer)} km`:i.st==='kept'?'Kept as printed':'Excluded';
+    const sub=i=>{const c=i.choice;const by=c.review==='corrected'&&c.was?`by ${who(c.was.by)} \u00b7 corrected by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:c.review==='confirmed'?`by ${who(c.by)} \u00b7 confirmed by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:`by ${who(c.by)}${c.at?' \u00b7 '+when(c.at):''}`;return by;};
+    const rowsHtml=lists.excluded.map(i=>{
+      const id=idOf(i),err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
+      return(all&&i.period!==month?(month=i.period,`<tr><td colspan="5" class="pa-h" style="padding-top:12px">${e(monthLabel(month))}</td></tr>`):'')+
+        `<tr><td class="vtd-plate">${e(busOf(i.plate))}</td><td>${e(fmtTxDate(i.fill.date))}</td><td class="vtd-num cpk-num">${e(fmtKm(i.fill.odometerAsRead??i.fill.odometer))}</td><td><strong>${e(status(i))}</strong><div class="pa-sub">${e(sub(i))}</div>${err}</td><td>${owner&&i.st==='pending'?btn('confirm','Confirm exclusion',id,true):''}</td></tr>`;
+    }).join('');
+    html+=`<div class="vehicles-table-wrap"><table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Date</th><th class="vtd-num">Printed km</th><th>Status</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+  }
+  // 3. The gap line + its list.
+  if(lists.gap.length){
+    const n=lists.gap.length;
+    html+=`<div><button type="button" class="cpk-gap" data-cl="gap" data-id="">${svgIcon('list')}${e(`${n} reading${n===1?' has':'s have'} no other fill within ${CPK_MAX_GAP_DAYS} days, so no km is counted for ${n===1?'it':'them'} \u00b7 ${_cl.gapOpen?'Hide list':'View list'}`)}</button></div>`;
+    if(_cl.gapOpen){month='';html+='<div style="margin-top:8px">'+lists.gap.map(i=>head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub">${e(i.why)}</div></div></div>`).join('')+'</div>';}
+  }
+  el.innerHTML=html;
+  if(!el.__clClick){
+    el.addEventListener('click',cpkListsClick);
+    el.addEventListener('input',ev=>{if(ev.target?.dataset?.clinput!=null)_cl.draft=ev.target.value;});
+    el.__clClick=true;
+  }
+  if(!_profileNamesState)fetchProfileNames().then(()=>renderCpkTab());
+}
+function cpkListsClick(ev){
+  const b=ev.target?.closest?.('[data-cl]');if(!b||_cl.busy)return;
+  const act=b.dataset.cl,id=b.dataset.id;
+  if(act==='gap'){_cl.gapOpen=!_cl.gapOpen;renderCpkTab();return;}
+  if(!isOwner())return;
+  const lists=cpkListItems(cpkRows());
+  const find=list=>list.find(i=>i.period+'|'+i.plate+'|'+i.fk===id);
+  if(act==='confirm'){
+    const x=find(lists.excluded);if(!x)return;
+    const it=reviewItems(state.reports).pending.find(i=>i.kind==='odo'&&i.period===x.period&&i.fk===x.fk&&samePlate(i.plate,x.plate));
+    if(it)confirmReview(it).then(()=>renderCpkTab());
+    return;
+  }
+  const i=find(lists.toCheck);if(!i)return;
+  if(act==='edit'){_cl.ask=id;_cl.draft='';_cl.err='';_cl.errKey='';}
+  else if(act==='cancel'){_cl.ask='';_cl.draft='';_cl.err='';_cl.errKey='';}
+  else if(act==='use'){const v=Math.round(Number(_cl.draft));
+    if(!(v>0)||v>9999999){_cl.err='Type the reading in km (numbers only).';_cl.errKey=id;}
+    else{decideSavedReading(i,{act:'km',value:v});return;}}
+  else if(act==='exclude'){decideSavedReading(i,{act:'exclude'});return;}
+  else if(act==='keep'){decideSavedReading(i,{act:'keep'});return;}
+  renderCpkTab();
+}
+// The saved fill behind a list item: the vehicle (6-11: any saved plate of
+// that vehicle) and the first undecided fill with that row key.
+function findSavedFill(rep,plate,fk){
+  for(const v of (rep?.vehicles||[])){
+    if(canonPlate(v.plate)!==canonPlate(plate))continue;
+    const k=(v.transactions||[]).findIndex(t=>t&&!t.driverSubmission&&!t.odoChoice&&fillRowKey(t)===fk);
+    if(k>=0)return{v,k,fill:v.transactions[k]};
+  }
+  return null;
+}
+// Owner: decide a saved reading that was never decided (Readings to check).
+// Through saveMonthSafely only. The fill is found in the fresh copy by content
+// and must still be undecided. The result is the owner's upload-time choice:
+//   exclude  odometerAsRead = printed, odometer 0, odoChoice {how:'excluded'}
+//   km       odometer = v (must fit the vehicle's other readings), printed
+//            kept as odometerAsRead, odoChoice {how:'corrected'}
+//   keep     odoChoice {how:'kept as printed'} \u2014 the reading and the maths
+//            stay exactly as they are; it is decided (no flag) and listed.
+async function decideSavedReading(i,plan){
+  if(_cl.busy||!guardOwner())return false;
+  const id=i.period+'|'+i.plate+'|'+i.fk;
+  const localRep=state.reports.find(r=>reportPeriod(r)===i.period);
+  const loc=findSavedFill(localRep,i.plate,i.fk);
+  if(!loc||!['exclude','km','keep'].includes(plan?.act))return false;
+  const sig=reviewFillSig(loc.fill,loc.v.plate,'odoChoice');
+  const fail=t=>{_cl.busy='';_cl.err=t;_cl.errKey=id;renderCpkTab();return false;};
+  _cl.busy=id;_cl.err='';_cl.errKey='';renderCpkTab();
+  const r=await saveMonthSafely(i.period,(rep,by)=>{
+    const f=findSavedFill(rep,i.plate,i.fk);
+    if(!f||reviewFillSig(f.fill,f.v.plate,'odoChoice')!==sig)return'stale';
+    const t=f.fill,printed=Number(t.odometer)||0;
+    if(plan.act==='exclude'){t.odometerAsRead=printed;t.odometer=0;t.odoChoice={how:'excluded',by:by.by,at:by.at};}
+    else if(plan.act==='km'){
+      const val=Math.round(Number(plan.value));
+      if(!(val>0)||val>9999999)return'Type the reading in km (numbers only).';
+      const hist=vehicleOdoHistory(f.v.plate).filter(h=>!(h.date===t.date&&Number(h.odometer)===printed));
+      const fit=odometerFit({...t,odometer:val},hist);
+      if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+      t.odometerAsRead=printed;t.odometer=val;t.odoChoice={how:'corrected',by:by.by,at:by.at};
+    }else{t.odoChoice={how:'kept as printed',by:by.by,at:by.at};}
+    return'';
+  });
+  const known={dirty:"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was changed.",
+    read:'Could not read this month. Nothing was changed \u2014 please try again.',
+    stale:'This month changed since you opened it. Reload the page, then try again. Nothing was changed.',
+    write:'Could not save it. Nothing was changed \u2014 please try again.'};
+  if(!r.ok)return fail(known[r.why]||r.why);
+  console.log('[FleetDesk] CPK lists: reading decided');
+  _cl.busy='';_cl.ask='';_cl.draft='';_cl.err='';_cl.errKey='';
+  renderDashboard();renderCpkTab();
+  return true;
 }
 
 const BACKUPS_BUCKET='backups';
