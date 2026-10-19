@@ -6809,7 +6809,7 @@ function choiceLabel(kind,c){
     return'';
   }
   if(kind==='odo')return how==='excluded'?'Excluded':how==='corrected'?'Corrected':how==='typed'?'Reading added':'';
-  if(kind==='dup')return how==='counted both'?'Counted both':'';
+  if(kind==='dup')return how==='counted both'?'Counted both':how==='counted once'?'Counted once':'';
   if(kind==='restored')return'Restored';
   return'';
 }
@@ -8043,13 +8043,21 @@ function fillRowKey(f){return[f.date,f.txnNo,f.amount,f.litres,f.odometerAsRead?
 // fields (km/L, R/km, odometerFlag) are left out on purpose — this tab
 // recomputes them on every draw and an older save may hold other values.
 function reviewFillSig(f,plate,key){return stableJson([dupRowKey(f),Number(f.odometer)||0,String(f.plateRead??''),plateKey(plate),f[key]]);}
-function reviewItemId(i){return`${i.period}|${i.plateSaved}|${i.k}|${i.kind}`;}
+function reviewItemId(i){return`${i.period}|${i.plateSaved}|${i.nc?'nc'+i.k:i.k}|${i.kind}`;}
 // -> {all, pending, done}. One item per fill per choice with a review; a
 // duplicate pair ("Counted both") is ONE item (Greg 19 Oct). Months newest
 // first, then fill date newest first, then plate. done = confirmed in the
 // current calendar month (device time), newest confirmation first.
 function reviewItems(reports){
   const items=[];
+  // plate = the vehicle the line names: for a corrected plate decision the one
+  // the fill was under BEFORE the owner moved it (the line then reads "ZZ15ABGP
+  // · … · Kept as printed → Corrected to Moved to NB11BBGP"); cardPlate = where
+  // the fill is now (the card a click opens).
+  const mk=(period,plate,vi,k,f,kind,c,extra={})=>{
+    const shown=kind==='plate'&&c.review==='corrected'?(c.how==='moved'?String(c.from||plate):c.how==='picked'?String(f.plateAsRead||f.plateRead||plate):plate):plate;
+    items.push({period,plateSaved:plate,plate:canonPlate(shown),cardPlate:canonPlate(plate),vi,k,fill:f,kind,choice:c,status:String(c.review),by:c.by||'',at:c.at||'',
+      reviewed:c.reviewed&&typeof c.reviewed==='object'?c.reviewed:null,was:c.was&&typeof c.was==='object'?c.was:null,fk:fillRowKey(f),...extra});};
   (reports||[]).forEach(rep=>{
     if(!rep||rep.virtual)return;
     const period=reportPeriod(rep),seenDup=new Set();
@@ -8059,31 +8067,64 @@ function reviewItems(reports){
         const c=f[REVIEW_KEY[kind]];
         if(!c||typeof c!=='object'||!c.review)return;
         if(kind==='dup'){const dk=plateKey(v.plate)+'\n'+dupRowKey(f);if(seenDup.has(dk))return;seenDup.add(dk);}
-        items.push({period,plateSaved:v.plate,plate:canonPlate(v.plate),vi,k,fill:f,kind,choice:c,status:String(c.review),by:c.by||'',at:c.at||'',reviewed:c.reviewed&&typeof c.reviewed==='object'?c.reviewed:null,fk:fillRowKey(f)});
+        mk(period,v.plate,vi,k,f,kind,c);
       });
     }));
+    // B7 (7-4d): a fill the owner put under Not counted ("Not our vehicle")
+    // carries its corrected choice there; it is a done item (a "Count once"
+    // twin is not — the row kept in the vehicle already carries that one).
+    (Array.isArray(rep.notCounted)?rep.notCounted:[]).forEach((x,k)=>{
+      const f=x?.fill,c=f?.plateChoice;
+      if(x?.reason!=='not our vehicle'||!c||typeof c!=='object'||c.review!=='corrected')return;
+      mk(period,String(f.plateRead||f.plateAsRead||''),-1,k,f,'plate',c,{nc:true});
+    });
   });
   const pk=p=>{const[m,y]=String(p).split('.');return(+y||0)*100+(+m||0);};
   items.sort((a,b)=>pk(b.period)-pk(a.period)||parseDateStr(b.fill.date)-parseDateStr(a.fill.date)||String(a.plate).localeCompare(String(b.plate)));
   const now=new Date(),ym=now.getFullYear()*100+now.getMonth();
   const thisMonth=t=>{const d=new Date(t||'');return!isNaN(d)&&d.getFullYear()*100+d.getMonth()===ym;};
   return{all:items,pending:items.filter(i=>i.status==='pending'),
-    done:items.filter(i=>i.status==='confirmed'&&thisMonth(i.reviewed?.at)).sort((a,b)=>new Date(b.reviewed.at)-new Date(a.reviewed.at))};
+    done:items.filter(i=>(i.status==='confirmed'||i.status==='corrected')&&thisMonth(i.reviewed?.at)).sort((a,b)=>new Date(b.reviewed.at)-new Date(a.reviewed.at))};
 }
 // What was decided, through the one label helper (7-4a); raw saved words never.
-function reviewWhat(i){
-  const f=i.fill,km=n=>Number(n).toLocaleString('en-US');
-  if(i.kind==='odo')return`${choiceLabel('odo',i.choice)} · ${km(f.odometerAsRead??0)} km`;
-  if(i.kind==='dup')return`${choiceLabel('dup',i.choice)} · ${fmtRand(f.amount)}`;
-  return choiceLabel('plate',i.choice);
+// c = the choice to describe (the live one, or the manager's original `was`).
+function reviewWhatOf(kind,c,f){
+  const km=n=>Number(n).toLocaleString('en-US');
+  if(kind==='odo')return`${choiceLabel('odo',c)} · ${km(f.odometerAsRead??0)} km`;
+  if(kind==='dup')return`${choiceLabel('dup',c)} · ${fmtRand(f.amount)}`;
+  return choiceLabel('plate',c);
 }
-// The owner's button per decision; '' = none yet (Kept as printed: 7-4d).
+function reviewWhat(i){return reviewWhatOf(i.kind,i.was||i.choice,i.fill);}
+// B7 (7-4d): the owner's correction, in words (after "Corrected to").
+function reviewFixText(i){
+  const c=i.choice,f=i.fill,km=n=>Number(n).toLocaleString('en-US');
+  if(i.kind==='odo')return`${km(f.odometer)} km`;
+  if(i.kind==='dup')return'Counted once';
+  if(c.how==='not our vehicle')return'Not our vehicle';
+  if(c.how==='new vehicle')return choiceLabel('plate',c);
+  if(c.how==='moved'||c.how==='picked'){
+    const excl=f.odoChoice?.how==='excluded'&&f.odoChoice.at===c.at?' · reading excluded':'';
+    return`${i.was?.how==='moved'?'Moved back to':'Moved to'} ${i.cardPlate||i.plate}${excl}`;
+  }
+  return'';
+}
+// The owner's button per decision; '' = none yet.
 function reviewBtnLabel(i){
   if(i.status!=='pending')return'';
   if(i.kind==='odo'&&i.choice.how==='excluded')return'Confirm exclusion';
   if(i.kind==='plate'&&i.choice.how==='moved')return'Confirm move';
   if(i.kind==='dup'&&i.choice.how==='counted both')return'Confirm · count both';
   return'';
+}
+// B7 (7-4d): the owner's corrections per decision — the same choices the
+// "Check before saving" screen offers at upload. [{act, label}]
+function reviewFixButtons(i){
+  if(i.status!=='pending')return[];
+  if(i.kind==='odo'&&i.choice.how==='excluded')return[{act:'km',label:'Correct reading'}];
+  if(i.kind==='plate'&&i.choice.how==='moved')return[{act:'back',label:'Move back'}];
+  if(i.kind==='plate'&&i.choice.how==='new vehicle')return[{act:'new',label:'Add as new vehicle'},{act:'choose',label:'Choose vehicle'},{act:'nc',label:'Not our vehicle'}];
+  if(i.kind==='dup'&&i.choice.how==='counted both')return[{act:'once',label:'Count once'}];
+  return[];
 }
 // Names for "by …": the company's logins, read once per login. A login this
 // user may not read (a manager reading the owner) shows "name not available".
@@ -8097,7 +8138,11 @@ async function fetchProfileNames(){
   }catch(err){console.warn('[FleetDesk] pending review: names not read:',err);}
   _profileNamesState='done';
 }
-let _pr={busy:'',err:'',errKey:''};
+// B7 (7-4d): ask = the line whose correction is open (its id), act = which
+// correction, veh / draft / odo / edit = the in-row choices (the Not counted
+// panel's pattern).
+let _pr={busy:'',err:'',errKey:'',ask:'',act:'',veh:'',draft:'',odo:null,edit:false};
+function prReset(){_pr.ask='';_pr.act='';_pr.veh='';_pr.draft='';_pr.odo=null;_pr.edit=false;}
 function renderPendingReview(){
   const card=document.getElementById('pendingReviewCard');if(!card)return;
   const r=reviewItems(state.reports),e=escapeHtml,a=escAttr,owner=isOwner();
@@ -8105,31 +8150,79 @@ function renderPendingReview(){
   const who=id=>id?(_profileNames[id]||'name not available'):'unknown';
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
   const busOf=p=>{const v=(fleetVehicles||[]).find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
+  const fmtKm=n=>Number(n).toLocaleString('en-US');
   const dirty=loadDirtyPeriods();
-  const lineBtn=i=>`<button type="button" class="pr-line" data-pr="go" data-id="${a(reviewItemId(i))}">${e(busOf(i.plate))} · ${e(fmtTxDate(i.fill.date))} · ${e(reviewWhat(i))}</button>`;
+  const lineBtn=i=>`<button type="button" class="pr-line" data-pr="go" data-id="${a(reviewItemId(i))}">${e(busOf(i.plate))} · ${e(fmtTxDate(i.fill.date))} · ${e(reviewWhat(i))}${i.status==='corrected'?' → Corrected to '+e(reviewFixText(i)):''}</button>`;
+  const btn=(act,label,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-pr="${act}"${_pr.busy?' disabled':''}>${e(label)}</button>`;
   let html=`<div class="ma-head"><div class="stat-label">${svgIcon('list','icon-lead')}Pending review</div><span class="ma-badge">${r.pending.length}</span></div>`;
   if(!r.pending.length)html+='<div class="pa-note">Nothing is waiting for the owner.</div>';
   let month='';
   r.pending.forEach(i=>{
     if(i.period!==month){month=i.period;html+=`<div class="pa-h">${e(monthLabel(month))}</div>`;}
-    const lbl=reviewBtnLabel(i),isDirty=dirty.includes(i.period),id=reviewItemId(i);
-    const right=owner?(lbl?`<div><button type="button" class="pa-btn nc-btn-go" data-pr="confirm" data-id="${a(id)}"${_pr.busy||isDirty?' disabled':''}>${e(lbl)}</button></div>`:'')
+    const lbl=reviewBtnLabel(i),fixes=reviewFixButtons(i),isDirty=dirty.includes(i.period),id=reviewItemId(i),f=i.fill,asking=owner&&_pr.ask===id;
+    const off=_pr.busy||isDirty?' disabled':'';
+    const right=owner?(asking?'':`<div class="pa-btns">${lbl?`<button type="button" class="pa-btn nc-btn-go" data-pr="confirm" data-id="${a(id)}"${off}>${e(lbl)}</button>`:''}`+
+        fixes.map(x=>`<button type="button" class="pa-btn" data-pr="fix" data-act="${a(x.act)}" data-id="${a(id)}"${off}>${e(x.label)}</button>`).join('')+'</div>')
       :'<div class="pr-status">Waiting for owner</div>';
+    // B7 (7-4d): the open correction under its line (same checks and wording as the upload screen).
+    let ask='';
+    if(asking){
+      const err=_pr.err&&_pr.errKey===id?`<div class="up-mbad">${e(_pr.err)}</div>`:'';
+      if(_pr.act==='km')ask=`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(f.date)} was ${fmtKm(f.odometerAsRead??0)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-prinput="1" value="${a(_pr.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+      else if(_pr.act==='back')ask=`<div class="up-mconf">${e(`Move this fill back to ${busOf(i.was?.from||i.choice.from||'')}? Its reading stays ${fmtKm(f.odometer)} km; if that doesn't fit there, it will be flagged.`)}<div class="pa-btns">${btn('yes','Move back',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+      else if(_pr.act==='new'){const fleet=plateKey(f.fleetNoRead);ask=`<div class="up-mconf">${e(`Add ${plateKey(f.plateAsRead||f.plateRead)} to the vehicle list switched off${fleet?` with fleet no ${fleet}`:''} and keep this fill on it?`)}<div class="pa-btns">${btn('yes','Add as new vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+      else if(_pr.act==='nc')ask=`<div class="up-mconf">${e(`Keep this ${fmtRand(f.amount)} fill out of ${monthLabel(i.period)}'s totals? It goes under Not counted; Restore can bring it back.`)}<div class="pa-btns">${btn('yes','Not our vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+      else if(_pr.act==='once')ask=`<div class="up-mconf">${e('Count this row once? The other row goes under Not counted.')}<div class="pa-btns">${btn('yes','Count once',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+      else if(_pr.act==='choose'){
+        const vs=(fleetVehicles||[]).filter(v=>!samePlate(v.plate,i.plateSaved)).slice().sort((u,w)=>plateKey(u.plate).localeCompare(plateKey(w.plate)));
+        const sel=`<select data-prveh="1" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>`+vs.map(v=>`<option value="${a(v.plate)}"${samePlate(v.plate,_pr.veh)?' selected':''}>${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+'</select>';
+        const v=vs.find(x=>samePlate(x.plate,_pr.veh));
+        if(!v)ask=`<div class="up-mconf">Choose the vehicle this fill belongs to:<div class="pa-btns">${sel}${btn('cancel','Cancel')}</div>${err}</div>`;
+        else{
+          const fit=Number(f.odometer)>0?odometerFit(f,vehicleOdoHistory(v.plate)):{state:'unchecked'};
+          if(fit.state==='blocked'&&!_pr.odo){const nr=fit.before||fit.after;
+            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(v.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+          else{const note=_pr.odo?.how==='excluded'?`Reading excluded — the amount is still counted. `:'';
+            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div>${e(`Move this fill to ${busOf(v.plate)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+        }
+      }
+    }
     html+=`<div class="pa-row"><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub">by ${e(who(i.by))}${i.at?' · '+e(when(i.at)):''}${isDirty&&owner?" · this month's changes haven't reached the cloud yet":''}`+
-      (_pr.errKey===id&&_pr.err?`<div class="pa-err">${e(_pr.err)}</div>`:'')+'</div></div>'+right+'</div>';
+      (!asking&&_pr.errKey===id&&_pr.err?`<div class="pa-err">${e(_pr.err)}</div>`:'')+'</div>'+ask+'</div>'+right+'</div>';
   });
   if(r.done.length){
-    html+='<div class="pa-h">Done this month</div>'+r.done.map(i=>`<div class="pa-row pa-gone"><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub nc-restored">Confirmed by ${e(who(i.reviewed?.by))} · ${e(when(i.reviewed?.at))}</div></div></div>`).join('');
+    html+='<div class="pa-h">Done this month</div>'+r.done.map(i=>`<div class="pa-row pa-gone"><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub nc-restored">${i.status==='corrected'
+      ?`by ${e(who(i.was?.by||''))} · corrected by ${e(who(i.reviewed?.by))} · ${e(when(i.reviewed?.at))}`
+      :`Confirmed by ${e(who(i.reviewed?.by))} · ${e(when(i.reviewed?.at))}`}</div></div>${!owner&&i.status==='corrected'?'<div class="pr-status">Corrected</div>':''}</div>`).join('');
   }
   card.innerHTML=html;card.classList.remove('hidden');
-  if(!card.__prClick){card.addEventListener('click',prClick);card.__prClick=true;}
+  if(!card.__prClick){
+    card.addEventListener('click',prClick);
+    card.addEventListener('change',ev=>{if(ev.target?.dataset?.prveh==null)return;_pr.veh=ev.target.value;_pr.odo=null;_pr.err='';renderPendingReview();});
+    card.addEventListener('input',ev=>{if(ev.target?.dataset?.prinput!=null)_pr.draft=ev.target.value;});
+    card.__prClick=true;
+  }
   if(!_profileNamesState)fetchProfileNames().then(renderPendingReview);
 }
 function prClick(ev){
-  const b=ev.target?.closest?.('[data-pr]');if(!b)return;
-  const i=reviewItems(state.reports).all.find(x=>reviewItemId(x)===b.dataset.id);if(!i)return;
-  if(b.dataset.pr==='go')goToFill(i);
-  else if(b.dataset.pr==='confirm')confirmReview(i);
+  const b=ev.target?.closest?.('[data-pr]');if(!b||_pr.busy)return;
+  const act=b.dataset.pr;
+  const items=reviewItems(state.reports).all;
+  const i=items.find(x=>reviewItemId(x)===(b.dataset.id||_pr.ask));
+  if(act==='go'){if(i)goToFill(i);return;}
+  if(act==='confirm'){if(i)confirmReview(i);return;}
+  if(!isOwner())return;
+  if(act==='fix'){if(!i)return;prReset();_pr.ask=reviewItemId(i);_pr.act=b.dataset.act;_pr.err='';_pr.errKey='';}
+  else if(act==='cancel'){prReset();_pr.err='';_pr.errKey='';}
+  else if(act==='oex'){_pr.odo={how:'excluded'};_pr.err='';}
+  else if(act==='oundo'){_pr.odo=null;_pr.err='';}
+  else if(act==='use'){if(!i)return;const v=Math.round(Number(_pr.draft));
+    if(!(v>0)||v>9999999){_pr.err='Type the reading in km (numbers only).';_pr.errKey=_pr.ask;}
+    else{correctReview(i,{act:'km',value:v});return;}}
+  else if(act==='yes'){if(!i)return;
+    const plan=_pr.act==='choose'?{act:'choose',plate:_pr.veh,odo:_pr.odo}:{act:_pr.act};
+    correctReview(i,plan);return;}
+  renderPendingReview();
 }
 // Attention line -> the card on Overview.
 function goToPendingReview(){
@@ -8140,11 +8233,14 @@ function goToPendingReview(){
 // the fill row(s) highlighted (the only screen with a row per fill).
 function goToFill(i){
   const idx=state.reports.findIndex(r=>reportPeriod(r)===i.period);if(idx<0)return;
+  console.info('[FleetDesk] pending review: opened',i.period,i.plate); // B7 (7-4d): period + plate only
   if(idx!==activeReportIndex)switchReport(idx);
+  // B7 (7-4d): a fill kept under Not counted ("Not our vehicle") lives in that panel.
+  if(i.nc){switchDashTab('overview');openNotCounted();return;}
   const s=document.getElementById('searchInput');
   if(s&&s.value){s.value='';filterVehicles();} // a search could hide the card
   switchDashTab('vehicles');switchVehSub('blocks');
-  const el=document.getElementById('vc-'+plateDomId(i.plate));if(!el)return;
+  const el=document.getElementById('vc-'+plateDomId(i.cardPlate||i.plate));if(!el)return;
   el.classList.add('open');
   document.querySelectorAll('tr.tx-hl').forEach(x=>x.classList.remove('tx-hl'));
   const rows=[...el.querySelectorAll('tr[data-fk]')].filter(tr=>tr.dataset.fk===i.fk);
@@ -8179,6 +8275,95 @@ async function confirmReview(i){
     :'Could not confirm it. Nothing was changed — please try again.');
   console.log('[FleetDesk] Pending review: decision confirmed');
   _pr.busy='';renderDashboard();
+  return true;
+}
+// B7 (7-4d): the owner's correction of a manager's decision, through
+// saveMonthSafely only. plan = {act:'km', value} | {act:'back'} |
+// {act:'new'} | {act:'choose', plate, odo?} | {act:'nc'} | {act:'once'}.
+// The manager's original choice object is kept as `was` inside the new one
+// (review 'corrected' + reviewed {by, at}); the fill otherwise ends up exactly
+// as the same choice made on the "Check before saving" screen would leave it:
+//   km     odometer = the typed reading (must fit the vehicle's other readings),
+//          odoChoice {how:'corrected'}; the printed reading stays odometerAsRead
+//   back   the fill returns to the vehicle it was moved from, plateChoice
+//          {how:'moved', from:<the one it leaves>}; its reading is not checked
+//          (if it doesn't fit there the 7-1 rule flags it)
+//   new    the printed plate joins the vehicle list switched off FIRST
+//          (addNewVehicles — the upload's order), plateChoice {how:'new vehicle'}
+//   choose the fill moves to the chosen vehicle (stored spelling), plateChoice
+//          {how:'picked'}; a reading that doesn't fit there is excluded first
+//          (odometer 0, odometerAsRead, odoChoice excluded) — the owner's choice
+//   nc     the fill leaves the month's totals: notCounted {reason:'not our
+//          vehicle', fill, by, at} (Restore brings it back), plateChoice
+//          {how:'not our vehicle'} on that copy
+//   once   the first twin stays counted (dupChoice {how:'counted once'}), every
+//          other twin → notCounted {reason:'duplicate', fill, of, by, at}
+// A vehicle left with no fill is dropped from the month (an upload never saves
+// an empty vehicle). One PATCH; stats recomputed by the safe save.
+async function correctReview(i,plan){
+  if(_pr.busy||!guardOwner())return false;
+  const id=reviewItemId(i),key=REVIEW_KEY[i.kind];
+  const localRep=state.reports.find(r=>reportPeriod(r)===i.period);
+  const local=localRep?.vehicles?.find(v=>samePlate(v.plate,i.plateSaved))?.transactions?.[i.k];
+  if(!local||local[key]?.review!=='pending'||!reviewFixButtons(i).some(b=>b.act===plan?.act))return false;
+  const sig=reviewFillSig(local,i.plateSaved,key);
+  const fail=t=>{_pr.busy='';_pr.err=t;_pr.errKey=id;renderPendingReview();return false;};
+  if(plan.act==='choose'&&!(fleetVehicles||[]).some(v=>samePlate(v.plate,plan.plate)&&!samePlate(v.plate,i.plateSaved)))return fail('Choose the vehicle this fill belongs to.');
+  _pr.busy=id;_pr.err='';_pr.errKey='';renderPendingReview();
+  if(plan.act==='new'){
+    const ok=await addNewVehicles([{plate:plateKey(local.plateAsRead||local.plateRead),fleet_no:plateKey(local.fleetNoRead)||''}]);
+    if(!ok)return fail('Could not add the vehicle to the vehicle list. Nothing was changed — please try again.');
+  }
+  const r=await saveMonthSafely(i.period,(rep,by)=>{
+    const vi=rep.vehicles.findIndex(x=>samePlate(x.plate,i.plateSaved)),v=rep.vehicles[vi];
+    const fill=v?.transactions?.[i.k];
+    if(!fill||reviewFillSig(fill,v.plate,key)!==sig)return'stale';
+    const was=fill[key];
+    const stamp=c=>({...c,by:by.by,at:by.at,review:'corrected',reviewed:{...by},was});
+    // The fill as a save would hold it: no plateRead / uploadKey inside a vehicle
+    // (as Restore, 7-3), and no computed figures on a Not counted copy.
+    const{plateRead,uploadKey,...fill0}=fill;
+    const{odometerFlag,kmPerLitre,costPerKm,...raw}=fill0;
+    const take=()=>{v.transactions.splice(i.k,1);if(!v.transactions.length)rep.vehicles.splice(vi,1);};
+    const put=(plate,f)=>{let t=rep.vehicles.find(x=>samePlate(x.plate,plate));if(!t){t={plate,transactions:[]};rep.vehicles.push(t);}t.transactions.push(f);t.transactions.sort((u,w)=>parseDateStr(u.date)-parseDateStr(w.date));};
+    const nc=()=>{rep.notCounted=Array.isArray(rep.notCounted)?rep.notCounted:[];return rep.notCounted;};
+    if(plan.act==='km'){
+      const val=Math.round(Number(plan.value));
+      if(!(val>0)||val>9999999)return'Type the reading in km (numbers only).';
+      const fit=odometerFit({...fill,odometer:val},vehicleOdoHistory(v.plate));
+      if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+      fill.odometer=val;fill.odoChoice=stamp({how:'corrected'});
+    }else if(plan.act==='back'){
+      const to=String(was.from||'');if(!to)return'stale';
+      const f={...fill0,plateChoice:stamp({how:'moved',from:v.plate})};
+      take();put(to,f);
+    }else if(plan.act==='choose'){
+      const tv=(fleetVehicles||[]).find(x=>samePlate(x.plate,plan.plate));if(!tv)return'stale';
+      const f={...fill0,plateChoice:stamp({how:'picked'})};
+      if(plan.odo?.how==='excluded'){f.odometerAsRead=Number(f.odometer)||0;f.odometer=0;f.odoChoice={how:'excluded',by:by.by,at:by.at};}
+      else if(Number(f.odometer)>0&&odometerFit(f,vehicleOdoHistory(tv.plate)).state==='blocked')return`${Number(f.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${tv.plate}. Exclude the reading first.`;
+      take();put(tv.plate,f);
+    }else if(plan.act==='new'){
+      fill.plateChoice=stamp({how:'new vehicle'});
+    }else if(plan.act==='nc'){
+      // A Not counted copy carries plateRead (the plate it was under), as the upload's does.
+      const f={...raw,plateRead:v.plate,plateChoice:stamp({how:'not our vehicle'})};
+      take();nc().push({reason:'not our vehicle',fill:f,by:by.by,at:by.at});
+    }else if(plan.act==='once'){
+      const dk=dupRowKey(fill),twins=v.transactions.filter(t=>t?.dupChoice?.review==='pending'&&dupRowKey(t)===dk);
+      if(twins.length<2)return'stale';
+      const first=twins[0];first.dupChoice=stamp({how:'counted once'});
+      twins.slice(1).forEach(t=>{v.transactions.splice(v.transactions.indexOf(t),1);const{plateRead:p1,uploadKey:u1,odometerFlag:o1,kmPerLitre:k1,costPerKm:c1,...t0}=t;nc().push({reason:'duplicate',fill:{...t0,plateRead:v.plate,dupChoice:stamp({how:'counted once'})},of:String(first.txnNo??''),by:by.by,at:by.at});});
+    }else return'stale';
+    return'';
+  });
+  const known={dirty:"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was changed.",
+    read:'Could not read this month. Nothing was changed — please try again.',
+    stale:'This month changed since you opened it. Reload the page, then try again. Nothing was changed.',
+    write:'Could not save it. Nothing was changed — please try again.'};
+  if(!r.ok)return fail(known[r.why]||r.why);
+  console.log('[FleetDesk] Pending review: decision corrected');
+  _pr.busy='';prReset();_pr.err='';_pr.errKey='';renderDashboard();
   return true;
 }
 // The 3-second check: "which months changed?" (period + updated_at, a few
