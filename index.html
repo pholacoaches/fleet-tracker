@@ -850,6 +850,12 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .ab-line:hover { text-decoration-color:currentColor; }
 .dc-why { color:#C92A2A; }
 .dc-done { color:#2B8A3E; }
+/* CPK fuel fix B7 (7-4c): Pending review card (Overview) + the highlighted fill row */
+.pr-card .pa-row { margin-bottom:6px; }
+.pr-line { background:none; border:none; padding:0; margin:0; font:inherit; font-weight:700; color:var(--text); cursor:pointer; text-align:left; text-decoration:underline; text-decoration-color:rgba(0,0,0,0.2); text-underline-offset:2px; overflow-wrap:anywhere; }
+.pr-line:hover { text-decoration-color:currentColor; }
+.pr-status { font-size:12px; font-weight:700; color:var(--text2); white-space:nowrap; }
+.tx-table tr.tx-hl td { background:#FFF3BF; }
 /* CPK fuel fix B6 (6-10) Load bus list (owner) */
 .bl-drop { display:block; border:2px dashed var(--border); border-radius:10px; padding:14px; text-align:center; font-size:13px; color:var(--text2); background:var(--surface2); cursor:pointer; margin-top:10px; }
 .bl-drop input { display:block; margin:8px auto 0; max-width:100%; font-family:var(--font); font-size:12px; }
@@ -1675,6 +1681,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div id="mgrActivity" class="ma-card hidden" data-role="owner"></div>
       <div id="alertBanner" class="hidden"></div>
       <div id="notCountedLine" class="hidden"></div>
+      <div id="pendingReviewCard" class="ma-card pr-card hidden"></div>
       <div class="stats-grid" id="statsGrid"></div>
     </div>
 
@@ -3234,6 +3241,12 @@ function saveStorage(d){localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d
 // per-report delete, Clear Data — never on render.
 const FUEL_MIGRATED_KEY='fleet_fuel_migrated_v1';
 const FUEL_DIRTY_KEY='fleet_fuel_dirty_v1';
+// B7 (7-4c): the cloud's updated_at per period as THIS tab last saw it. The
+// 3-second check (syncFuelMonths) refetches only a month whose stamp moved;
+// this tab's own saves record their stamp, so they never trigger a refetch.
+// Not ready until the first full load from the database has filled it.
+let _fuelStamps={},_fuelStampsReady=false;
+function noteFuelStamp(period,at){if(period&&at)_fuelStamps[period]=at;}
 
 // A report's logical key, matching the merge key used by finaliseAndSave.
 // Reports with no scheduleDate fall back to their local numeric id.
@@ -3263,7 +3276,7 @@ function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p
 
 async function upsertFuelReportToDb(report){
   // select=period keeps the echoed row small (the report JSON is large)
-  const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?on_conflict=tenant_id,period&select=period`,{
+  const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?on_conflict=tenant_id,period&select=period,updated_at`,{
     method:'POST',
     headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'},
     // deleted_at:null resurrects the period if it was previously soft-deleted
@@ -3274,6 +3287,7 @@ async function upsertFuelReportToDb(report){
   // never a success (204 lies). The period stays dirty and is re-sent.
   const rows=await res.json().catch(()=>null);
   if(!Array.isArray(rows)||rows.length===0){noteDenied();throw new Error('no row returned');}
+  noteFuelStamp(rows[0].period,rows[0].updated_at); // B7 (7-4c)
 }
 
 async function pushFuelReport(report){
@@ -3330,13 +3344,20 @@ async function migrateLocalFuelReportsOnce(){
 
 // DB → state: live rows only, ordered chronologically by period (MM.YYYY).
 async function fetchFuelReportsFromDb(){
-  const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?select=period,report&deleted_at=is.null`,{
+  const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?select=period,report,updated_at&deleted_at=is.null`,{
     headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()}
   });
   if(!res.ok)throw new Error('HTTP '+res.status);
   const rows=await res.json();
+  // B7 (7-4c): the stamps the 3-second check compares against.
+  _fuelStamps={};rows.forEach(x=>noteFuelStamp(x.period,x.updated_at));_fuelStampsReady=true;
+  return sortReportsByPeriod(rows.map(x=>x.report));
+}
+// Chronological by period (MM.YYYY); used by the load above and by the
+// 3-second check when a month arrives from another tab.
+function sortReportsByPeriod(reports){
   const key=p=>{const parts=String(p).split('.');return(+parts[1]||0)*100+(+parts[0]||0);};
-  return rows.map(x=>x.report).sort((a,b)=>key(reportPeriod(a))-key(reportPeriod(b)));
+  return reports.sort((a,b)=>key(reportPeriod(a))-key(reportPeriod(b)));
 }
 
 // True when this device holds fuel data that has not reached the DB yet:
@@ -6574,6 +6595,7 @@ function renderDashboard(){
   const highSpend=r.vehicles.filter(v=>v.isHighSpend);
   renderAlertBanner();
   renderNotCountedLine(); // B7 (7-3)
+  renderPendingReview();  // B7 (7-4c)
 
   const totalSpend=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
   const totalLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
@@ -6747,7 +6769,8 @@ function renderVehicleBlock(v,vi,noRate){
     const srcTag=multiSource?(tx.source==='Engen'?'<span style="font-size:9px;color:#1971C2;font-weight:600;margin-left:4px;">[ENGEN]</span>':tx.source==='Freight'?'<span style="font-size:9px;color:#2F9E44;font-weight:600;margin-left:4px;">[FREIGHT]</span>':''):'';
     const photoThumb=tx.driverSubmission?odoThumbHtml(tx.photoPath):'';
     const unverifiedTag=tx.driverSubmission&&tx.photoVerified===false?`<span class="badge badge-unverified">${svgIcon('camera')}Unverified</span>`:'';
-    return`<tr><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td></tr>`;
+    // B7 (7-4c): data-fk lets a Pending review line find and highlight its fill row.
+    return`<tr${tx.driverSubmission?'':` data-fk="${escAttr(fillRowKey(tx))}"`}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td></tr>`;
   }).join('');
 
   // B7 (7-4b): one line per flagged fuel reading, the 7-1 wording.
@@ -7660,6 +7683,9 @@ async function clLoadPeople(){
     _clProfiles=rows.filter(p=>p&&p.id).map(p=>({id:p.id,
       label:(typeof p.full_name==='string'&&p.full_name.trim())||(typeof p.email==='string'&&p.email.trim())||'Unnamed user'}));
     clRefreshPeople();
+    // B7 (7-4c): the rows may have arrived first — redraw so a "… by" line
+    // shows the name, not "name not available".
+    if(document.getElementById('changeLogModal')?.style.display==='flex')renderChangeLog();
   }catch(err){console.warn('[FleetDesk] Change log people fetch error:',err);}
 }
 
@@ -7956,12 +7982,13 @@ async function saveMonthSafely(period,change){
     if(refuse)return{ok:false,why:refuse};
     const fa=rep.vehicles.reduce((s,v)=>s+(Number(v.totalAmount)||0),0)/rep.vehicles.length;
     rep.vehicles=rep.vehicles.map(v=>computeVehicleStats(v,fa));
-    const pr=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&updated_at=eq.${encodeURIComponent(rows[0].updated_at)}&select=period`,{
+    const pr=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&updated_at=eq.${encodeURIComponent(rows[0].updated_at)}&select=period,updated_at`,{
       method:'PATCH',headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({report:rep})});
     if(!pr.ok){markDenied(pr.status);return{ok:false,why:'write'};}
     // return=representation: 0 rows back = someone changed the month first (204 lies).
     const back=await pr.json().catch(()=>null);
     if(!Array.isArray(back)||back.length!==1){noteDenied();return{ok:false,why:'stale'};}
+    noteFuelStamp(period,back[0].updated_at); // B7 (7-4c): our own save, no refetch
     const idx=state.reports.findIndex(r=>reportPeriod(r)===period);
     if(idx>=0)state.reports[idx]=rep;
     saveStorage(state);
@@ -7998,6 +8025,211 @@ async function restoreNotCounted(k){
   _nc.busy=false;_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;
   renderDashboard();renderNotCounted();
   return true;
+}
+
+// ── PENDING REVIEW (CPK fuel fix B7 7-4c) ────────────────────────────────────
+// Every saved fill whose plate / odometer / duplicate choice a MANAGER made
+// (review 'pending') waits for the owner, all months, newest first. The owner
+// confirms one (review 'confirmed' + reviewed {by, at}) through the shared
+// safe save; the money and km never change. "Done this month" lists what was
+// confirmed this calendar month. Managers and viewers see the same list with
+// a status and no buttons. A line opens the fill on Vehicles → Vehicle Blocks.
+const REVIEW_KEY={plate:'plateChoice',odo:'odoChoice',dup:'dupChoice'};
+// The row key a Pending review line uses to find its fill row on the card
+// (fills have no ids; a duplicate pair shares one key — both rows light up).
+function fillRowKey(f){return[f.date,f.txnNo,f.amount,f.litres,f.odometerAsRead??f.odometer].map(x=>String(x??'')).join('|');}
+// "The same fill, the same decision": the printed row (dupRowKey), the counted
+// odometer, the vehicle it is under and the choice object itself. Computed
+// fields (km/L, R/km, odometerFlag) are left out on purpose — this tab
+// recomputes them on every draw and an older save may hold other values.
+function reviewFillSig(f,plate,key){return stableJson([dupRowKey(f),Number(f.odometer)||0,String(f.plateRead??''),plateKey(plate),f[key]]);}
+function reviewItemId(i){return`${i.period}|${i.plateSaved}|${i.k}|${i.kind}`;}
+// -> {all, pending, done}. One item per fill per choice with a review; a
+// duplicate pair ("Counted both") is ONE item (Greg 19 Oct). Months newest
+// first, then fill date newest first, then plate. done = confirmed in the
+// current calendar month (device time), newest confirmation first.
+function reviewItems(reports){
+  const items=[];
+  (reports||[]).forEach(rep=>{
+    if(!rep||rep.virtual)return;
+    const period=reportPeriod(rep),seenDup=new Set();
+    (rep.vehicles||[]).forEach((v,vi)=>(v?.transactions||[]).forEach((f,k)=>{
+      if(!f||f.driverSubmission)return;
+      ['plate','odo','dup'].forEach(kind=>{
+        const c=f[REVIEW_KEY[kind]];
+        if(!c||typeof c!=='object'||!c.review)return;
+        if(kind==='dup'){const dk=plateKey(v.plate)+'\n'+dupRowKey(f);if(seenDup.has(dk))return;seenDup.add(dk);}
+        items.push({period,plateSaved:v.plate,plate:canonPlate(v.plate),vi,k,fill:f,kind,choice:c,status:String(c.review),by:c.by||'',at:c.at||'',reviewed:c.reviewed&&typeof c.reviewed==='object'?c.reviewed:null,fk:fillRowKey(f)});
+      });
+    }));
+  });
+  const pk=p=>{const[m,y]=String(p).split('.');return(+y||0)*100+(+m||0);};
+  items.sort((a,b)=>pk(b.period)-pk(a.period)||parseDateStr(b.fill.date)-parseDateStr(a.fill.date)||String(a.plate).localeCompare(String(b.plate)));
+  const now=new Date(),ym=now.getFullYear()*100+now.getMonth();
+  const thisMonth=t=>{const d=new Date(t||'');return!isNaN(d)&&d.getFullYear()*100+d.getMonth()===ym;};
+  return{all:items,pending:items.filter(i=>i.status==='pending'),
+    done:items.filter(i=>i.status==='confirmed'&&thisMonth(i.reviewed?.at)).sort((a,b)=>new Date(b.reviewed.at)-new Date(a.reviewed.at))};
+}
+// What was decided, through the one label helper (7-4a); raw saved words never.
+function reviewWhat(i){
+  const f=i.fill,km=n=>Number(n).toLocaleString('en-US');
+  if(i.kind==='odo')return`${choiceLabel('odo',i.choice)} · ${km(f.odometerAsRead??0)} km`;
+  if(i.kind==='dup')return`${choiceLabel('dup',i.choice)} · ${fmtRand(f.amount)}`;
+  return choiceLabel('plate',i.choice);
+}
+// The owner's button per decision; '' = none yet (Kept as printed: 7-4d).
+function reviewBtnLabel(i){
+  if(i.status!=='pending')return'';
+  if(i.kind==='odo'&&i.choice.how==='excluded')return'Confirm exclusion';
+  if(i.kind==='plate'&&i.choice.how==='moved')return'Confirm move';
+  if(i.kind==='dup'&&i.choice.how==='counted both')return'Confirm · count both';
+  return'';
+}
+// Names for "by …": the company's logins, read once per login. A login this
+// user may not read (a manager reading the owner) shows "name not available".
+let _profileNames={},_profileNamesState='';
+async function fetchProfileNames(){
+  if(_profileNamesState)return;
+  _profileNamesState='loading';
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_profileNames[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});}
+  }catch(err){console.warn('[FleetDesk] pending review: names not read:',err);}
+  _profileNamesState='done';
+}
+let _pr={busy:'',err:'',errKey:''};
+function renderPendingReview(){
+  const card=document.getElementById('pendingReviewCard');if(!card)return;
+  const r=reviewItems(state.reports),e=escapeHtml,a=escAttr,owner=isOwner();
+  if(!r.pending.length&&!r.done.length){card.classList.add('hidden');card.innerHTML='';return;}
+  const who=id=>id?(_profileNames[id]||'name not available'):'unknown';
+  const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
+  const busOf=p=>{const v=(fleetVehicles||[]).find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
+  const dirty=loadDirtyPeriods();
+  const lineBtn=i=>`<button type="button" class="pr-line" data-pr="go" data-id="${a(reviewItemId(i))}">${e(busOf(i.plate))} · ${e(fmtTxDate(i.fill.date))} · ${e(reviewWhat(i))}</button>`;
+  let html=`<div class="ma-head"><div class="stat-label">${svgIcon('list','icon-lead')}Pending review</div><span class="ma-badge">${r.pending.length}</span></div>`;
+  if(!r.pending.length)html+='<div class="pa-note">Nothing is waiting for the owner.</div>';
+  let month='';
+  r.pending.forEach(i=>{
+    if(i.period!==month){month=i.period;html+=`<div class="pa-h">${e(monthLabel(month))}</div>`;}
+    const lbl=reviewBtnLabel(i),isDirty=dirty.includes(i.period),id=reviewItemId(i);
+    const right=owner?(lbl?`<div><button type="button" class="pa-btn nc-btn-go" data-pr="confirm" data-id="${a(id)}"${_pr.busy||isDirty?' disabled':''}>${e(lbl)}</button></div>`:'')
+      :'<div class="pr-status">Waiting for owner</div>';
+    html+=`<div class="pa-row"><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub">by ${e(who(i.by))}${i.at?' · '+e(when(i.at)):''}${isDirty&&owner?" · this month's changes haven't reached the cloud yet":''}`+
+      (_pr.errKey===id&&_pr.err?`<div class="pa-err">${e(_pr.err)}</div>`:'')+'</div></div>'+right+'</div>';
+  });
+  if(r.done.length){
+    html+='<div class="pa-h">Done this month</div>'+r.done.map(i=>`<div class="pa-row pa-gone"><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub nc-restored">Confirmed by ${e(who(i.reviewed?.by))} · ${e(when(i.reviewed?.at))}</div></div></div>`).join('');
+  }
+  card.innerHTML=html;card.classList.remove('hidden');
+  if(!card.__prClick){card.addEventListener('click',prClick);card.__prClick=true;}
+  if(!_profileNamesState)fetchProfileNames().then(renderPendingReview);
+}
+function prClick(ev){
+  const b=ev.target?.closest?.('[data-pr]');if(!b)return;
+  const i=reviewItems(state.reports).all.find(x=>reviewItemId(x)===b.dataset.id);if(!i)return;
+  if(b.dataset.pr==='go')goToFill(i);
+  else if(b.dataset.pr==='confirm')confirmReview(i);
+}
+// Attention line -> the card on Overview.
+function goToPendingReview(){
+  switchDashTab('overview');
+  document.getElementById('pendingReviewCard')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+// A line -> that month, Vehicles → Vehicle Blocks, the vehicle's card opened,
+// the fill row(s) highlighted (the only screen with a row per fill).
+function goToFill(i){
+  const idx=state.reports.findIndex(r=>reportPeriod(r)===i.period);if(idx<0)return;
+  if(idx!==activeReportIndex)switchReport(idx);
+  const s=document.getElementById('searchInput');
+  if(s&&s.value){s.value='';filterVehicles();} // a search could hide the card
+  switchDashTab('vehicles');switchVehSub('blocks');
+  const el=document.getElementById('vc-'+plateDomId(i.plate));if(!el)return;
+  el.classList.add('open');
+  document.querySelectorAll('tr.tx-hl').forEach(x=>x.classList.remove('tx-hl'));
+  const rows=[...el.querySelectorAll('tr[data-fk]')].filter(tr=>tr.dataset.fk===i.fk);
+  rows.forEach(tr=>tr.classList.add('tx-hl'));
+  (rows[0]||el).scrollIntoView({behavior:'smooth',block:'center'});
+}
+// Owner: confirm one decision. Through saveMonthSafely only (dirty refusal,
+// fresh read, updated_at-guarded PATCH). The fill is found in the fresh copy
+// by content (reviewFillSig) and must still be 'pending'; a duplicate pair is
+// stamped as one. Nothing else in the fill changes, so km and money stay.
+async function confirmReview(i){
+  if(_pr.busy||!guardOwner())return false;
+  const id=reviewItemId(i),key=REVIEW_KEY[i.kind];
+  const localRep=state.reports.find(r=>reportPeriod(r)===i.period);
+  const local=localRep?.vehicles?.find(v=>samePlate(v.plate,i.plateSaved))?.transactions?.[i.k];
+  if(!local||local[key]?.review!=='pending'||!reviewBtnLabel(i))return false;
+  const sig=reviewFillSig(local,i.plateSaved,key);
+  const fail=t=>{_pr.busy='';_pr.err=t;_pr.errKey=id;renderPendingReview();return false;};
+  _pr.busy=id;_pr.err='';_pr.errKey='';renderPendingReview();
+  const r=await saveMonthSafely(i.period,(rep,by)=>{
+    const v=rep.vehicles.find(x=>samePlate(x.plate,i.plateSaved));
+    const fill=v?.transactions?.[i.k];
+    if(!fill||reviewFillSig(fill,v.plate,key)!==sig)return'stale';
+    const stamp=c=>{c.review='confirmed';c.reviewed={...by};};
+    if(i.kind==='dup'){const dk=dupRowKey(fill);v.transactions.forEach(t=>{if(t?.dupChoice?.review==='pending'&&dupRowKey(t)===dk)stamp(t.dupChoice);});}
+    else stamp(fill[key]);
+    return'';
+  });
+  if(!r.ok)return fail(r.why==='dirty'?"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was confirmed."
+    :r.why==='read'?'Could not read this month. Nothing was confirmed — please try again.'
+    :r.why==='stale'?'This month changed since you opened it. Reload the page, then try again. Nothing was confirmed.'
+    :'Could not confirm it. Nothing was changed — please try again.');
+  console.log('[FleetDesk] Pending review: decision confirmed');
+  _pr.busy='';renderDashboard();
+  return true;
+}
+// The 3-second check: "which months changed?" (period + updated_at, a few
+// hundred bytes) → refetch ONLY a month whose stamp moved and is not dirty
+// here; a month gone from the cloud (deleted elsewhere) leaves this tab. The
+// active month, or a month added / removed, redraws the dashboard (open
+// vehicle cards are reopened); any other month redraws the card + banner.
+const FUEL_SYNC_MS=3000;
+let _fuelSyncId=null,_fuelSyncRunning=false;
+async function syncFuelMonths(){
+  if(document.hidden||!navigator.onLine||_fuelSyncRunning||!_fuelStampsReady)return;
+  _fuelSyncRunning=true;
+  try{
+    const h={headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}};
+    const res=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/fuel_reports?select=period,updated_at&deleted_at=is.null`,h);
+    if(!res.ok)return;
+    const rows=await res.json();
+    if(!Array.isArray(rows))return;
+    const dirty=loadDirtyPeriods(),cloud=new Map(rows.filter(x=>x&&x.period).map(x=>[x.period,x.updated_at]));
+    const active=state.reports[activeReportIndex]?reportPeriod(state.reports[activeReportIndex]):'';
+    let changed=false,redrawAll=false;
+    for(const[period,at]of cloud){
+      if(dirty.includes(period)||_fuelStamps[period]===at)continue;
+      const r1=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/fuel_reports?select=period,report,updated_at&period=eq.${encodeURIComponent(period)}&deleted_at=is.null`,h);
+      if(!r1.ok)continue;
+      const one=await r1.json();
+      if(!Array.isArray(one)||one.length!==1||!one[0]?.report)continue;
+      const rep=one[0].report;rep.vehicles=Array.isArray(rep.vehicles)?rep.vehicles:[];
+      const idx=state.reports.findIndex(r=>reportPeriod(r)===period);
+      if(idx>=0)state.reports[idx]=rep;else{state.reports.push(rep);sortReportsByPeriod(state.reports);redrawAll=true;}
+      noteFuelStamp(period,one[0].updated_at);changed=true;
+      if(period===active)redrawAll=true;
+    }
+    // Months this tab got from the cloud that the cloud no longer lists.
+    const gone=state.reports.filter(r=>!cloud.has(reportPeriod(r))&&!dirty.includes(reportPeriod(r))&&_fuelStamps[reportPeriod(r)]!==undefined).map(reportPeriod);
+    if(gone.length){state.reports=state.reports.filter(r=>!gone.includes(reportPeriod(r)));gone.forEach(p=>{delete _fuelStamps[p];});changed=true;redrawAll=true;}
+    if(!changed)return;
+    const ai=active?state.reports.findIndex(r=>reportPeriod(r)===active):-1;
+    activeReportIndex=ai>=0?ai:state.reports.length-1; // the same month stays on screen; gone → the newest
+    saveStorage(state);
+    if(redrawAll){
+      const open=[...document.querySelectorAll('.vc.open')].map(x=>x.id);
+      currentReport=null;renderDashboard();
+      open.forEach(id=>document.getElementById(id)?.classList.add('open'));
+      if(currentDashTab==='cpk')renderCpkTab();
+    }else{renderPendingReview();renderAlertBanner();}
+    console.log('[FleetDesk] Fuel months refreshed from the cloud');
+  }catch(err){
+    if(err&&err.name==='AbortError')return;
+    console.error('[FleetDesk] Fuel months check error:',err);
+  }finally{_fuelSyncRunning=false;}
 }
 
 // ── DRIVER READINGS TO CHECK (CPK fuel fix B7 7-4b) ─────────────────────────
@@ -9014,15 +9246,20 @@ function startRealtimeListener(){
   pollTimestamp=lastSeenTimestamp;
   console.log('[FleetDesk] Polling every 10s. Seeded at:',lastSeenTimestamp);
   pollIntervalId=setInterval(pollForNewSubmissions,10000);
+  // B7 (7-4c): the 3-second fuel-months check (one tiny request; paused with
+  // the poll when the tab is hidden or offline).
+  if(_fuelSyncId)clearInterval(_fuelSyncId);
+  _fuelSyncId=setInterval(syncFuelMonths,FUEL_SYNC_MS);
   // Hidden tabs skip the poll; coming back into view polls at once (same idea
   // as the session keep-alive). Bound once — this function can run again.
   if(!_pollVisBound){
     _pollVisBound=true;
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pollIntervalId)pollForNewSubmissions();});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pollIntervalId)pollForNewSubmissions();if(!document.hidden&&_fuelSyncId)syncFuelMonths();});
   }
 }
 function stopRealtimeListener(){
   if(pollIntervalId){clearInterval(pollIntervalId);pollIntervalId=null;}
+  if(_fuelSyncId){clearInterval(_fuelSyncId);_fuelSyncId=null;}
   if(batchTimer){clearTimeout(batchTimer);batchTimer=null;}
   batchRows=[];
 }
@@ -9505,6 +9742,8 @@ function renderAlertBanner(){
   const highSpend=r.vehicles.filter(v=>v.isHighSpend);
   const competitor=r.vehicles.filter(v=>v.hasCompetitor);
   const drv=driverReadingsToCheck();
+  const pr=reviewItems(state.reports).pending.length; // B7 (7-4c): same count as the card
+  if(pr>0)line(svgIcon('list'),`Pending review (${pr})`,'goToPendingReview()');
   if(flagged>0)line(svgIcon('alert-triangle'),`${n(flagged,'fuel odometer reading','fuel odometer readings')} flagged`,"goToVehicleCard('odometer')");
   if(drv.length>0)line(svgIcon('alert-triangle'),`${n(drv.length,'driver reading','driver readings')} to check`,'openDriverChecks()');
   if(highSpend.length>0)line('<span class="status-dot"></span>',`${n(highSpend.length,'vehicle is','vehicles are')} well above the fleet's average spend`,"goToVehicleCard('spend')");
