@@ -8051,8 +8051,7 @@ function renderNotCountedLine(){
   el.innerHTML=`<button type="button" class="nc-line" onclick="openNotCounted()">${svgIcon('list')}${escapeHtml(text)}</button>`;
   el.classList.remove('hidden');
 }
-// B7 (7-4f): the open panel follows a change made in another window (the 3-second check).
-function refreshNotCounted(){if(document.getElementById('notCountedModal')?.style.display==='flex')renderNotCounted();}
+// B7 (7-4f): refreshNotCounted (below, next to ncClick) redraws an open panel on the 3-second check.
 async function openNotCounted(){
   const rep=state.reports[activeReportIndex];if(!rep)return;
   _nc={period:reportPeriod(rep),ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',names:{},gen:_nc.gen+1};
@@ -8113,7 +8112,7 @@ function renderNotCounted(){
   const busOf=p=>{const v=fleetVehicles.find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
   document.getElementById('ncTitleText').textContent=`Not counted — ${monthLabel(_nc.period)}`;
   const tie=monthTie(rep);
-  document.getElementById('ncIntro').innerHTML=`Fills kept out of this month's totals.${owner?' Restore one to count it again.':' Only the owner can restore one.'}`+
+  document.getElementById('ncIntro').innerHTML=`Kept out of this month's totals.${owner?' Restore one to count it again.':' Only the owner can restore one.'}`+
     (tie?`<div class="nc-tie${tie.ok?'':' up-tie-bad'}">${e(tieOutText(tie))}</div>`:'');
   const btn=(act,label,k,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-nc="${act}"${k!=null?` data-k="${k}"`:''}${_nc.busy?' disabled':''}>${label}</button>`;
   const row=(x,k)=>{
@@ -8159,13 +8158,28 @@ function renderNotCounted(){
     return`<div class="pa-row${gone?' pa-gone':''}"><div>${html}</div>${act}</div>`;
   };
   const all=ncEntries(rep);
-  list.innerHTML=(!rep?'<div class="pa-note">This month is no longer here.</div>':all.length?all.map(row).join(''):'<div class="pa-note">Nothing is kept out of this month.</div>');
+  // 7-4f-b: a half-made choice closed by a change in another window says so once.
+  const notice=_nc.notice?`<div class="pa-err" role="alert">${e(_nc.notice)}</div>`:'';
+  list.innerHTML=notice+(!rep?'<div class="pa-note">This month is no longer here.</div>':all.length?all.map(row).join(''):'<div class="pa-note">Nothing is kept out of this month.</div>');
+}
+// 7-4f-b: the 3-second check redraws an open panel from the fresh month. A
+// half-made choice (the entry asked about, the vehicle picked, a typed km)
+// lives in _nc and survives the redraw — unless THAT entry was restored or
+// changed in another window: then the choice closes and the panel says so.
+function ncAskSig(rep,k){const x=ncEntries(rep)[k];return x?stableJson(x):'';}
+function refreshNotCounted(){
+  if(document.getElementById('notCountedModal')?.style.display!=='flex')return;
+  if(_nc.ask>=0&&!_nc.busy){
+    const rep=state.reports.find(r=>reportPeriod(r)===_nc.period);
+    if(ncAskSig(rep,_nc.ask)!==_nc.askSig){_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.draft='';_nc.err='';_nc.notice='This entry changed in another window.';}
+  }
+  renderNotCounted();
 }
 function ncClick(ev){
   const b=ev.target?.closest?.('[data-nc]');if(!b||_nc.busy)return;
   const act=b.dataset.nc,k=Number(b.dataset.k);
-  if(act==='ask'){if(!isOwner())return;_nc.ask=k;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.draft='';_nc.err='';}
-  else if(act==='cancel'){_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.err='';}
+  if(act==='ask'){if(!isOwner())return;_nc.ask=k;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.draft='';_nc.err='';_nc.notice='';_nc.askSig=ncAskSig(state.reports.find(r=>reportPeriod(r)===_nc.period),k);}
+  else if(act==='cancel'){_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.err='';_nc.notice='';}
   else if(act==='oex'){_nc.odo={how:'excluded'};_nc.err='';}
   else if(act==='oedit'){_nc.edit=true;_nc.err='';}
   else if(act==='oedit0'){_nc.edit=false;_nc.err='';}
@@ -8256,10 +8270,15 @@ async function restoreNotCounted(k){
       if(!ex.fee)return'stale';
       const row={plate:p.vehPlate,date:String(ex.fee.date||''),amount:Number(ex.fee.amount)||0};
       const total=rows=>Math.round(rows.reduce((s,f)=>s+Math.round((Number(f.amount)||0)*100),0))/100;
-      const sts=(Array.isArray(rep.statements)?rep.statements:[]).filter(s=>s&&s.fees&&Array.isArray(s.fees.rows));
-      const st=sts.find(s=>s.month===period)||sts[0]||null;
+      const all=(Array.isArray(rep.statements)?rep.statements:[]).filter(Boolean);
+      const sts=all.filter(s=>s.fees&&Array.isArray(s.fees.rows));
+      let st=sts.find(s=>s.month===period)||sts[0]||null;
+      // 7-4f-b: no statement holds fees yet → the row must still live in a
+      // statement (the merge rebuilds report.fees from them): this month's
+      // Engen / PDF statement, else this month's first, else the first.
+      if(!st){st=all.find(s=>s.month===period&&/engen|pdf/i.test(String(s.source||'')))||all.find(s=>s.month===period)||all[0]||null;if(st)st.fees={count:0,total:0,rows:[]};}
       if(st){st.fees.rows.push(row);st.fees.count=st.fees.rows.length;st.fees.total=total(st.fees.rows);}
-      const rows=st?rep.statements.flatMap(s=>s?.fees?.rows||[]):[...(rep.fees?.rows||[]),row];
+      const rows=st?rep.statements.flatMap(s=>s?.fees?.rows||[]):[...(rep.fees?.rows||[]),row]; // no statements at all = a legacy month (statementsOf builds one from report.fees)
       rep.fees={count:rows.length,total:total(rows),rows};
       ex.restored={...by};
       return'';
