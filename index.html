@@ -860,6 +860,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .td-fx { width:1%; padding:4px 6px !important; text-align:right; white-space:nowrap; }
 .fx-btn { background:none; border:1.5px solid transparent; border-radius:6px; padding:1px 7px; font-family:var(--font); font-size:15px; font-weight:700; line-height:1.2; color:var(--text3); cursor:pointer; }
 .fx-btn:hover, .fx-btn[aria-expanded="true"] { border-color:var(--border); background:var(--surface2); color:var(--text); }
+optgroup.up-off { color:var(--text3); font-style:normal; }
 .tx-table tr.fx-row td { padding:6px 12px 10px; background:var(--surface2); font-size:12px; white-space:normal; }
 .tx-table tr.fx-row .up-mconf, .tx-table tr.fx-row .pa-btns { margin-top:0; }
 .tx-table tr.fx-row .up-mconf .pa-btns { margin-top:6px; }
@@ -6745,6 +6746,7 @@ function filterVehicles(){
     if(!grid.__fxClick){
       grid.addEventListener('click',fxClick);
       grid.addEventListener('input',ev=>{if(ev.target?.dataset?.fxinput!=null)_fx.draft=ev.target.value;});
+      grid.addEventListener('change',ev=>{if(ev.target?.dataset?.fxveh==null)return;_fx.veh=ev.target.value;_fx.odo=null;_fx.err='';_fx.errKey='';fxRedraw();}); // 7-6b: the Move chooser
       grid.__fxClick=true;
     }
   }else{
@@ -6858,10 +6860,12 @@ function renderVehicleBlock(v,vi,noRate){
 // found (findSavedFill with n). _fx = the open menu / box, the typed km, the
 // fill's content signature when it was opened, the busy row, and the notice
 // shown once when THAT fill changed in another window (fxSyncCheck).
-let _fx={menu:'',ask:'',info:null,draft:'',err:'',errKey:'',busy:'',sig:'',notice:'',noticeId:''};
+// move / veh / odo (7-6b): the fill whose Move chooser is open, the vehicle
+// picked, and the "Exclude reading" choice when its reading doesn't fit there.
+let _fx={menu:'',ask:'',move:'',veh:'',odo:null,info:null,draft:'',err:'',errKey:'',busy:'',sig:'',notice:'',noticeId:''};
 const FX_CHANGED='This fill changed in another window.';
 function fxId(period,plate,n,fk){return`${period}|${plate}|${n}|${fk}`;}
-function fxReset(){_fx.menu='';_fx.ask='';_fx.info=null;_fx.draft='';_fx.err='';_fx.errKey='';_fx.sig='';}
+function fxReset(){_fx.menu='';_fx.ask='';_fx.move='';_fx.veh='';_fx.odo=null;_fx.info=null;_fx.draft='';_fx.err='';_fx.errKey='';_fx.sig='';}
 // A fill a manager decided on that the owner has not reviewed yet.
 function fxWaiting(t){return['plateChoice','odoChoice','dupChoice'].some(k=>t?.[k]&&typeof t[k]==='object'&&t[k].review==='pending');}
 // The saved fill behind an open menu / box, as this tab holds it now.
@@ -6871,11 +6875,11 @@ function fxSig(loc){return loc?reviewFillSig(loc.fill,loc.v.plate,'odoChoice'):'
 function fxMenuItems(loc){
   if(!loc)return[];
   if(fxWaiting(loc.fill))return[{act:'pr',label:'Waiting in Pending review'}];
-  return[{act:'fix',label:'Correct reading'}];
+  return[{act:'fix',label:'Correct reading'},{act:'move',label:'Move to another vehicle'}];
 }
 // The row under a fuel row: its open menu, its open km box, or the notice.
 function fxRowsHtml(id,tx,plate){
-  if(!isOwner()||(id!==_fx.menu&&id!==_fx.ask&&id!==_fx.noticeId))return'';
+  if(!isOwner()||(id!==_fx.menu&&id!==_fx.ask&&id!==_fx.move&&id!==_fx.noticeId))return'';
   const e=escapeHtml,a=escAttr,fmtKm=n=>Number(n).toLocaleString('en-US');
   const btn=(act,label,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-fx="${act}" data-id="${a(id)}"${_fx.busy?' disabled':''}>${e(label)}</button>`;
   const err=_fx.err&&_fx.errKey===id?`<div class="up-mbad">${e(_fx.err)}</div>`:'';
@@ -6884,10 +6888,36 @@ function fxRowsHtml(id,tx,plate){
     const cur=Number(tx.odometer)||0,printed=Number(tx.odometerAsRead??cur)||0;
     const now=cur>0?`is ${fmtKm(cur)} km${printed!==cur?` (printed ${fmtKm(printed)} km)`:''}`:`has no reading counted${printed>0?` (printed ${fmtKm(printed)} km, excluded)`:''}`;
     inner+=`<div class="up-mconf">${e(`The reading for ${vehicleLabel(plate)} on ${fmtTxDate(tx.date)} ${now}. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-fxinput="1" value="${a(_fx.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+  }else if(_fx.move===id){
+    // B7 (7-6b): the chooser (active vehicles, then Switched off; not this
+    // vehicle) → the reading checked on the target (Exclude reading first when
+    // it doesn't fit, the 7-4d rule) → a short confirm.
+    const cur=Number(tx.odometer)||0,fv=(fleetVehicles||[]).find(v=>samePlate(v.plate,plate)),from=fv?.fleet_no||fv?.plate||canonPlate(plate);
+    const sel=`<select data-fxveh="1" aria-label="Vehicle to move this fill to"><option value="">Choose vehicle…</option>${vehicleOptionsHtml(_fx.veh,plate)}</select>`;
+    const tv=_fx.veh?(fleetVehicles||[]).find(v=>samePlate(v.plate,_fx.veh)&&!samePlate(v.plate,plate)):null;
+    if(!tv)inner+=`<div class="up-mconf">Move this fill to another vehicle:<div class="pa-btns">${sel}${btn('cancel','Cancel')}</div>${err}</div>`;
+    else{
+      const fit=cur>0?odometerFit(tx,vehicleOdoHistory(tv.plate)):{state:'unchecked'};
+      if(fit.state==='blocked'&&!_fx.odo){const nr=fit.before||fit.after;
+        inner+=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(cur)} km doesn't fit the other readings for ${vehicleLabel(tv.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+      else{const note=_fx.odo?.how==='excluded'?'Reading excluded — the amount is still counted. ':'';
+        inner+=`<div class="up-mconf"><div class="pa-btns">${sel}</div>${e(`Move this fill to ${vehicleLabel(tv.plate)}?`)}<div class="pa-sub">${e(`${tx.date} · ${fmtRand(tx.amount)} · from ${from}`)}</div>${note?`<div class="pa-sub">${e(note)}${btn('oundo','Undo')}</div>`:''}<div class="pa-btns">${btn('go','Move fill',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+    }
   }else if(_fx.menu===id){
     inner+=`<div class="pa-btns">${fxMenuItems(fxSaved(_fx.info)).map(x=>btn(x.act,x.label)).join('')}${btn('cancel','Cancel')}</div>${err}`;
   }
   return inner?`<tr class="fx-row"><td colspan="8">${inner}</td></tr>`:'';
+}
+// B7 (7-6b): the vehicle chooser's options — active vehicles first, then a
+// muted "Switched off" group; labels through vehicleLabel; `skip` (a plate) is
+// not listed (the vehicle the fill is on now). Shared by the vehicle card's
+// Move and the Not counted panel's Restore.
+function vehicleOptionsHtml(selected,skip){
+  const e=escapeHtml,a=escAttr;
+  const vs=(fleetVehicles||[]).filter(v=>v&&!(skip&&samePlate(v.plate,skip))).slice().sort((u,w)=>vehicleLabel(u.plate).localeCompare(vehicleLabel(w.plate),undefined,{numeric:true}));
+  const opt=v=>`<option value="${a(v.plate)}"${selected&&samePlate(v.plate,selected)?' selected':''}>${e(vehicleLabel(v.plate))}</option>`;
+  const off=vs.filter(v=>v.active===false);
+  return vs.filter(v=>v.active!==false).map(opt).join('')+(off.length?`<optgroup label="Switched off" class="up-off">${off.map(opt).join('')}</optgroup>`:'');
 }
 // Redraw the cards with the same ones open.
 function fxRedraw(){
@@ -6915,6 +6945,15 @@ function fxClick(ev){
     if(!loc||fxSig(loc)!==_fx.sig||fxWaiting(loc.fill)){fxReset();_fx.notice=FX_CHANGED;_fx.noticeId=id;}
     else{_fx.menu='';_fx.ask=id;_fx.draft='';_fx.err='';_fx.errKey='';}
   }
+  else if(act==='move'){ // 7-6b
+    if(!_fx.info||_fx.info.id!==id)return;
+    const loc=fxSaved(_fx.info);
+    if(!loc||fxSig(loc)!==_fx.sig||fxWaiting(loc.fill)){fxReset();_fx.notice=FX_CHANGED;_fx.noticeId=id;}
+    else{_fx.menu='';_fx.move=id;_fx.veh='';_fx.odo=null;_fx.err='';_fx.errKey='';}
+  }
+  else if(act==='oex'){_fx.odo={how:'excluded'};_fx.err='';_fx.errKey='';}
+  else if(act==='oundo'){_fx.odo=null;_fx.err='';_fx.errKey='';}
+  else if(act==='go'){moveSavedFill();return;}
   else if(act==='cancel')fxReset();
   else if(act==='use'){
     const v=Math.round(Number(_fx.draft));
@@ -6927,7 +6966,7 @@ function fxClick(ev){
 // box stays — unless THAT fill changed in another window (its content, its
 // decision, or it is gone): then it closes and the row says so once.
 function fxSyncCheck(){
-  const id=_fx.ask||_fx.menu;if(!id||_fx.busy)return;
+  const id=_fx.ask||_fx.menu||_fx.move;if(!id||_fx.busy)return;
   if(fxSig(fxSaved(_fx.info))!==_fx.sig){fxReset();_fx.notice=FX_CHANGED;_fx.noticeId=id;}
 }
 // Owner: write the corrected reading. Through saveMonthSafely only: the fill
@@ -6961,11 +7000,65 @@ async function correctSavedReading(value){
   });
   if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
   console.log('[FleetDesk] Vehicle card: reading corrected');
+  fxDone();
+  return true;
+}
+// After a save from the card: everything closed, the dashboard (open cards
+// kept) and the CPK tab when open redrawn.
+function fxDone(){
   _fx.busy='';fxReset();_fx.notice='';_fx.noticeId='';
   const open=[...document.querySelectorAll('.vc.open')].map(x=>x.id);
   currentReport=null;renderDashboard();
   open.forEach(i=>document.getElementById(i)?.classList.add('open'));
   if(currentDashTab==='cpk')renderCpkTab();
+}
+// B7 (7-6b): move a fill between the vehicles of one month's fresh copy (the
+// Pending review card's Move back / Choose vehicle, the vehicle card's Move):
+// off its vehicle (a vehicle left empty is dropped), onto `to` in date order
+// (made when the month has none). The fill as a save holds it: no plateRead /
+// uploadKey inside a vehicle (as Restore, 7-3); `patch` = the new choices.
+function relocateFill(rep,vi,k,to,patch){
+  const v=rep.vehicles[vi],{plateRead,uploadKey,...fill0}=v.transactions[k],f={...fill0,...patch};
+  v.transactions.splice(k,1);if(!v.transactions.length)rep.vehicles.splice(vi,1);
+  let t=rep.vehicles.find(x=>samePlate(x.plate,to));if(!t){t={plate:to,transactions:[]};rep.vehicles.push(t);}
+  t.transactions.push(f);t.transactions.sort((u,w)=>parseDateStr(u.date)-parseDateStr(w.date));
+  return f;
+}
+// Owner: move a saved fill to another vehicle (7-6b; the Pending review card's
+// "Choose vehicle" lifted out). Through saveMonthSafely only: the fill is found
+// in the fresh copy by place and content (the signature from when the menu
+// opened) and must not be waiting in Pending review; the target must not hold
+// the same printed row already; a reading that doesn't fit the target is
+// excluded first (the owner chose that) or the move is refused.
+// plateChoice {how:'moved', from, to, by, at, was}; a reviewed manager decision
+// keeps its review (as 7-5b) so its Done line stays, naming the manager.
+async function moveSavedFill(){
+  const info=_fx.info;if(!info||_fx.busy||!guardOwner())return false;
+  const id=info.id,sig=_fx.sig,odo=_fx.odo;
+  const fail=t=>{_fx.busy='';_fx.err=t;_fx.errKey=id;fxRedraw();return false;};
+  const tv=(fleetVehicles||[]).find(v=>samePlate(v.plate,_fx.veh)&&!samePlate(v.plate,info.plate));
+  if(!tv)return fail('Choose the vehicle this fill belongs to.');
+  const loc=fxSaved(info);
+  if(!loc||fxSig(loc)!==sig||fxWaiting(loc.fill)){fxReset();_fx.notice=FX_CHANGED;_fx.noticeId=id;fxRedraw();return false;}
+  _fx.busy=id;_fx.err='';_fx.errKey='';fxRedraw();
+  const r=await saveMonthSafely(info.period,(rep,by)=>{
+    const f=findSavedFill(rep,info.plate,info.fk,info.n);
+    if(!f||fxSig(f)!==sig||fxWaiting(f.fill))return'stale';
+    const t=f.fill,vi=rep.vehicles.indexOf(f.v),dk=dupRowKey(t);
+    const tgt=rep.vehicles.find(x=>samePlate(x.plate,tv.plate));
+    if(tgt&&(tgt.transactions||[]).some(x=>x&&!x.driverSubmission&&dupRowKey(x)===dk))return`${vehicleLabel(tv.plate)} already has this fill (${t.date} · ${fmtRand(t.amount)}). Nothing was changed.`;
+    const stamp=(c,prev)=>{const was=prev&&typeof prev==='object'?prev:null;const o={...c,by:by.by,at:by.at,was};if(was&&was.review)Object.assign(o,{review:'corrected',reviewed:{by:by.by,at:by.at}});return o;};
+    const patch={plateChoice:stamp({how:'moved',from:f.v.plate,to:tv.plate},t.plateChoice)},cur=Number(t.odometer)||0;
+    if(cur>0){
+      if(odo?.how==='excluded'){patch.odometerAsRead=t.odometerAsRead??cur;patch.odometer=0;patch.odoChoice=stamp({how:'excluded'},t.odoChoice);}
+      else if(odometerFit(t,vehicleOdoHistory(tv.plate)).state==='blocked')return`${cur.toLocaleString('en-US')} km doesn't fit the other readings for ${vehicleLabel(tv.plate)}. Exclude the reading first.`;
+    }
+    relocateFill(rep,vi,f.k,tv.plate,patch);
+    return'';
+  });
+  if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
+  console.log('[FleetDesk] Vehicle card: fill moved');
+  fxDone();
   return true;
 }
 
@@ -8293,9 +8386,8 @@ function renderNotCounted(){
       const p=ncPlan(rep,k);
       const what=x.fill?'fill':'admin fee';
       if(p&&!p.vehPlate){
-        const vs=fleetVehicles.slice().sort((u,w)=>plateKey(u.plate).localeCompare(plateKey(w.plate)));
-        html+=`<div class="up-mconf">Choose the vehicle this ${what} belongs to:<div class="pa-btns"><select data-ncveh="1" aria-label="Vehicle for this ${what}"><option value="">Choose vehicle…</option>`+
-          vs.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+
+        // 7-6b: the same chooser as the vehicle card's Move (active first, then Switched off).
+        html+=`<div class="up-mconf">Choose the vehicle this ${what} belongs to:<div class="pa-btns"><select data-ncveh="1" aria-label="Vehicle for this ${what}"><option value="">Choose vehicle…</option>`+vehicleOptionsHtml('',null)+
           (p.printed?`<option value="__kept__">${e(`Keep as printed (${p.printed}) — not added to the vehicle list`)}</option>`:'')+`</select>${btn('cancel','Cancel')}</div>`+
           (x.fee?`<div class="pa-sub">An admin fee can't become a fuel fill. If this was really a fill, upload the statement again.</div>`:'')+'</div>';
       }else if(p&&x.fee){
@@ -8551,13 +8643,14 @@ function reviewWhat(i){return reviewWhatOf(i.kind,i.was||i.choice,i.fill);}
 // B7 (7-4d): the owner's correction, in words (after "Corrected to").
 function reviewFixText(i){
   const c=i.choice,f=i.fill,km=n=>Number(n).toLocaleString('en-US');
-  if(i.kind==='odo')return`${km(f.odometer)} km`;
+  if(i.kind==='odo')return c.how==='excluded'?'Reading excluded':`${km(f.odometer)} km`; // excluded again on a card move (7-6b): never "0 km"
   if(i.kind==='dup')return'Counted once';
   if(c.how==='not our vehicle')return'Not our vehicle';
   if(c.how==='new vehicle')return choiceLabel('plate',c);
   if(c.how==='moved'||c.how==='picked'){
     const excl=f.odoChoice?.how==='excluded'&&f.odoChoice.at===c.at?' · reading excluded':'';
-    return`${i.was?.how==='moved'?'Moved back to':'Moved to'} ${i.cardPlate||i.plate}${excl}`;
+    // "Moved back" only when the fill is back where the manager took it from (7-6b: a card move may go elsewhere).
+    return`${i.was?.how==='moved'&&samePlate(i.was.from,i.cardPlate||i.plate)?'Moved back to':'Moved to'} ${i.cardPlate||i.plate}${excl}`;
   }
   return'';
 }
@@ -8778,7 +8871,6 @@ async function correctReview(i,plan){
     const{plateRead,uploadKey,...fill0}=fill;
     const{odometerFlag,kmPerLitre,costPerKm,...raw}=fill0;
     const take=()=>{v.transactions.splice(i.k,1);if(!v.transactions.length)rep.vehicles.splice(vi,1);};
-    const put=(plate,f)=>{let t=rep.vehicles.find(x=>samePlate(x.plate,plate));if(!t){t={plate,transactions:[]};rep.vehicles.push(t);}t.transactions.push(f);t.transactions.sort((u,w)=>parseDateStr(u.date)-parseDateStr(w.date));};
     const nc=()=>{rep.notCounted=Array.isArray(rep.notCounted)?rep.notCounted:[];return rep.notCounted;};
     if(plan.act==='km'){
       const val=Math.round(Number(plan.value));
@@ -8788,14 +8880,13 @@ async function correctReview(i,plan){
       fill.odometer=val;fill.odoChoice=stamp({how:'corrected',value:val}); // value / to: the `was` chain keeps every value set (7-6a)
     }else if(plan.act==='back'){
       const to=String(was.from||'');if(!to)return'stale';
-      const f={...fill0,plateChoice:stamp({how:'moved',from:v.plate,to})};
-      take();put(to,f);
+      relocateFill(rep,vi,i.k,to,{plateChoice:stamp({how:'moved',from:v.plate,to})}); // 7-6b: shared with the vehicle card's Move
     }else if(plan.act==='choose'){
       const tv=(fleetVehicles||[]).find(x=>samePlate(x.plate,plan.plate));if(!tv)return'stale';
-      const f={...fill0,plateChoice:stamp({how:'picked',to:tv.plate})};
-      if(plan.odo?.how==='excluded'){f.odometerAsRead=Number(f.odometer)||0;f.odometer=0;f.odoChoice={how:'excluded',by:by.by,at:by.at};}
-      else if(Number(f.odometer)>0&&odometerFit(f,vehicleOdoHistory(tv.plate)).state==='blocked')return`${Number(f.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${tv.plate}. Exclude the reading first.`;
-      take();put(tv.plate,f);
+      const patch={plateChoice:stamp({how:'picked',to:tv.plate})};
+      if(plan.odo?.how==='excluded'){patch.odometerAsRead=Number(fill.odometer)||0;patch.odometer=0;patch.odoChoice={how:'excluded',by:by.by,at:by.at};}
+      else if(Number(fill.odometer)>0&&odometerFit(fill,vehicleOdoHistory(tv.plate)).state==='blocked')return`${Number(fill.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${tv.plate}. Exclude the reading first.`;
+      relocateFill(rep,vi,i.k,tv.plate,patch);
     }else if(plan.act==='new'){
       fill.plateChoice=stamp({how:'new vehicle'});
     }else if(plan.act==='nc'){
