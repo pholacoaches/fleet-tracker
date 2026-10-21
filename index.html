@@ -6952,7 +6952,7 @@ async function correctSavedReading(value){
     if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit: ${fit.reason}`;
     if(t.odometerAsRead==null)t.odometerAsRead=cur; // what was printed — kept once, never overwritten
     const was=t.odoChoice&&typeof t.odoChoice==='object'?t.odoChoice:null;
-    t.odometer=val;t.odoChoice={how:'corrected',by:by.by,at:by.at,was};
+    t.odometer=val;t.odoChoice={how:'corrected',value:val,by:by.by,at:by.at,was}; // value: the `was` chain keeps every reading set (7-6a)
     // B7 (7-5b): a manager's decision the owner already reviewed stays a reviewed
     // item (the "Done this month" line shows both decisions), stamped as
     // correctReview does. An owner-only decision carries no review keys.
@@ -7481,7 +7481,7 @@ function renderCpkLists(lists){
   else{
     month='';
     const status=i=>i.st==='pending'?'Pending review':i.st==='confirmed'?'Confirmed':i.st==='corrected'?`Corrected \u00b7 ${fmtKm(i.fill.odometer)} km`:i.st==='kept'?'Kept as printed':'Excluded';
-    const sub=i=>{const c=i.choice;const by=c.review==='corrected'&&c.was?`by ${who(c.was.by)} \u00b7 corrected by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:c.review==='confirmed'?`by ${who(c.by)} \u00b7 confirmed by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:`by ${who(c.by)}${c.at?' \u00b7 '+when(c.at):''}`;return by;};
+    const sub=i=>{const c=i.choice,o=reviewOrigin(c);const by=c.review==='corrected'&&o&&o!==c?`by ${who(o.by)} \u00b7 corrected by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:c.review==='confirmed'?`by ${who(c.by)} \u00b7 confirmed by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:`by ${who(c.by)}${c.at?' \u00b7 '+when(c.at):''}`;return by;};
     const rowsHtml=lists.excluded.map(i=>{
       const id=idOf(i),err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
       return(all&&i.period!==month?(month=i.period,`<tr><td colspan="5" class="pa-h" style="padding-top:12px">${e(monthLabel(month))}</td></tr>`):'')+
@@ -8494,16 +8494,23 @@ function reviewItemId(i){return`${i.period}|${i.plateSaved}|${i.nc?'nc'+i.k:i.k}
 // duplicate pair ("Counted both") is ONE item (Greg 19 Oct). Months newest
 // first, then fill date newest first, then plate. done = confirmed in the
 // current calendar month (device time), newest confirmation first.
+// B7 (7-6a): the manager's ORIGINAL decision behind a reviewed choice = the
+// deepest link of the `was` chain that carries a review. The owner may correct
+// a decision any number of times (Pending review card, vehicle card); every
+// line names the manager's decision, never the last correction.
+function reviewOrigin(c){let o=null;for(let x=c;x&&typeof x==='object';x=x.was)if(x.review)o=x;return o;}
 function reviewItems(reports){
   const items=[];
   // plate = the vehicle the line names: for a corrected plate decision the one
   // the fill was under BEFORE the owner moved it (the line then reads "ZZ15ABGP
   // · … · Kept as printed → Corrected to Moved to NB11BBGP"); cardPlate = where
-  // the fill is now (the card a click opens).
+  // the fill is now (the card a click opens). was = the manager's original
+  // decision (reviewOrigin), null on a line that is itself the original.
   const mk=(period,plate,vi,k,f,kind,c,extra={})=>{
     const shown=kind==='plate'&&c.review==='corrected'?(c.how==='moved'?String(c.from||plate):c.how==='picked'?String(f.plateAsRead||f.plateRead||plate):plate):plate;
+    const o=reviewOrigin(c);
     items.push({period,plateSaved:plate,plate:canonPlate(shown),cardPlate:canonPlate(plate),vi,k,fill:f,kind,choice:c,status:String(c.review),by:c.by||'',at:c.at||'',
-      reviewed:c.reviewed&&typeof c.reviewed==='object'?c.reviewed:null,was:c.was&&typeof c.was==='object'?c.was:null,fk:fillRowKey(f),...extra});};
+      reviewed:c.reviewed&&typeof c.reviewed==='object'?c.reviewed:null,was:o&&o!==c?o:null,fk:fillRowKey(f),...extra});};
   (reports||[]).forEach(rep=>{
     if(!rep||rep.virtual)return;
     const period=reportPeriod(rep),seenDup=new Set();
@@ -8778,14 +8785,14 @@ async function correctReview(i,plan){
       if(!(val>0)||val>9999999)return'Type the reading in km (numbers only).';
       const fit=odometerFit({...fill,odometer:val},vehicleOdoHistory(v.plate));
       if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
-      fill.odometer=val;fill.odoChoice=stamp({how:'corrected'});
+      fill.odometer=val;fill.odoChoice=stamp({how:'corrected',value:val}); // value / to: the `was` chain keeps every value set (7-6a)
     }else if(plan.act==='back'){
       const to=String(was.from||'');if(!to)return'stale';
-      const f={...fill0,plateChoice:stamp({how:'moved',from:v.plate})};
+      const f={...fill0,plateChoice:stamp({how:'moved',from:v.plate,to})};
       take();put(to,f);
     }else if(plan.act==='choose'){
       const tv=(fleetVehicles||[]).find(x=>samePlate(x.plate,plan.plate));if(!tv)return'stale';
-      const f={...fill0,plateChoice:stamp({how:'picked'})};
+      const f={...fill0,plateChoice:stamp({how:'picked',to:tv.plate})};
       if(plan.odo?.how==='excluded'){f.odometerAsRead=Number(f.odometer)||0;f.odometer=0;f.odoChoice={how:'excluded',by:by.by,at:by.at};}
       else if(Number(f.odometer)>0&&odometerFit(f,vehicleOdoHistory(tv.plate)).state==='blocked')return`${Number(f.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${tv.plate}. Exclude the reading first.`;
       take();put(tv.plate,f);
