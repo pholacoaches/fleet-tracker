@@ -6949,10 +6949,14 @@ async function correctSavedReading(value){
     const cur=Number(t.odometer)||0;
     const hist=vehicleOdoHistory(f.v.plate).filter(h=>!(cur>0&&h.date===t.date&&Number(h.odometer)===cur));
     const fit=odometerFit({...t,odometer:val},hist);
-    if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+    if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit: ${fit.reason}`;
     if(t.odometerAsRead==null)t.odometerAsRead=cur; // what was printed — kept once, never overwritten
     const was=t.odoChoice&&typeof t.odoChoice==='object'?t.odoChoice:null;
     t.odometer=val;t.odoChoice={how:'corrected',by:by.by,at:by.at,was};
+    // B7 (7-5b): a manager's decision the owner already reviewed stays a reviewed
+    // item (the "Done this month" line shows both decisions), stamped as
+    // correctReview does. An owner-only decision carries no review keys.
+    if(was&&was.review)Object.assign(t.odoChoice,{review:'corrected',reviewed:{by:by.by,at:by.at}});
     return'';
   });
   if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
