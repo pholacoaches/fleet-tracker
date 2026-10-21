@@ -5956,7 +5956,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       return head+text+`<div class="up-mwarn">${e(`Possible match: ${busOf(fl.suggest)}`)}</div>`+err+sel+`<div class="up-mbtns">${btn('oex','Exclude reading')}</div>`;
     }
     const editing=owner&&choices[i.id+'#edit'];
-    const edit=editing?`<div class="up-mbtns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-oinput="${a(i.id)}" value="${a(drafts[i.id]??'')}" placeholder="km" aria-label="Correct odometer reading">${btn('ouse','Use',true)}${btn('ocancel','Cancel')}</div>`:'';
+    const edit=editing?`<div class="up-mbtns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-oinput="${a(i.id)}" value="${a(drafts[i.id]??'')}" placeholder="km" aria-label="Correct odometer reading">${btn('ouse','Use',true)}${btn('ocancel','Cancel')}</div>`:'';
     return head+text+err+edit+(editing?'':`<div class="up-mbtns">${btn('oex','Exclude reading')}${owner?btn('oedit','Correct reading'):''}</div>`);
   };
   // B7 (7-2): the one box of fills with no odometer — never blocks Save; the
@@ -5968,7 +5968,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       const nb=(act,label,go)=>`<button type="button" class="up-mbtn${go?' up-mbtn-go':''}" data-act="${act}" data-item="${a(i.id)}" data-k="${k}">${label}</button>`;
       let act='';
       if(st.state==='typed')act=`<div class="up-mok">✓ ${e(fmtKm(st.value))} km added</div><div class="up-mbtns">${nb('nundo','Undo')}</div>`;
-      else if(owner&&k<i.typeable)act=`<div class="up-mbtns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-ninput="${a(key)}" value="${a(drafts[key]??'')}" placeholder="km" aria-label="Odometer reading">${nb('nuse','Add reading')}</div>${st.state==='bad'?`<div class="up-mbad">${e(st.err)}</div>`:''}`;
+      else if(owner&&k<i.typeable)act=`<div class="up-mbtns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-ninput="${a(key)}" value="${a(drafts[key]??'')}" placeholder="km" aria-label="Odometer reading">${nb('nuse','Add reading')}</div>${st.state==='bad'?`<div class="up-mbad">${e(st.err)}</div>`:''}`;
       return`<div class="up-nk-row"><span class="up-nw">${e(busOf(f.plateRead))}</span> · <span class="up-nw">${e(f.date||'')}</span> · <span class="up-nw">${e(fmtRand(f.amount))}</span>${act}</div>`;
     }).join('');
     return`<details class="up-nk"${nkOpen?' open':''}><summary>${e(i.text)}</summary>${rows}</details>`;
@@ -6887,13 +6887,13 @@ function fxRowsHtml(id,tx,plate){
   if(_fx.ask===id){
     const cur=Number(tx.odometer)||0,printed=Number(tx.odometerAsRead??cur)||0;
     const now=cur>0?`is ${fmtKm(cur)} km${printed!==cur?` (printed ${fmtKm(printed)} km)`:''}`:`has no reading counted${printed>0?` (printed ${fmtKm(printed)} km, excluded)`:''}`;
-    inner+=`<div class="up-mconf">${e(`The reading for ${vehicleLabel(plate)} on ${fmtTxDate(tx.date)} ${now}. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-fxinput="1" value="${a(_fx.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+    inner+=`<div class="up-mconf">${e(`The reading for ${vehicleLabel(plate)} on ${fmtTxDate(tx.date)} ${now}. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-fxinput="1" value="${a(_fx.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
   }else if(_fx.move===id){
     // B7 (7-6b): the chooser (active vehicles, then Switched off; not this
     // vehicle) → the reading checked on the target (Exclude reading first when
     // it doesn't fit, the 7-4d rule) → a short confirm.
     const cur=Number(tx.odometer)||0,fv=(fleetVehicles||[]).find(v=>samePlate(v.plate,plate)),from=fv?.fleet_no||fv?.plate||canonPlate(plate);
-    const sel=`<select data-fxveh="1" aria-label="Vehicle to move this fill to"><option value="">Choose vehicle…</option>${vehicleOptionsHtml(_fx.veh,plate)}</select>`;
+    const sel=`<select data-fxveh="1" autocomplete="off" aria-label="Vehicle to move this fill to"><option value="">Choose vehicle…</option>${vehicleOptionsHtml(_fx.veh,plate)}</select>`;
     const tv=_fx.veh?(fleetVehicles||[]).find(v=>samePlate(v.plate,_fx.veh)&&!samePlate(v.plate,plate)):null;
     if(!tv)inner+=`<div class="up-mconf">Move this fill to another vehicle:<div class="pa-btns">${sel}${btn('cancel','Cancel')}</div>${err}</div>`;
     else{
@@ -7565,7 +7565,7 @@ function renderCpkLists(lists){
   lists.toCheck.forEach(i=>{
     const id=idOf(i),asking=owner&&_cl.ask===id,err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
     const right=owner&&!asking?`<div class="pa-btns">${btn('exclude','Exclude reading',id)}${btn('edit','Correct reading',id)}${btn('keep','Keep as printed',id)}</div>`:'';
-    const ask=asking?`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`:err;
+    const ask=asking?`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`:err;
     html+=head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub dc-why">${e(i.why)}</div>${ask}</div>${right}</div>`;
   });
   // 2. Excluded readings.
@@ -7666,7 +7666,7 @@ async function decideSavedReading(i,plan){
       const hist=vehicleOdoHistory(f.v.plate).filter(h=>!(h.date===t.date&&Number(h.odometer)===printed));
       const fit=odometerFit({...t,odometer:val},hist);
       if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
-      t.odometerAsRead=printed;t.odometer=val;t.odoChoice={how:'corrected',by:by.by,at:by.at};
+      t.odometerAsRead=printed;t.odometer=val;t.odoChoice={how:'corrected',value:val,by:by.by,at:by.at}; // value as every correction (7-6c)
     }else{t.odoChoice={how:'kept as printed',by:by.by,at:by.at};}
     return'';
   });
@@ -8387,7 +8387,7 @@ function renderNotCounted(){
       const what=x.fill?'fill':'admin fee';
       if(p&&!p.vehPlate){
         // 7-6b: the same chooser as the vehicle card's Move (active first, then Switched off).
-        html+=`<div class="up-mconf">Choose the vehicle this ${what} belongs to:<div class="pa-btns"><select data-ncveh="1" aria-label="Vehicle for this ${what}"><option value="">Choose vehicle…</option>`+vehicleOptionsHtml('',null)+
+        html+=`<div class="up-mconf">Choose the vehicle this ${what} belongs to:<div class="pa-btns"><select data-ncveh="1" autocomplete="off" aria-label="Vehicle for this ${what}"><option value="">Choose vehicle…</option>`+vehicleOptionsHtml('',null)+
           (p.printed?`<option value="__kept__">${e(`Keep as printed (${p.printed}) — not added to the vehicle list`)}</option>`:'')+`</select>${btn('cancel','Cancel')}</div>`+
           (x.fee?`<div class="pa-sub">An admin fee can't become a fuel fill. If this was really a fill, upload the statement again.</div>`:'')+'</div>';
       }else if(p&&x.fee){
@@ -8400,7 +8400,7 @@ function renderNotCounted(){
         if(p.fit.state==='blocked'&&!p.odo){
           const nr=p.fit.before||p.fit.after;
           html+=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${vl}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div>`+
-            (_nc.edit?`<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-ncinput="1" value="${a(_nc.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('ouse','Use',k,true)}${btn('oedit0','Cancel')}</div>`
+            (_nc.edit?`<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-ncinput="1" value="${a(_nc.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('ouse','Use',k,true)}${btn('oedit0','Cancel')}</div>`
               :`<div class="pa-btns">${btn('oedit','Correct reading')}${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>`)+
             (_nc.err?`<div class="up-mbad">${e(_nc.err)}</div>`:'')+'</div>';
         }else{
@@ -8714,15 +8714,23 @@ function renderPendingReview(){
     let ask='';
     if(asking){
       const err=_pr.err&&_pr.errKey===id?`<div class="up-mbad">${e(_pr.err)}</div>`:'';
-      if(_pr.act==='km')ask=`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(f.date)} was ${fmtKm(f.odometerAsRead??0)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-prinput="1" value="${a(_pr.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
-      else if(_pr.act==='back')ask=`<div class="up-mconf">${e(`Move this fill back to ${busOf(i.was?.from||i.choice.from||'')}? Its reading stays ${fmtKm(f.odometer)} km; if that doesn't fit there, it will be flagged.`)}<div class="pa-btns">${btn('yes','Move back',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+      if(_pr.act==='km')ask=`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(f.date)} was ${fmtKm(f.odometerAsRead??0)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-prinput="1" value="${a(_pr.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+      else if(_pr.act==='back'){
+        // 7-6c: ONE rule for a moved fill (as the vehicle card's Move): the reading is
+        // checked on the target; doesn't fit → Exclude reading first, then Move back.
+        const to=String(i.was?.from||i.choice.from||''),fit=Number(f.odometer)>0&&to?odometerFit(f,vehicleOdoHistory(to)):{state:'unchecked'};
+        if(fit.state==='blocked'&&!_pr.odo){const nr=fit.before||fit.after;
+          ask=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(to)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+        else{const note=_pr.odo?.how==='excluded'?`Reading excluded — the amount is still counted. `:'';
+          ask=`<div class="up-mconf">${e(`Move this fill back to ${busOf(to)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move back',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+      }
       else if(_pr.act==='new'){const fleet=plateKey(f.fleetNoRead);ask=`<div class="up-mconf">${e(`Add ${plateKey(f.plateAsRead||f.plateRead)} to the vehicle list switched off${fleet?` with fleet no ${fleet}`:''} and keep this fill on it?`)}<div class="pa-btns">${btn('yes','Add as new vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
       else if(_pr.act==='nc')ask=`<div class="up-mconf">${e(`Keep this ${fmtRand(f.amount)} fill out of ${monthLabel(i.period)}'s totals? It goes under Not counted; Restore can bring it back.`)}<div class="pa-btns">${btn('yes','Not our vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
       else if(_pr.act==='once')ask=`<div class="up-mconf">${e('Count this row once? The other row goes under Not counted.')}<div class="pa-btns">${btn('yes','Count once',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
       else if(_pr.act==='choose'){
-        const vs=(fleetVehicles||[]).filter(v=>!samePlate(v.plate,i.plateSaved)).slice().sort((u,w)=>plateKey(u.plate).localeCompare(plateKey(w.plate)));
-        const sel=`<select data-prveh="1" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>`+vs.map(v=>`<option value="${a(v.plate)}"${samePlate(v.plate,_pr.veh)?' selected':''}>${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+'</select>';
-        const v=vs.find(x=>samePlate(x.plate,_pr.veh));
+        // 7-6c: the same chooser as the vehicle card's Move and Restore (active first, then Switched off).
+        const sel=`<select data-prveh="1" autocomplete="off" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${vehicleOptionsHtml(_pr.veh,i.plateSaved)}</select>`;
+        const v=(fleetVehicles||[]).find(x=>samePlate(x.plate,_pr.veh)&&!samePlate(x.plate,i.plateSaved));
         if(!v)ask=`<div class="up-mconf">Choose the vehicle this fill belongs to:<div class="pa-btns">${sel}${btn('cancel','Cancel')}</div>${err}</div>`;
         else{
           const fit=Number(f.odometer)>0?odometerFit(f,vehicleOdoHistory(v.plate)):{state:'unchecked'};
@@ -8766,7 +8774,7 @@ function prClick(ev){
     if(!(v>0)||v>9999999){_pr.err='Type the reading in km (numbers only).';_pr.errKey=_pr.ask;}
     else{correctReview(i,{act:'km',value:v});return;}}
   else if(act==='yes'){if(!i)return;
-    const plan=_pr.act==='choose'?{act:'choose',plate:_pr.veh,odo:_pr.odo}:{act:_pr.act};
+    const plan=_pr.act==='choose'?{act:'choose',plate:_pr.veh,odo:_pr.odo}:_pr.act==='back'?{act:'back',odo:_pr.odo}:{act:_pr.act};
     correctReview(i,plan);return;}
   renderPendingReview();
 }
@@ -8880,7 +8888,11 @@ async function correctReview(i,plan){
       fill.odometer=val;fill.odoChoice=stamp({how:'corrected',value:val}); // value / to: the `was` chain keeps every value set (7-6a)
     }else if(plan.act==='back'){
       const to=String(was.from||'');if(!to)return'stale';
-      relocateFill(rep,vi,i.k,to,{plateChoice:stamp({how:'moved',from:v.plate,to})}); // 7-6b: shared with the vehicle card's Move
+      // 7-6c: ONE rule for a moved fill — the reading must fit the target or be excluded (as Choose vehicle / the card's Move).
+      const patch={plateChoice:stamp({how:'moved',from:v.plate,to})};
+      if(plan.odo?.how==='excluded'){patch.odometerAsRead=Number(fill.odometer)||0;patch.odometer=0;patch.odoChoice={how:'excluded',by:by.by,at:by.at};}
+      else if(Number(fill.odometer)>0&&odometerFit(fill,vehicleOdoHistory(to)).state==='blocked')return`${Number(fill.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${to}. Exclude the reading first.`;
+      relocateFill(rep,vi,i.k,to,patch); // 7-6b: shared with the vehicle card's Move
     }else if(plan.act==='choose'){
       const tv=(fleetVehicles||[]).find(x=>samePlate(x.plate,plan.plate));if(!tv)return'stale';
       const patch={plateChoice:stamp({how:'picked',to:tv.plate})};
