@@ -856,6 +856,13 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .pr-line:hover { text-decoration-color:currentColor; }
 .pr-status { font-size:12px; font-weight:700; color:var(--text2); white-space:nowrap; }
 .tx-table tr.tx-hl td { background:#FFF3BF; }
+/* CPK fuel fix B7 (7-5): the ⋯ button on a fuel row (owner) + the menu / km box row under it */
+.td-fx { width:1%; padding:4px 6px !important; text-align:right; white-space:nowrap; }
+.fx-btn { background:none; border:1.5px solid transparent; border-radius:6px; padding:1px 7px; font-family:var(--font); font-size:15px; font-weight:700; line-height:1.2; color:var(--text3); cursor:pointer; }
+.fx-btn:hover, .fx-btn[aria-expanded="true"] { border-color:var(--border); background:var(--surface2); color:var(--text); }
+.tx-table tr.fx-row td { padding:6px 12px 10px; background:var(--surface2); font-size:12px; white-space:normal; }
+.tx-table tr.fx-row .up-mconf, .tx-table tr.fx-row .pa-btns { margin-top:0; }
+.tx-table tr.fx-row .up-mconf .pa-btns { margin-top:6px; }
 /* CPK fuel fix B7 (7-4e): "Km not counted" card (a button) + the CPK lists */
 .stat-card-btn { font-family:var(--font); text-align:left; cursor:pointer; width:100%; }
 .cpk-lists { margin-top:20px; }
@@ -6732,7 +6739,14 @@ function filterVehicles(){
   if(currentView==='grid'){
     document.getElementById('vehiclesGrid').classList.remove('hidden');
     document.getElementById('vehiclesTableWrap').classList.add('hidden');
-    document.getElementById('vehiclesGrid').innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v.plate))).join('');
+    const grid=document.getElementById('vehiclesGrid');
+    grid.innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v.plate))).join('');
+    // B7 (7-5): the ⋯ menu / km box on a fuel row (one listener, like the lists).
+    if(!grid.__fxClick){
+      grid.addEventListener('click',fxClick);
+      grid.addEventListener('input',ev=>{if(ev.target?.dataset?.fxinput!=null)_fx.draft=ev.target.value;});
+      grid.__fxClick=true;
+    }
   }else{
     document.getElementById('vehiclesGrid').classList.add('hidden');
     document.getElementById('vehiclesTableWrap').classList.remove('hidden');
@@ -6785,12 +6799,26 @@ function renderVehicleBlock(v,vi,noRate){
   const alertClass=(v.hasOdometerIssue||v.isHighSpend)?'alert-red':v.hasCompetitor?'alert-blue':'';
 
   const multiSource=(currentReport?.sources||[]).length>1;
-  const rows=v.transactions.map(tx=>{
+  // B7 (7-5): the month this card shows and, per fuel row, its place among
+  // the rows with the same key (twins) — the saved order (findSavedFill).
+  const period=currentReport&&!currentReport.virtual?reportPeriod(currentReport):'',seen=new Map();
+  const rows=v.transactions.map((tx,ri)=>{
     const srcTag=multiSource?(tx.source==='Engen'?'<span style="font-size:9px;color:#1971C2;font-weight:600;margin-left:4px;">[ENGEN]</span>':tx.source==='Freight'?'<span style="font-size:9px;color:#2F9E44;font-weight:600;margin-left:4px;">[FREIGHT]</span>':''):'';
     const photoThumb=tx.driverSubmission?odoThumbHtml(tx.photoPath):'';
     const unverifiedTag=tx.driverSubmission&&tx.photoVerified===false?`<span class="badge badge-unverified">${svgIcon('camera')}Unverified</span>`:'';
     // B7 (7-4c): data-fk lets a Pending review line find and highlight its fill row.
-    return`<tr${tx.driverSubmission?'':` data-fk="${escAttr(fillRowKey(tx))}"`}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td></tr>`;
+    // B7 (7-5): data-k = the row's index on this card; the ⋯ button (owner only,
+    // never on a driver reading) names the fill for fxClick. Hidden for other
+    // roles by the data-role rule; the handler checks the role again.
+    let attrs='',fx='<td class="td-fx" data-role="owner"></td>',under='';
+    if(!tx.driverSubmission){
+      const fk=fillRowKey(tx),n=seen.get(fk)||0;seen.set(fk,n+1);
+      const id=fxId(period,plate,n,fk);
+      attrs=` data-fk="${escAttr(fk)}" data-k="${ri}"`;
+      fx=`<td class="td-fx" data-role="owner"><button type="button" class="fx-btn" data-fx="menu" data-id="${escAttr(id)}" data-period="${escAttr(period)}" data-plate="${escAttr(plate)}" data-fk="${escAttr(fk)}" data-n="${n}" aria-label="More for this fill" aria-expanded="${_fx.menu===id?'true':'false'}">⋯</button></td>`;
+      under=fxRowsHtml(id,tx,plate);
+    }
+    return`<tr${attrs}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td>${fx}</tr>${under}`;
   }).join('');
 
   // B7 (7-4b): one line per flagged fuel reading, the 7-1 wording.
@@ -6810,7 +6838,131 @@ function renderVehicleBlock(v,vi,noRate){
     ?`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat" style="font-style:italic;color:var(--text3);">No fuel data this period</span></div></div>`
     :`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat">Total: <strong>${fmtTotalL(v.totalLitres)}</strong></span><span class="footer-stat">Fills: <strong>${v.transactions.length}</strong></span><span class="footer-stat">Avg fill: <strong>${v.avgLitresPerFill} L</strong></span>${noRate||v.avgKmPerLitre?`<span class="footer-stat">Avg km/L: <strong>${cardKmlText(v,noRate)}</strong></span>`:''}</div><span class="footer-total">${fmtTotalR(v.totalAmount)}</span></div>`;
 
-  return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span>${alsoPrintedHtml(v.alsoPrinted)}<div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
+  return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span>${alsoPrintedHtml(v.alsoPrinted)}<div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th><th class="td-fx" data-role="owner"></th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
+}
+
+// ── CORRECT A SAVED READING FROM THE VEHICLE CARD (CPK fuel fix B7 7-5) ──────
+// Every FUEL row of a vehicle card (Vehicles → Vehicle Blocks) has a ⋯ button
+// for the OWNER (hidden for other roles; never on a driver reading). Its menu
+// holds "Correct reading" (7-6 adds "Move to another vehicle" to fxMenuItems).
+// Works on ANY saved reading — undecided or decided (kept as printed,
+// corrected before, an owner's exclusion, a 0 km reading). A fill waiting in
+// Pending review (a manager's decision) gets "Waiting in Pending review"
+// instead, which opens that card. The km box is the 7-4e one (Use = the
+// confirm); the typed reading must fit the vehicle's other readings. The
+// write goes through saveMonthSafely: odometerAsRead keeps what was printed
+// (set only if absent), odoChoice {how:'corrected', by, at, was} where was =
+// the previous odoChoice or null.
+// A row is named period | vehicle | n | row key — n = its place among the
+// rows with the same key (twins) in the saved order, so the right twin is
+// found (findSavedFill with n). _fx = the open menu / box, the typed km, the
+// fill's content signature when it was opened, the busy row, and the notice
+// shown once when THAT fill changed in another window (fxSyncCheck).
+let _fx={menu:'',ask:'',info:null,draft:'',err:'',errKey:'',busy:'',sig:'',notice:'',noticeId:''};
+const FX_CHANGED='This fill changed in another window.';
+function fxId(period,plate,n,fk){return`${period}|${plate}|${n}|${fk}`;}
+function fxReset(){_fx.menu='';_fx.ask='';_fx.info=null;_fx.draft='';_fx.err='';_fx.errKey='';_fx.sig='';}
+// A fill a manager decided on that the owner has not reviewed yet.
+function fxWaiting(t){return['plateChoice','odoChoice','dupChoice'].some(k=>t?.[k]&&typeof t[k]==='object'&&t[k].review==='pending');}
+// The saved fill behind an open menu / box, as this tab holds it now.
+function fxSaved(info){return info?findSavedFill(state.reports.find(r=>reportPeriod(r)===info.period),info.plate,info.fk,info.n):null;}
+function fxSig(loc){return loc?reviewFillSig(loc.fill,loc.v.plate,'odoChoice'):'';}
+// The menu for a fill. [{act, label}]
+function fxMenuItems(loc){
+  if(!loc)return[];
+  if(fxWaiting(loc.fill))return[{act:'pr',label:'Waiting in Pending review'}];
+  return[{act:'fix',label:'Correct reading'}];
+}
+// The row under a fuel row: its open menu, its open km box, or the notice.
+function fxRowsHtml(id,tx,plate){
+  if(!isOwner()||(id!==_fx.menu&&id!==_fx.ask&&id!==_fx.noticeId))return'';
+  const e=escapeHtml,a=escAttr,fmtKm=n=>Number(n).toLocaleString('en-US');
+  const btn=(act,label,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-fx="${act}" data-id="${a(id)}"${_fx.busy?' disabled':''}>${e(label)}</button>`;
+  const err=_fx.err&&_fx.errKey===id?`<div class="up-mbad">${e(_fx.err)}</div>`:'';
+  let inner=_fx.noticeId===id&&_fx.notice?`<div class="pa-err" role="alert">${e(_fx.notice)}</div>`:'';
+  if(_fx.ask===id){
+    const cur=Number(tx.odometer)||0,printed=Number(tx.odometerAsRead??cur)||0;
+    const now=cur>0?`is ${fmtKm(cur)} km${printed!==cur?` (printed ${fmtKm(printed)} km)`:''}`:`has no reading counted${printed>0?` (printed ${fmtKm(printed)} km, excluded)`:''}`;
+    inner+=`<div class="up-mconf">${e(`The reading for ${vehicleLabel(plate)} on ${fmtTxDate(tx.date)} ${now}. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" data-fxinput="1" value="${a(_fx.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+  }else if(_fx.menu===id){
+    inner+=`<div class="pa-btns">${fxMenuItems(fxSaved(_fx.info)).map(x=>btn(x.act,x.label)).join('')}${btn('cancel','Cancel')}</div>${err}`;
+  }
+  return inner?`<tr class="fx-row"><td colspan="8">${inner}</td></tr>`:'';
+}
+// Redraw the cards with the same ones open.
+function fxRedraw(){
+  const open=[...document.querySelectorAll('.vc.open')].map(x=>x.id);
+  filterVehicles();
+  open.forEach(i=>document.getElementById(i)?.classList.add('open'));
+  if(_fx.ask)document.querySelector('[data-fxinput]')?.focus();
+}
+function fxClick(ev){
+  const b=ev.target?.closest?.('[data-fx]');if(!b||_fx.busy||!isOwner())return;
+  const act=b.dataset.fx,id=b.dataset.id;
+  if(act==='menu'){
+    const open=_fx.menu===id;fxReset();_fx.notice='';_fx.noticeId='';
+    if(!open){
+      const info={period:b.dataset.period,plate:b.dataset.plate,fk:b.dataset.fk,n:Number(b.dataset.n)||0,id};
+      const loc=fxSaved(info);
+      if(!loc){_fx.notice=FX_CHANGED;_fx.noticeId=id;}
+      else{_fx.menu=id;_fx.info=info;_fx.sig=fxSig(loc);}
+    }
+  }
+  else if(act==='pr'){fxReset();goToPendingReview();return;}
+  else if(act==='fix'){
+    if(!_fx.info||_fx.info.id!==id)return;
+    const loc=fxSaved(_fx.info);
+    if(!loc||fxSig(loc)!==_fx.sig||fxWaiting(loc.fill)){fxReset();_fx.notice=FX_CHANGED;_fx.noticeId=id;}
+    else{_fx.menu='';_fx.ask=id;_fx.draft='';_fx.err='';_fx.errKey='';}
+  }
+  else if(act==='cancel')fxReset();
+  else if(act==='use'){
+    const v=Math.round(Number(_fx.draft));
+    if(!(v>0)||v>9999999){_fx.err='Type the reading in km (numbers only).';_fx.errKey=id;}
+    else{correctSavedReading(v);return;}
+  }
+  fxRedraw();
+}
+// The 3-second check redraws the cards (open ones reopened). An open menu or
+// box stays — unless THAT fill changed in another window (its content, its
+// decision, or it is gone): then it closes and the row says so once.
+function fxSyncCheck(){
+  const id=_fx.ask||_fx.menu;if(!id||_fx.busy)return;
+  if(fxSig(fxSaved(_fx.info))!==_fx.sig){fxReset();_fx.notice=FX_CHANGED;_fx.noticeId=id;}
+}
+// Owner: write the corrected reading. Through saveMonthSafely only: the fill
+// is found in the fresh copy by place and content (the same signature as when
+// the box opened) and must not be waiting in Pending review; the typed km must
+// fit the vehicle's other readings (this fill's own reading set aside).
+async function correctSavedReading(value){
+  const info=_fx.info;if(!info||_fx.busy||!guardOwner())return false;
+  const id=info.id,sig=_fx.sig;
+  const fail=t=>{_fx.busy='';_fx.err=t;_fx.errKey=id;fxRedraw();return false;};
+  const loc=fxSaved(info);
+  if(!loc||fxSig(loc)!==sig||fxWaiting(loc.fill)){fxReset();_fx.notice=FX_CHANGED;_fx.noticeId=id;fxRedraw();return false;}
+  _fx.busy=id;_fx.err='';_fx.errKey='';fxRedraw();
+  const r=await saveMonthSafely(info.period,(rep,by)=>{
+    const f=findSavedFill(rep,info.plate,info.fk,info.n);
+    if(!f||fxSig(f)!==sig||fxWaiting(f.fill))return'stale';
+    const t=f.fill,val=Math.round(Number(value));
+    if(!(val>0)||val>9999999)return'Type the reading in km (numbers only).';
+    const cur=Number(t.odometer)||0;
+    const hist=vehicleOdoHistory(f.v.plate).filter(h=>!(cur>0&&h.date===t.date&&Number(h.odometer)===cur));
+    const fit=odometerFit({...t,odometer:val},hist);
+    if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+    if(t.odometerAsRead==null)t.odometerAsRead=cur; // what was printed — kept once, never overwritten
+    const was=t.odoChoice&&typeof t.odoChoice==='object'?t.odoChoice:null;
+    t.odometer=val;t.odoChoice={how:'corrected',by:by.by,at:by.at,was};
+    return'';
+  });
+  if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
+  console.log('[FleetDesk] Vehicle card: reading corrected');
+  _fx.busy='';fxReset();_fx.notice='';_fx.noticeId='';
+  const open=[...document.querySelectorAll('.vc.open')].map(x=>x.id);
+  currentReport=null;renderDashboard();
+  open.forEach(i=>document.getElementById(i)?.classList.add('open'));
+  if(currentDashTab==='cpk')renderCpkTab();
+  return true;
 }
 
 // B7 (7-4a): THE one label for a SAVED choice on a fill, everywhere one is
@@ -7372,11 +7524,20 @@ function cpkListsClick(ev){
 }
 // The saved fill behind a list item: the vehicle (6-11: any saved plate of
 // that vehicle) and the first undecided fill with that row key.
-function findSavedFill(rep,plate,fk){
+// B7 (7-5): with n (a number) — the n-th fill with that row key in the saved
+// order, decided or not (twins are told apart by their place; the vehicle
+// card numbers its rows the same way).
+function findSavedFill(rep,plate,fk,n){
+  const byPlace=typeof n==='number';let seen=0;
   for(const v of (rep?.vehicles||[])){
     if(canonPlate(v.plate)!==canonPlate(plate))continue;
-    const k=(v.transactions||[]).findIndex(t=>t&&!t.driverSubmission&&!t.odoChoice&&fillRowKey(t)===fk);
-    if(k>=0)return{v,k,fill:v.transactions[k]};
+    const txs=v.transactions||[];
+    for(let k=0;k<txs.length;k++){
+      const t=txs[k];
+      if(!t||t.driverSubmission||fillRowKey(t)!==fk)continue;
+      if(!byPlace){if(!t.odoChoice)return{v,k,fill:t};continue;}
+      if(seen++===n)return{v,k,fill:t};
+    }
   }
   return null;
 }
@@ -8222,6 +8383,11 @@ function stableJson(x){
 //   6. this tab's copy and the cache are replaced by what was saved.
 // The fuel_reports trigger writes the Change log entry. Never deletes.
 // -> {ok:true, rep} | {ok:false, why:'dirty'|'read'|'stale'|'write'|<reason from change>}
+// B7 (7-5): the four refusals in words (the older callers carry their own copy).
+const SAVE_MONTH_MSG={dirty:"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was changed.",
+  read:'Could not read this month. Nothing was changed — please try again.',
+  stale:'This month changed since you opened it. Reload the page, then try again. Nothing was changed.',
+  write:'Could not save it. Nothing was changed — please try again.'};
 async function saveMonthSafely(period,change){
   if(loadDirtyPeriods().includes(period))return{ok:false,why:'dirty'};
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
@@ -8682,6 +8848,7 @@ async function syncFuelMonths(){
     saveStorage(state);
     if(redrawAll){
       const open=[...document.querySelectorAll('.vc.open')].map(x=>x.id);
+      fxSyncCheck(); // B7 (7-5): an open menu / km box closes only when its fill changed
       currentReport=null;renderDashboard();
       open.forEach(id=>document.getElementById(id)?.classList.add('open'));
       if(currentDashTab==='cpk')renderCpkTab();
