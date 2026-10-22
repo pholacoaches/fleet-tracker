@@ -161,7 +161,11 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .tb-am-item .icon { width:15px; height:15px; color:var(--text2); }
 /* Photo band: company small · page title + period · quiet line · controls right */
 .band { position:relative; min-height:290px; flex-shrink:0; overflow:hidden; background:#0F2A4D; display:flex; }
-.band-bg { position:absolute; inset:0; background-image:url('hero.jpg'); background-size:cover; background-position:center 55%; }
+/* D-1b: the default band photo is demo-hero.jpg (the made-up truck on every design
+   board), mirrored so the truck sits on the right, framed 70% 60% as the boards do;
+   a company's own photo (.band-bg.own) is not mirrored. The navy wash is ::after. */
+.band-bg { position:absolute; inset:0; background-image:url('demo-hero.jpg'); background-size:cover; background-position:70% 60%; transform:scaleX(-1); }
+.band-bg.own { transform:none; background-position:center 55%; }
 .band::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,rgba(10,25,45,0.94) 0%,rgba(13,36,66,0.82) 50%,rgba(15,42,77,0.45) 100%); }
 .band-inner { position:relative; z-index:1; flex:1; display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:36px 28px; }
 .band-text { display:flex; flex-direction:column; gap:10px; min-width:0; }
@@ -2195,13 +2199,16 @@ function reloadTenantState(){
 // D-1: company identity = name (menu + band) and the band photo. One brand
 // blue for every company (decided 22 Oct): accent_color is read but no longer
 // applied, and the theme-color meta keeps its #1F5FAE. A company without a
-// photo shows the default band photo (hero.jpg, the CSS default).
+// photo shows the default band photo (demo-hero.jpg, the CSS default — D-1b).
 function applyBranding(){
   const b=TENANT;if(!b)return;
   document.title='FleetDesk — '+(b.display_name||'');
   ['menuCompany','bandCompany'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=b.display_name||'';});
   const bg=document.getElementById('bandBg');
-  if(bg)bg.style.backgroundImage=b.hero_image_url?`url('${encodeURI(b.hero_image_url).replace(/['"()]/g,'')}')`:'';
+  if(bg){
+    bg.style.backgroundImage=b.hero_image_url?`url('${encodeURI(b.hero_image_url).replace(/['"()]/g,'')}')`:'';
+    bg.classList.toggle('own',!!b.hero_image_url); // own photo: not mirrored
+  }
 }
 
 
