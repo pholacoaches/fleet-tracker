@@ -14,36 +14,42 @@
 <link rel="icon" type="image/png" sizes="32x32" href="fleetdesk-icon-final-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="fleetdesk-icon-final-180.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#1971C2">
+<meta name="theme-color" content="#1F5FAE">
 <meta name="apple-mobile-web-app-title" content="FleetDesk">
 <!-- Error monitoring: self-hosted Sentry SDK + FleetDesk init/scrub. First
      scripts on the page so the global handlers cover everything below. -->
 <script src="sentry.bundle.min.js"></script>
 <script src="monitor.js"></script>
 <style>
-@font-face {
-  font-family: 'Century Gothic';
-  src: local('Century Gothic'), local('CenturyGothic');
-}
+/* Design build D-0 (22 Oct 2026): the app font, self-hosted (fonts\, @fontsource
+   5.3.0, OFL-1.1 — fonts\PlusJakartaSans-LICENSE.txt). font-display: swap = text
+   shows in the fallback font until the file lands. */
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 800; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-800-normal.woff2') format('woff2'); }
 :root {
+  /* Design build D-0: charcoal text, brand blue #1F5FAE only where it means
+     something, green = done · orange = decide · red = real problem (the
+     decided palette, Design_Decisions 21–22 Oct). Layout untouched. */
   --bg: #F8F9FA;
   --surface: #FFFFFF;
   --surface2: #F1F3F5;
   --border: #DEE2E6;
   --border2: #CED4DA;
-  --text: #212529;
-  --text2: #495057;
-  --text3: #868E96;
-  --accent: #1971C2;
-  --accent-light: #E7F5FF;
-  --accent2: #0C5A99;
-  --accent-deep: #155A8A;
-  --green: #2F9E44;
-  --green-light: #EBFBEE;
-  --amber: #E67700;
-  --amber-light: #FFF9DB;
-  --red: #C92A2A;
-  --red-light: #FFF5F5;
+  --text: #1B1F27;
+  --text2: #4B5260;
+  --text3: #646B78;
+  --accent: #1F5FAE;
+  --accent-light: #EEF4FC;
+  --accent2: #184C8C;
+  --accent-deep: #0F2A4D;
+  --green: #15803D;
+  --green-light: #E8F5EC;
+  --amber: #B45309;
+  --amber-light: #FDF1E3;
+  --red: #B42318;
+  --red-light: #FDF3F2;
   /* icon-pass C: pale border shades the Maintenance flag rows were hard-coding */
   --red-border: #FFA8A8;
   --amber-border: #FFE066;
@@ -55,15 +61,16 @@
   --strip-bg: #DCEBFA;
   --strip-border: #B2D0F0;
   --strip-text: #1F4F7E;
-  --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.04);
-  --shadow-lg: 0 4px 20px rgba(0,0,0,0.10);
-  --radius: 10px;
-  --radius-sm: 6px;
-  --font: 'Century Gothic', 'Futura', 'Trebuchet MS', sans-serif;
-  --font-mono: 'Courier New', 'Courier', monospace;
+  --shadow: 0 1px 2px rgba(15,37,64,0.06);
+  --shadow-lg: 0 2px 4px rgba(15,37,64,0.06), 0 14px 32px rgba(15,37,64,0.14);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --font: 'Plus Jakarta Sans', 'Century Gothic', system-ui, sans-serif;
+  /* D-0: numbers in the same face, lined up by tabular figures (body rule below) */
+  --font-mono: 'Plus Jakarta Sans', 'Century Gothic', system-ui, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; font-size: 13px; }
+body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* HEADER */
 .app-header {
@@ -868,7 +875,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fill-tag:hover, .fill-tag[aria-expanded="true"] { color:var(--text); border-color:var(--text3); }
 .tx-table tr.fill-tag-row td { color:var(--text2); overflow-wrap:anywhere; }
 .tx-table tr.fx-row .up-mconf .pa-btns { margin-top:6px; }
-/* CPK fuel fix B7 (7-4e): "Km not counted" card (a button) + the CPK lists */
+/* CPK fuel fix B7 (7-4e): "Fuel without km" card (a button) + the CPK lists */
 .stat-card-btn { font-family:var(--font); text-align:left; cursor:pointer; width:100%; }
 .cpk-lists { margin-top:20px; }
 .cpk-lists .pa-h { margin-top:18px; }
@@ -5527,7 +5534,7 @@ function buildUploadPreview(input){
     saveFills=sp.sure;unsureFills=sp.items.flatMap(g=>g.fills);
     sp.items.forEach(g=>items.push({id:id(),kind:'match',required:true,typed:g.typed,fleet:g.fleet,fills:g.fills,res:g.res,
       preset:g.preset,ref:g.ref,text:g.reason||(g.preset?`remembered: ${g.typed} = ${g.preset.plate}`:g.res.why)}));
-    if(sp.inactive)info.push(`${sp.inactive} fill${sp.inactive===1?'':'s'} on vehicles switched off — saved on them`);
+    if(sp.inactive)info.push(`${sp.inactive} fill${sp.inactive===1?'':'s'} on archived vehicles — saved on them`);
     // A vehicle's history for the odometer check: saved fills + approved
     // readings (historyOf) + this file's fills already sure to be on it.
     const hist=plateMatch.historyOf||(()=>[]);
@@ -5697,7 +5704,7 @@ function previewSummary(preview,choices={}){
     if(st.state==='new'){
       // Manager: "Keep as printed" goes on the owner's Pending review.
       i.fills.forEach(f=>out.push({...f,plateRead:st.plate,plateChoice:{how:'new vehicle',...by,...review}}));
-      // Owner: the plate joins the vehicle list (switched off). Manager: saved
+      // Owner: the plate joins the vehicle list (archived). Manager: saved
       // under the printed plate, no vehicle added.
       if(preview.match?.isOwner&&!newVehicles.some(v=>v.plate===st.plate))newVehicles.push({plate:st.plate,fleet_no:i.fleet||''});
       return;
@@ -5886,12 +5893,12 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     if(st.state==='open'){
       const res=i.res||{candidates:[]},cands=res.candidates||[];
       const best=res.oneTap?cands.find(c=>samePlate(c.plate,res.oneTap)):null;
-      const off=c=>c.active===false?' (switched off)':'';
+      const off=c=>c.active===false?' (archived)':'';
       const cand=(c,isBest)=>`<button type="button" class="up-mcand${isBest?' up-mcand-best':''}" data-act="mpick" data-item="${a(i.id)}" data-plate="${a(c.plate)}" data-how="${isBest?'one tap':'picked'}"><span>${isBest?'★ ':''}<b>${e(c.plate)}</b>${e(off(c))} — ${e(c.reason)}</span>${isBest?'<span class="up-muse">Use this</span>':''}</button>`;
-      const newOpt=plateKey(typed)?(owner?`New vehicle — add ${typed} to the vehicle list (switched off)`:`Keep as printed (${typed}) — not added to the vehicle list`):'';
+      const newOpt=plateKey(typed)?(owner?`New vehicle — add ${typed} to the vehicle list (archived)`:`Keep as printed (${typed}) — not added to the vehicle list`):'';
       const sel=`<select data-mselect="${a(i.id)}" aria-label="Vehicle for ${n===1?'this fill':'these fills'}"><option value="">${best?'Other choices…':'Choose vehicle…'}</option>`+
         (best?cands.filter(c=>c!==best):[]).map(c=>`<option value="${a(c.plate)}">${e(c.plate)} — ${e(c.reason)}</option>`).join('')+
-        allVeh.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+
+        allVeh.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (archived)'}</option>`).join('')+
         (newOpt?`<option value="${a(PREVIEW_NEW)}">${e(newOpt)}</option>`:'')+
         // B7 (7-2): replaces "Skip"; owner only, the fills are kept as not counted.
         (owner?`<option value="${a(PREVIEW_SKIP)}">Exclude ${n===1?'fill':'fills'} (not our vehicle)</option>`:'')+'</select>';
@@ -5899,7 +5906,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
         (best?cand(best,true):cands.map(c=>cand(c,false)).join(''))+sel;
     }
     if(st.state==='skip')return head+`<div class="up-item-why">Excluded — not our vehicle. ${n===1?'This fill is':`These ${n} fills are`} kept in the not-counted list, not counted.</div>`+change;
-    if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, switched off, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles). The owner will review it under Pending review.`}</div>`+change;
+    if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, archived, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles). The owner will review it under Pending review.`}</div>`+change;
     // Chosen: printed vs chosen side by side, then each fill's odometer check.
     const v=mv.find(x=>samePlate(x.plate,st.plate))||{plate:st.plate,fleet_no:''};
     const f0=i.fills[0],last=st.fills.find(x=>x.fit)?.fit?.last;
@@ -5936,8 +5943,8 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     }
     return head+cmp+sum+lines+remHtml+change;
   };
-  // B7 (7-2): "bus 501 (QQ11RRGP)" when the vehicle has a fleet no, else its plate.
-  const busOf=p=>{const v=mv.find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p||'no plate');};
+  // D-0: the vehicle as the owner names it — "501 (QQ11RRGP)" from the preview's own vehicle list (mv), the plate alone otherwise; never "bus".
+  const busOf=p=>{const v=mv.find(x=>samePlate(x.plate,p));return v?.fleet_no?`${v.fleet_no} (${v.plate})`:(v?.plate||p||'no plate');};
   // B7 (7-2): a flagged odometer reading (wording agreed with Greg, 17 Oct).
   const renderOdo=(i,st)=>{
     const f=i.fill,fl=i.flag,owner=!!preview.match?.isOwner;
@@ -5946,7 +5953,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const head=`<div class="up-mhead">Odometer reading flagged${st.state==='open'?'<span class="up-tag up-tag-off">Blocks saving</span>':''}</div>`;
     const text=`<div class="up-item-why">${e(`${fmtKm(f.odometer)} km doesn't fit ${busOf(f.plateRead)}'s other readings${near}. The ${fmtRand(f.amount)} is still counted.`)}</div>`+mLine(f);
     const undo=`<div class="up-mbtns">${btn('oundo','Undo')}</div>`;
-    if(st.state==='excluded')return head+text+`<div class="up-mwarn">Reading excluded — the ${e(fmtRand(f.amount))} is still counted. ${owner?'It will appear under Excluded readings.':'The owner will review it under Pending review.'}</div>`+undo;
+    if(st.state==='excluded')return head+text+`<div class="up-mwarn">Reading excluded — the ${e(fmtRand(f.amount))} is still counted. ${owner?'It will appear under Decided readings.':'The owner will review it under Pending review.'}</div>`+undo;
     if(st.state==='corrected')return head+text+`<div class="up-mok">✓ Corrected to ${e(fmtKm(st.value))} km (printed ${e(fmtKm(f.odometer))} km kept).</div>`+undo;
     if(st.state==='moved')return head+text+`<div class="up-mok">✓ Moved to ${e(busOf(st.plate))} — its odometer fits there.</div>`+undo;
     const err=st.err?`<div class="up-mbad">${e(st.err)}</div>`:'';
@@ -5956,7 +5963,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       const sv=mv.find(v=>samePlate(v.plate,fl.suggest));
       const list=[sv,...allVeh.filter(v=>!samePlate(v.plate,fl.suggest)&&!samePlate(v.plate,f.plateRead))].filter(Boolean);
       const sel=`<select data-oselect="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>`+
-        list.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (switched off)'}</option>`).join('')+'</select>';
+        list.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (archived)'}</option>`).join('')+'</select>';
       return head+text+`<div class="up-mwarn">${e(`Possible match: ${busOf(fl.suggest)}`)}</div>`+err+sel+`<div class="up-mbtns">${btn('oex','Exclude reading')}</div>`;
     }
     const editing=owner&&choices[i.id+'#edit'];
@@ -6082,7 +6089,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const plain=preview.items.filter(i=>i.kind==='odo'&&!i.flag.suggest&&s.odoStates[i.id]?.state==='open');
     const owner=!!preview.match?.isOwner,nA=plain.length,oa=$('#upOdoAll'); // just above the first flagged reading
     if(oa)oa.innerHTML=nA<2?'':choices['#oall']==='ask'
-      ?`<div class="up-mconf">${e(owner?`Exclude ${nA} readings? The fuel amounts are still counted. They'll appear under Excluded readings.`:`Exclude ${nA} readings? The fuel amounts are still counted. The owner will review them under Pending review.`)}
+      ?`<div class="up-mconf">${e(owner?`Exclude ${nA} readings? The fuel amounts are still counted. They'll appear under Decided readings.`:`Exclude ${nA} readings? The fuel amounts are still counted. The owner will review them under Pending review.`)}
         <div class="up-mbtns"><button type="button" class="up-mbtn up-mbtn-go" data-act="oallyes">Exclude ${nA} readings</button><button type="button" class="up-mbtn" data-act="oallno">Cancel</button></div></div>`
       :`<div class="up-mbtns" style="margin-bottom:8px;"><button type="button" class="up-mbtn" data-act="oall">Exclude all ${nA} readings</button></div>`;
     $('#upWhy').textContent=s.why;
@@ -6897,7 +6904,7 @@ function fxRowsHtml(id,tx,plate){
     const now=cur>0?`is ${fmtKm(cur)} km${printed!==cur?` (printed ${fmtKm(printed)} km)`:''}`:`has no reading counted${printed>0?` (printed ${fmtKm(printed)} km, excluded)`:''}`;
     inner+=`<div class="up-mconf">${e(`The reading for ${vehicleLabel(plate)} on ${fmtTxDate(tx.date)} ${now}. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-fxinput="1" value="${a(_fx.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
   }else if(_fx.move===id){
-    // B7 (7-6b): the chooser (active vehicles, then Switched off; not this
+    // B7 (7-6b): the chooser (active vehicles, then Archived; not this
     // vehicle) → the reading checked on the target (Exclude reading first when
     // it doesn't fit, the 7-4d rule) → a short confirm.
     const cur=Number(tx.odometer)||0,fv=(fleetVehicles||[]).find(v=>samePlate(v.plate,plate)),from=fv?.fleet_no||fv?.plate||canonPlate(plate);
@@ -6917,7 +6924,7 @@ function fxRowsHtml(id,tx,plate){
   return inner?`<tr class="fx-row"><td colspan="8">${inner}</td></tr>`:'';
 }
 // B7 (7-6b): the vehicle chooser's options — active vehicles first, then a
-// muted "Switched off" group; labels through vehicleLabel; `skip` (a plate) is
+// muted "Archived" group; labels through vehicleLabel; `skip` (a plate) is
 // not listed (the vehicle the fill is on now). Shared by the vehicle card's
 // Move and the Not counted panel's Restore.
 function vehicleOptionsHtml(selected,skip){
@@ -6925,7 +6932,7 @@ function vehicleOptionsHtml(selected,skip){
   const vs=(fleetVehicles||[]).filter(v=>v&&!(skip&&samePlate(v.plate,skip))).slice().sort((u,w)=>vehicleLabel(u.plate).localeCompare(vehicleLabel(w.plate),undefined,{numeric:true}));
   const opt=v=>`<option value="${a(v.plate)}"${selected&&samePlate(v.plate,selected)?' selected':''}>${e(vehicleLabel(v.plate))}</option>`;
   const off=vs.filter(v=>v.active===false);
-  return vs.filter(v=>v.active!==false).map(opt).join('')+(off.length?`<optgroup label="Switched off" class="up-off">${off.map(opt).join('')}</optgroup>`:'');
+  return vs.filter(v=>v.active!==false).map(opt).join('')+(off.length?`<optgroup label="Archived" class="up-off">${off.map(opt).join('')}</optgroup>`:'');
 }
 // Redraw the cards with the same ones open.
 function fxRedraw(){
@@ -7083,7 +7090,7 @@ function choiceLabel(kind,c){
   const how=String(c.how||'');
   if(kind==='plate'){
     if(how==='kept as printed'||(how==='new vehicle'&&c.review==='pending'))return'Kept as printed';
-    if(how==='new vehicle')return'New vehicle (added switched off)';
+    if(how==='new vehicle')return'New vehicle (archived)';
     if(how==='moved')return`Moved from ${c.from||'another vehicle'}`;
     return'';
   }
@@ -7108,7 +7115,7 @@ function keptAsPrintedTag(v){const c=keptAsPrintedChoice(v);return c?`<span clas
 // vehicleLabel (the raw plate when not on the list); a manager by name, the
 // owner's own actions without one, never an id; routine matches (one tap,
 // remembered, an upload's own pick) show nothing. Same-day steps share one date.
-const FILL_TAG_WORD={'Kept as printed':'Kept','New vehicle (added switched off)':'New','Reading added':'Added','Counted once':'Once','Counted both':'Both'};
+const FILL_TAG_WORD={'Kept as printed':'Kept','New vehicle (archived)':'New','Reading added':'Added','Counted once':'Once','Counted both':'Both'};
 function fillStory(tx,plate){
   const me=isOwner()?getAuthUserId():'',by=id=>{const n=id&&id!==me?_profileNames[id]:'';return n?` by ${n}`:'';};
   const km=n=>Number(n).toLocaleString('en-US'),printed=String(tx?.plateAsRead||'').trim(),fromPrinted=!!printed&&!samePlate(printed,plate);
@@ -7503,7 +7510,7 @@ async function renderCpkTab(){
   if(cpkCost==='all')await fetchCpkCosts();
 
   const rows=cpkRows();
-  const lists=cpkListItems(rows); // B7 (7-4e): the "Km not counted" card + the lists below the table
+  const lists=cpkListItems(rows); // B7 (7-4e): the "Fuel without km" card + the lists below the table
   const known=rows.filter(r=>r.rkm!=null);
   const fleetKm=known.reduce((s,r)=>s+r.km,0);
   const fleetAvg=fleetKm>0?known.reduce((s,r)=>s+r.costBase,0)/fleetKm:null;
@@ -7526,10 +7533,10 @@ async function renderCpkTab(){
       <div class="stat-value">${costliest?escapeHtml(costliest.plate):'\u2014'}</div>
       <div class="stat-sub">${costliest?'<span class="cpk-num">R'+costliest.rkm.toFixed(2)+'/km</span>':'No usable odometer data'}</div>
     </div>
-    <button type="button" class="stat-card stat-card-btn" onclick="cpkScrollLists()" aria-label="Km not counted \u2014 see which readings">
-      <div class="stat-label">Km Not Counted</div>
+    <button type="button" class="stat-card stat-card-btn" onclick="cpkScrollLists()" aria-label="Fuel without km \u2014 see which readings">
+      <div class="stat-label">Fuel without km</div>
       <div class="stat-value cpk-num">${fmtRand(lists.card.amount)}</div>
-      <div class="stat-sub">not in R/km \u00b7 ${lists.card.n} fill${lists.card.n===1?'':'s'} \u00b7 ${scopeSub} \u00b7 click to see which</div>
+      <div class="stat-sub">${lists.card.n} fill${lists.card.n===1?'':'s'} without km \u00b7 ${scopeSub} \u00b7 click to see which</div>
     </button>
   `;
 
@@ -7547,7 +7554,7 @@ async function renderCpkTab(){
 
 // \u2500\u2500 CPK LISTS (CPK fuel fix B7 7-4e) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
 // Under the CPK table, for the page's scope (This period / Overall):
-//   card   "Km not counted": the money the table's rows keep out of R/km
+//   card   "Fuel without km": the money the table's rows keep out of R/km
 //          (spend \u2212 costBase per row with a rate, the whole spend without
 //          one) and the fills it belongs to \u2014 every fill outside the used
 //          segments' spans or the first of a span (cpkCalc.counted holds the
@@ -7610,7 +7617,7 @@ function renderCpkLists(lists){
   const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
   const who=id=>id?(_profileNames[id]||'name not available'):'unknown';
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  const busOf=p=>{const v=(fleetVehicles||[]).find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
+  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   const dirty=loadDirtyPeriods(),all=cpkScope!=='period';
   const idOf=i=>i.period+'|'+i.plate+'|'+i.fk;
   const btn=(act,label,id,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-cl="${act}" data-id="${a(id)}"${_cl.busy||dirty.includes(id.split('|')[0])?' disabled':''}>${e(label)}</button>`;
@@ -7625,8 +7632,8 @@ function renderCpkLists(lists){
     const ask=asking?`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`:err;
     html+=head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub dc-why">${e(i.why)}</div>${ask}</div>${right}</div>`;
   });
-  // 2. Excluded readings.
-  html+=`<div class="pa-h">Excluded readings (${lists.excluded.length})</div>`;
+  // 2. Decided readings (D-0 wording).
+  html+=`<div class="pa-h">Decided readings (${lists.excluded.length})</div>`;
   if(!lists.excluded.length)html+='<div class="pa-note">No reading has been excluded or corrected.</div>';
   else{
     month='';
@@ -8424,7 +8431,7 @@ function renderNotCounted(){
   // Names only (Greg 18 Oct): a name this login may not read shows as
   // "name not available" (managers can't read other profiles — Attribution, before Savika).
   const who=id=>id?(_nc.names[id]||'name not available'):'unknown';
-  const busOf=p=>{const v=fleetVehicles.find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
+  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   document.getElementById('ncTitleText').textContent=`Not counted — ${monthLabel(_nc.period)}`;
   const tie=monthTie(rep);
   document.getElementById('ncIntro').innerHTML=`Kept out of this month's totals.${owner?' Restore one to count it again.':' Only the owner can restore one.'}`+
@@ -8443,7 +8450,7 @@ function renderNotCounted(){
       const p=ncPlan(rep,k);
       const what=x.fill?'fill':'admin fee';
       if(p&&!p.vehPlate){
-        // 7-6b: the same chooser as the vehicle card's Move (active first, then Switched off).
+        // 7-6b: the same chooser as the vehicle card's Move (active first, then Archived).
         html+=`<div class="up-mconf">Choose the vehicle this ${what} belongs to:<div class="pa-btns"><select data-ncveh="1" autocomplete="off" aria-label="Vehicle for this ${what}"><option value="">Choose vehicle…</option>`+vehicleOptionsHtml('',null)+
           (p.printed?`<option value="__kept__">${e(`Keep as printed (${p.printed}) — not added to the vehicle list`)}</option>`:'')+`</select>${btn('cancel','Cancel')}</div>`+
           (x.fee?`<div class="pa-sub">An admin fee can't become a fuel fill. If this was really a fill, upload the statement again.</div>`:'')+'</div>';
@@ -8761,7 +8768,7 @@ function renderPendingReview(){
   if(!r.pending.length&&!r.done.length){card.classList.add('hidden');card.innerHTML='';return;}
   const who=id=>id?(_profileNames[id]||'name not available'):'unknown';
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  const busOf=p=>{const v=(fleetVehicles||[]).find(x=>samePlate(x.plate,p));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||p);};
+  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   const fmtKm=n=>Number(n).toLocaleString('en-US');
   const dirty=loadDirtyPeriods();
   const lineBtn=i=>`<button type="button" class="pr-line" data-pr="go" data-id="${a(reviewItemId(i))}">${e(busOf(i.plate))} · ${e(fmtTxDate(i.fill.date))} · ${e(reviewWhat(i))}${i.status==='corrected'?' → Corrected to '+e(reviewFixText(i)):''}</button>`;
@@ -8790,11 +8797,11 @@ function renderPendingReview(){
         else{const note=_pr.odo?.how==='excluded'?`Reading excluded — the amount is still counted. `:'';
           ask=`<div class="up-mconf">${e(`Move this fill back to ${busOf(to)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move back',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
       }
-      else if(_pr.act==='new'){const fleet=plateKey(f.fleetNoRead);ask=`<div class="up-mconf">${e(`Add ${plateKey(f.plateAsRead||f.plateRead)} to the vehicle list switched off${fleet?` with fleet no ${fleet}`:''} and keep this fill on it?`)}<div class="pa-btns">${btn('yes','Add as new vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+      else if(_pr.act==='new'){const fleet=plateKey(f.fleetNoRead);ask=`<div class="up-mconf">${e(`Add ${plateKey(f.plateAsRead||f.plateRead)} to the vehicle list as archived${fleet?` with fleet no ${fleet}`:''} and keep this fill on it?`)}<div class="pa-btns">${btn('yes','Add as new vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
       else if(_pr.act==='nc')ask=`<div class="up-mconf">${e(`Keep this ${fmtRand(f.amount)} fill out of ${monthLabel(i.period)}'s totals? It goes under Not counted; Restore can bring it back.`)}<div class="pa-btns">${btn('yes','Not our vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
       else if(_pr.act==='once')ask=`<div class="up-mconf">${e('Count this row once? The other row goes under Not counted.')}<div class="pa-btns">${btn('yes','Count once',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
       else if(_pr.act==='choose'){
-        // 7-6c: the same chooser as the vehicle card's Move and Restore (active first, then Switched off).
+        // 7-6c: the same chooser as the vehicle card's Move and Restore (active first, then Archived).
         const sel=`<select data-prveh="1" autocomplete="off" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${vehicleOptionsHtml(_pr.veh,i.plateSaved)}</select>`;
         const v=(fleetVehicles||[]).find(x=>samePlate(x.plate,_pr.veh)&&!samePlate(x.plate,i.plateSaved));
         if(!v)ask=`<div class="up-mconf">Choose the vehicle this fill belongs to:<div class="pa-btns">${sel}${btn('cancel','Cancel')}</div>${err}</div>`;
@@ -9105,7 +9112,7 @@ function renderDriverChecks(){
   const colLive=(approvedData||[]).some(r=>'history_cleared_at' in r);
   const canClear=owner&&colLive;
   document.getElementById('dcIntro').innerHTML=`Approved driver readings whose odometer doesn't fit the vehicle's history.${owner?(colLive?' Clear one once you have checked it.':(approvedData||[]).length?' Clearing needs the database update first.':''):' Only the owner can clear one.'}`;
-  const busOf=p=>{const v=fleetVehicles.find(x=>samePlate(x.plate,canonPlate(p)));return v?.fleet_no?`bus ${v.fleet_no} (${v.plate})`:(v?.plate||canonPlate(p));};
+  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   list.innerHTML=(_dc.err?`<div class="pa-err" role="alert">${e(_dc.err)}</div>`:'')+(rows.length?rows.map(r=>`<div class="pa-row"><div>
       <div class="pa-main"><span class="up-nw">${e(busOf(r.plate))}</span> · <span class="up-nw">${e(r.driver_name||'—')}</span> · <span class="up-nw">${e(fmtDDMMYYYY(r.created_at))} ${e(fmtTimeHM(r.created_at))}</span> · <span class="up-nw">${e(Number(r.odometer).toLocaleString('en-US'))} km</span></div>
       <div class="pa-sub dc-why">${e(historyWarnText(r))}</div></div>${canClear?`<div><button type="button" class="pa-btn" data-dc="clear" data-id="${a(r.id)}"${_dc.busy?' disabled':''}>Clear</button></div>`:''}</div>`).join('')
@@ -9211,7 +9218,7 @@ async function blLoad(again=false){
   const plan=planBusListLoad(_bl.list,fleetVehicles,plateAliases);
   if(!plan.ok||blPlanKey(plan)!==blPlanKey(shown)){_bl.busy=false;_bl.changed=again?'partial':'changed';blSetPlan(plan);return;}
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'};
-  const steps=[{name:'Fleet numbers filled in',n:plan.setFleet.length,saved:0,state:'skip'},{name:'Vehicles added, switched off',n:plan.add.length,saved:0,state:'skip'},
+  const steps=[{name:'Fleet numbers filled in',n:plan.setFleet.length,saved:0,state:'skip'},{name:'Vehicles added, archived',n:plan.add.length,saved:0,state:'skip'},
     {name:'Old plates remembered',n:plan.aliases.length,saved:0,state:'skip'}];
   _bl.steps=steps;
   const fail=(s,why)=>{s.state='bad';s.why=why;};
@@ -9283,13 +9290,13 @@ function renderBusList(){
     const veh=x=>fleetPlateRaw[plateKey(x)]??x;
     main=(b.stage==='plan'?pick:'')+fileLine+(b.changed==='partial'?`<div class="bl-changed">Part of the list was saved before — this plan shows only what is still missing.</div>`
         :b.changed?`<div class="bl-changed">Something changed since you opened this list — check the new plan.</div>`:'')+
-      `<div class="bl-stats"><div class="bl-stat"><b>${p.setFleet.length+p.unchanged}</b><span>Kept</span></div><div class="bl-stat"><b>${p.setFleet.length}</b><span>Fleet no filled in</span></div><div class="bl-stat"><b>${p.add.length}</b><span>Added, switched off</span></div><div class="bl-stat"><b>${p.aliases.length}</b><span>Old plates remembered</span></div></div>`+
+      `<div class="bl-stats"><div class="bl-stat"><b>${p.setFleet.length+p.unchanged}</b><span>Kept</span></div><div class="bl-stat"><b>${p.setFleet.length}</b><span>Fleet no filled in</span></div><div class="bl-stat"><b>${p.add.length}</b><span>Added, archived</span></div><div class="bl-stat"><b>${p.aliases.length}</b><span>Old plates remembered</span></div></div>`+
       (p.setFleet.length?`<div class="pa-h">Kept — fleet no filled in (${p.setFleet.length})</div>${more(p.setFleet,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
-      (p.add.length?`<div class="pa-h">Added, switched off — not in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
+      (p.add.length?`<div class="pa-h">Added, archived — not in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
       (p.aliases.length?`<div class="pa-h">Old plates remembered (${p.aliases.length})</div>${more(p.aliases,x=>`<div class="bl-line"><span>${e(x.alias)} → ${e(veh(x.plate))}</span></div>`)}`:'')+
       (nothing?`<div class="pa-note">Nothing new — every bus on this list is already loaded.</div>`:'')+
       `<div class="pa-note">${p.unchanged?`${p.unchanged} vehicle${p.unchanged===1?'':'s'} already up to date. `:''}${p.already?`${p.already} old plate${p.already===1?'':'s'} already remembered. `:''}${p.notOnList?`${p.notOnList} vehicle${p.notOnList===1?'':'s'} not on the list ${p.notOnList===1?'is':'are'} left as ${p.notOnList===1?'it is':'they are'}.`:''}</div>`+notes+
-      (b.stage==='confirm'?`<div class="bl-conf"><b>Load this bus list?</b> This fills in ${p.setFleet.length} fleet number${p.setFleet.length===1?'':'s'}, adds ${p.add.length} vehicle${p.add.length===1?'':'s'} switched off and remembers ${p.aliases.length} old plate${p.aliases.length===1?'':'s'}. Every change is in the Change log. Nothing is deleted.</div>`:'')+
+      (b.stage==='confirm'?`<div class="bl-conf"><b>Load this bus list?</b> This fills in ${p.setFleet.length} fleet number${p.setFleet.length===1?'':'s'}, adds ${p.add.length} vehicle${p.add.length===1?'':'s'} archived and remembers ${p.aliases.length} old plate${p.aliases.length===1?'':'s'}. Every change is in the Change log. Nothing is deleted.</div>`:'')+
       (b.err?`<div class="pa-err" role="alert">${e(b.err)}</div>`:'');
     foot=b.stage==='plan'?`<div class="bl-why">${nothing?'Nothing to load.':'Check the plan, then Load.'}</div>${btn('close','Cancel','bl-cancel')}${btn('load','Load','bl-go',nothing)}`
       :b.stage==='confirm'?`<div class="bl-why"></div>${btn('back','Back','bl-cancel')}${btn('yes','Yes, load it','bl-go')}`
@@ -10376,7 +10383,7 @@ async function addNewVehicles(list){
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] add new vehicles: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);
       showErrorBanner(failMsg('Could not add the new vehicle(s) to the vehicle list. Nothing was saved — please try again.'));return false;}
-    console.log(`[FleetDesk] ${rows.length} new vehicle(s) added to the vehicle list, switched off`);
+    console.log(`[FleetDesk] ${rows.length} new vehicle(s) added to the vehicle list, archived`);
     await fetchFleetPlates();
     return true;
   }catch(err){console.error('[FleetDesk] add new vehicles failed:',err);

@@ -4,7 +4,7 @@
   "description": "FleetDesk — fleet management dashboard",
   "start_url": "/fleet-tracker/",
   "display": "standalone",
-  "theme_color": "#1971C2",
+  "theme_color": "#1F5FAE",
   "background_color": "#74C0FC",
   "icons": [
     {
