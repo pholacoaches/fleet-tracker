@@ -863,6 +863,10 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 optgroup.up-off { color:var(--text3); font-style:normal; }
 .tx-table tr.fx-row td { padding:6px 12px 10px; background:var(--surface2); font-size:12px; white-space:normal; }
 .tx-table tr.fx-row .up-mconf, .tx-table tr.fx-row .pa-btns { margin-top:0; }
+/* CPK fuel fix B7 (7-6d): the one-word tag on a fuel row — a button: hover = the fill's story, tap = the line under the row */
+.fill-tag { font-family:var(--font); line-height:1.3; cursor:pointer; }
+.fill-tag:hover, .fill-tag[aria-expanded="true"] { color:var(--text); border-color:var(--text3); }
+.tx-table tr.fill-tag-row td { color:var(--text2); overflow-wrap:anywhere; }
 .tx-table tr.fx-row .up-mconf .pa-btns { margin-top:6px; }
 /* CPK fuel fix B7 (7-4e): "Km not counted" card (a button) + the CPK lists */
 .stat-card-btn { font-family:var(--font); text-align:left; cursor:pointer; width:100%; }
@@ -6812,15 +6816,16 @@ function renderVehicleBlock(v,vi,noRate){
     // B7 (7-5): data-k = the row's index on this card; the ⋯ button (owner only,
     // never on a driver reading) names the fill for fxClick. Hidden for other
     // roles by the data-role rule; the handler checks the role again.
-    let attrs='',fx='<td class="td-fx" data-role="owner"></td>',under='';
+    let attrs='',fx='<td class="td-fx" data-role="owner"></td>',under='',tag='';
     if(!tx.driverSubmission){
       const fk=fillRowKey(tx),n=seen.get(fk)||0;seen.set(fk,n+1);
       const id=fxId(period,plate,n,fk);
       attrs=` data-fk="${escAttr(fk)}" data-k="${ri}"`;
       fx=`<td class="td-fx" data-role="owner"><button type="button" class="fx-btn" data-fx="menu" data-id="${escAttr(id)}" data-period="${escAttr(period)}" data-plate="${escAttr(plate)}" data-fk="${escAttr(fk)}" data-n="${n}" aria-label="More for this fill" aria-expanded="${_fx.menu===id?'true':'false'}">⋯</button></td>`;
-      under=fxRowsHtml(id,tx,plate);
+      tag=fillTagHtml(id,tx,plate); // B7 (7-6d): the one-word tag + its story line
+      under=fillTagRow(id,tx,plate)+fxRowsHtml(id,tx,plate);
     }
-    return`<tr${attrs}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td>${fx}</tr>${under}`;
+    return`<tr${attrs}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${tag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td>${fx}</tr>${under}`;
   }).join('');
 
   // B7 (7-4b): one line per flagged fuel reading, the 7-1 wording.
@@ -6862,7 +6867,7 @@ function renderVehicleBlock(v,vi,noRate){
 // shown once when THAT fill changed in another window (fxSyncCheck).
 // move / veh / odo (7-6b): the fill whose Move chooser is open, the vehicle
 // picked, and the "Exclude reading" choice when its reading doesn't fit there.
-let _fx={menu:'',ask:'',move:'',veh:'',odo:null,info:null,draft:'',err:'',errKey:'',busy:'',sig:'',notice:'',noticeId:''};
+let _fx={menu:'',ask:'',move:'',veh:'',odo:null,info:null,draft:'',err:'',errKey:'',busy:'',sig:'',notice:'',noticeId:'',tag:''}; // tag (7-6d): the row whose story line is open
 const FX_CHANGED='This fill changed in another window.';
 function fxId(period,plate,n,fk){return`${period}|${plate}|${n}|${fk}`;}
 function fxReset(){_fx.menu='';_fx.ask='';_fx.move='';_fx.veh='';_fx.odo=null;_fx.info=null;_fx.draft='';_fx.err='';_fx.errKey='';_fx.sig='';}
@@ -6927,8 +6932,10 @@ function fxRedraw(){
   if(_fx.ask)document.querySelector('[data-fxinput]')?.focus();
 }
 function fxClick(ev){
-  const b=ev.target?.closest?.('[data-fx]');if(!b||_fx.busy||!isOwner())return;
+  const b=ev.target?.closest?.('[data-fx]');if(!b)return;
   const act=b.dataset.fx,id=b.dataset.id;
+  if(act==='tag'){_fx.tag=_fx.tag===id?'':id;fxRedraw();return;} // 7-6d: the fill's story line, any role
+  if(_fx.busy||!isOwner())return;
   if(act==='menu'){
     const open=_fx.menu===id;fxReset();_fx.notice='';_fx.noticeId='';
     if(!open){
@@ -7088,6 +7095,53 @@ function choiceLabel(kind,c){
 function keptAsPrintedChoice(v){return(v?.transactions||[]).find(t=>t?.plateChoice?.how==='new vehicle'&&t.plateChoice.review==='pending')?.plateChoice||null;}
 function keptAsPrinted(v){return!!keptAsPrintedChoice(v);}
 function keptAsPrintedTag(v){const c=keptAsPrintedChoice(v);return c?`<span class="badge badge-kept">${escapeHtml(choiceLabel('plate',c))}</span>`:'';}
+// B7 (7-6d): one short grey word on a fuel row for the LATEST change on that
+// fill — a plate / odometer / duplicate decision or a Restore, by newest `at`
+// (a tie: the plate decision over a reading, a Restore over both) — with the
+// whole story, oldest first, as hover text and, on tap, a grey line under the
+// row (fxClick 'tag', any role). Wording through choiceLabel (a manager's
+// "Keep as printed" reads "Kept as printed" while pending or confirmed; the
+// owner's own Add as new vehicle reads "New vehicle"), vehicles through
+// vehicleLabel (the raw plate when not on the list); a manager by name, the
+// owner's own actions without one, never an id; routine matches (one tap,
+// remembered, an upload's own pick) show nothing. Same-day steps share one date.
+const FILL_TAG_WORD={'Kept as printed':'Kept','New vehicle (added switched off)':'New','Reading added':'Added','Counted once':'Once','Counted both':'Both'};
+function fillStory(tx,plate){
+  const me=isOwner()?getAuthUserId():'',by=id=>{const n=id&&id!==me?_profileNames[id]:'';return n?` by ${n}`:'';};
+  const km=n=>Number(n).toLocaleString('en-US'),printed=String(tx?.plateAsRead||'').trim(),fromPrinted=!!printed&&!samePlate(printed,plate);
+  const textOf=(kind,c)=>{
+    if(kind==='plate')return c.how==='moved'?`Moved from ${c.from?vehicleLabel(c.from):'another vehicle'}`:c.how==='picked'?(c.to?(fromPrinted?`Moved from ${printed}`:'Moved'):''):c.how==='new vehicle'&&(c.review==='pending'||c.review==='confirmed')?'Kept as printed':choiceLabel('plate',c);
+    if(kind==='odo')return c.how==='excluded'?'reading excluded':c.how==='corrected'?`reading corrected${Number(c.value)>0?` to ${km(c.value)} km`:''}`:c.how==='typed'?'reading added':c.how==='kept as printed'?'reading kept as printed':'';
+    return choiceLabel(kind,c).toLowerCase();
+  };
+  const wordOf=(kind,c,t)=>kind==='plate'?(c.how==='moved'||c.how==='picked'?'Moved':FILL_TAG_WORD[t]||t):(l=>FILL_TAG_WORD[l]||l)(choiceLabel(kind,c));
+  const ev=[];let word='',at='';
+  [['plate',tx?.plateChoice],['odo',tx?.odoChoice],['dup',tx?.dupChoice]].forEach(([kind,c])=>{
+    for(let x=c,i=0;x&&typeof x==='object'&&i<20;x=x.was,i++){
+      const t=textOf(kind,x);if(!t)continue;
+      ev.push({at:String(x.at||''),text:t+by(x.by)});
+      if(x.review==='confirmed'&&x.reviewed)ev.push({at:String(x.reviewed.at||''),text:'confirmed'+by(x.reviewed.by)});
+      if(x===c&&(!word||String(x.at||'')>at)){word=wordOf(kind,x,t);at=String(x.at||'');}
+    }
+  });
+  const r=tx?.restored;
+  if(r&&typeof r==='object'){ev.push({at:String(r.at||''),text:'Restored'});if(!word||String(r.at||'')>=at)word='Restored';}
+  if(!ev.length||!word)return null;
+  ev.sort((u,w)=>u.at<w.at?-1:u.at>w.at?1:0);
+  const day=t=>t?fmtDayMonYear(t):'';
+  const parts=[];ev.forEach((x,i)=>{parts.push(x.text);const d=day(x.at);if(d&&day(ev[i+1]?.at)!==d)parts.push(d);});
+  let detail=parts.join(' · ');
+  if(r&&fromPrinted)detail+=` · printed as ${printed}`;
+  return{word,detail};
+}
+function fillTagHtml(id,tx,plate){
+  const s=fillStory(tx,plate);if(!s)return'';
+  return`<button type="button" class="badge badge-kept fill-tag" data-fx="tag" data-id="${escAttr(id)}" title="${escAttr(s.detail)}" aria-expanded="${_fx.tag===id?'true':'false'}" aria-label="${escAttr(`${s.word}: ${s.detail}`)}">${escapeHtml(s.word)}</button>`;
+}
+function fillTagRow(id,tx,plate){
+  if(_fx.tag!==id)return'';const s=fillStory(tx,plate);
+  return s?`<tr class="fx-row fill-tag-row"><td colspan="8">${escapeHtml(s.detail)}</td></tr>`:'';
+}
 function renderVehicleTable(vehicles,noRate){
   const rows=vehicles.map(v=>v.readingsOnly
     ?`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td colspan="5" style="font-style:italic;color:var(--text3);">No fuel data this period — ${v.transactions.length} approved reading${v.transactions.length!==1?'s':''}</td><td class="vtd-flag">${v.hasOdometerIssue?svgIcon('alert-triangle'):''}</td></tr>`
