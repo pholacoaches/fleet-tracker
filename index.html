@@ -10500,7 +10500,7 @@ function renderAlertBanner(){
     ab.classList.remove('hidden');
     ab.innerHTML=`${svgIcon('alert-triangle','alert-banner-lead')}<div><strong>Attention Required</strong><br>${alerts.join(' &nbsp;·&nbsp; ')}</div>`;
     ab.className='alert-banner';
-  }else{ab.classList.add('hidden');}
+  }else{ab.classList.add('hidden');ab.innerHTML='';}
 }
 // B7 (7-4b): an Attention line opens what it is about. kind 'odometer' |
 // 'spend' | 'competitor' -> Vehicles → Vehicle Blocks, the first matching card
