@@ -8662,23 +8662,32 @@ function reviewItems(reports){
       reviewed:c.reviewed&&typeof c.reviewed==='object'?c.reviewed:null,was:o&&o!==c?o:null,fk:fillRowKey(f),...extra});};
   (reports||[]).forEach(rep=>{
     if(!rep||rep.virtual)return;
-    const period=reportPeriod(rep),seenDup=new Set();
+    const period=reportPeriod(rep),seenDup=new Set(),nc=Array.isArray(rep.notCounted)?rep.notCounted:[];
+    // B7 (7-6e): a restored Not counted entry — its fill is back on a vehicle
+    // (same printed row, the same `restored` stamp). The line stays ONE line
+    // and says so: "… → Corrected to Not our vehicle → Restored to T11
+    // (TT11AAGP)", "… → Corrected to Counted once → Restored". The restored
+    // copy still carries the entry's choice; it never makes a line of its own.
+    const restoredTo=x=>{if(!x?.restored||!x.fill)return'';const dk=dupRowKey(x.fill);let to='';(rep.vehicles||[]).some(v=>(v?.transactions||[]).some(t=>t?.restored?.at===x.restored.at&&dupRowKey(t)===dk&&(to=v.plate)));return to;};
+    const dupRestored=new Set(nc.filter(x=>x?.reason==='duplicate'&&x.fill).map(x=>restoredTo(x)?plateKey(restoredTo(x))+'\n'+dupRowKey(x.fill):'').filter(Boolean));
     (rep.vehicles||[]).forEach((v,vi)=>(v?.transactions||[]).forEach((f,k)=>{
       if(!f||f.driverSubmission)return;
       ['plate','odo','dup'].forEach(kind=>{
         const c=f[REVIEW_KEY[kind]];
         if(!c||typeof c!=='object'||!c.review)return;
-        if(kind==='dup'){const dk=plateKey(v.plate)+'\n'+dupRowKey(f);if(seenDup.has(dk))return;seenDup.add(dk);}
-        mk(period,v.plate,vi,k,f,kind,c);
+        if(kind==='plate'&&c.how==='not our vehicle')return; // 7-6e: a restored copy — the Not counted entry holds the line
+        let extra={};
+        if(kind==='dup'){const dk=plateKey(v.plate)+'\n'+dupRowKey(f);if(seenDup.has(dk))return;seenDup.add(dk);if(dupRestored.has(dk))extra={restoredTo:v.plate};}
+        mk(period,v.plate,vi,k,f,kind,c,extra);
       });
     }));
     // B7 (7-4d): a fill the owner put under Not counted ("Not our vehicle")
     // carries its corrected choice there; it is a done item (a "Count once"
     // twin is not — the row kept in the vehicle already carries that one).
-    (Array.isArray(rep.notCounted)?rep.notCounted:[]).forEach((x,k)=>{
+    nc.forEach((x,k)=>{
       const f=x?.fill,c=f?.plateChoice;
       if(x?.reason!=='not our vehicle'||!c||typeof c!=='object'||c.review!=='corrected')return;
-      mk(period,String(f.plateRead||f.plateAsRead||''),-1,k,f,'plate',c,{nc:true});
+      mk(period,String(f.plateRead||f.plateAsRead||''),-1,k,f,'plate',c,{nc:true,restoredTo:restoredTo(x)});
     });
   });
   const pk=p=>{const[m,y]=String(p).split('.');return(+y||0)*100+(+m||0);};
@@ -8701,8 +8710,8 @@ function reviewWhat(i){return reviewWhatOf(i.kind,i.was||i.choice,i.fill);}
 function reviewFixText(i){
   const c=i.choice,f=i.fill,km=n=>Number(n).toLocaleString('en-US');
   if(i.kind==='odo')return c.how==='excluded'?'Reading excluded':`${km(f.odometer)} km`; // excluded again on a card move (7-6b): never "0 km"
-  if(i.kind==='dup')return'Counted once';
-  if(c.how==='not our vehicle')return'Not our vehicle';
+  if(i.kind==='dup')return`Counted once${i.restoredTo?' → Restored':''}`; // 7-6e: the twin brought back by Restore
+  if(c.how==='not our vehicle')return`Not our vehicle${i.restoredTo?` → Restored to ${vehicleLabel(i.restoredTo)}`:''}`; // 7-6e
   if(c.how==='new vehicle')return choiceLabel('plate',c);
   if(c.how==='moved'||c.how==='picked'){
     const excl=f.odoChoice?.how==='excluded'&&f.odoChoice.at===c.at?' · reading excluded':'';
