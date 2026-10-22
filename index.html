@@ -6746,6 +6746,9 @@ function filterVehicles(){
     document.getElementById('vehiclesTableWrap').classList.add('hidden');
     const grid=document.getElementById('vehiclesGrid');
     grid.innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v.plate))).join('');
+    // B7 (7-6d-3): the row tags name managers — the logins list is read once
+    // (fetchProfileNames guards itself) and the cards redrawn when it lands.
+    if(!_profileNamesState)fetchProfileNames().then(()=>{if(currentDashTab==='vehicles')fxRedraw();});
     // B7 (7-5): the ⋯ menu / km box on a fuel row (one listener, like the lists).
     if(!grid.__fxClick){
       grid.addEventListener('click',fxClick);
