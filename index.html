@@ -56,8 +56,8 @@
   --green-border: #B2F2BB;
   /* icon-pass C block 2: flag-alert odometer highlight */
   --gold: #FFD700;
-  /* Soft blue band behind the period strip and sub-tab bars. Fixed, not
-     tenant-accented; the active pill still uses --accent. */
+  /* Soft blue strip colours: their last users (period strip, sub-tab bars)
+     went in D-1; kept for the D-14 sweep. */
   --strip-bg: #DCEBFA;
   --strip-border: #B2D0F0;
   --strip-text: #1F4F7E;
@@ -72,27 +72,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; font-size: 13px; font-variant-numeric: tabular-nums; }
 
-/* HEADER */
-.app-header {
-  background: var(--surface);
-  border-bottom: 2px solid var(--accent);
-  padding: 0 28px;
-  display: flex; align-items: center; justify-content: space-between;
-  height: 60px; position: sticky; top: 0; z-index: 100;
-  box-shadow: var(--shadow);
-}
-.hero-header {
-  position: relative;
-  height: 320px;
-  overflow: hidden;
-  display: flex; align-items: center; justify-content: center;
-}
-.hero-header::after {
-  content: ""; position: absolute; inset: 0; z-index: 1;
-  background: rgba(0,0,0,0.55);
-}
-/* Tenant-supplied hero photos are often darker than the default — lighter overlay */
-.hero-header.custom-hero::after { background: rgba(0,0,0,0.30); }
+/* Login screen backdrop (#loginScreen .hero-bg paints the gradient over it) */
 .hero-bg {
   position: absolute; inset: 0; z-index: 0;
   background-image: url('hero.jpg');
@@ -100,36 +80,111 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   background-position: 15% 50%;
   opacity: 1;
 }
-.hero-content {
-  position: relative; z-index: 2;
-  padding: 0 36px;
-  display: flex; flex-direction: column; gap: 8px;
+
+/* FRAME (design build D-1, 22 Oct 2026): left menu · top bar · photo band.
+   Replaces the hero header, the blue stats strip and the tab rows. Boards
+   OverviewFinal (1440) and Phone2 (390); the page panels inside are unchanged. */
+.frame { display:flex; min-height:100vh; }
+.side-menu {
+  width:248px; flex-shrink:0; position:sticky; top:0; height:100vh; overflow-y:auto;
+  background:linear-gradient(180deg,#0F2A4D 0%,#12355F 60%,#163E6E 100%);
+  display:flex; flex-direction:column; padding:18px 14px; gap:4px;
 }
-.hero-title {
-  font-size: 36px; font-weight: 700; color: white;
-  letter-spacing: 1px; line-height: 1.1;
-  text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+.sm-top { display:flex; align-items:center; justify-content:space-between; padding:4px 10px 18px; }
+.sm-brand { font-size:22px; font-weight:800; letter-spacing:-0.01em; color:#fff; }
+.sm-brand span { color:#8DB8F0; }
+.sm-close { display:none; width:44px; height:44px; border-radius:10px; border:1px solid rgba(255,255,255,0.25); background:transparent; color:#fff; font-family:var(--font); font-size:18px; font-weight:700; cursor:pointer; align-items:center; justify-content:center; }
+.sm-company { display:flex; flex-direction:column; gap:2px; padding:8px 10px 14px; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.12); }
+.sm-company-lbl { font-size:12px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#8FA6C4; }
+.sm-company-name { font-size:15px; font-weight:700; color:#fff; overflow-wrap:anywhere; }
+/* Phone only: Upload statement at the top of the drawer (decision, Phone2 board) */
+.sm-upload { display:none; align-items:center; justify-content:center; gap:8px; height:44px; margin:0 0 10px; border-radius:10px; border:none; background:var(--accent); color:#fff; font-family:var(--font); font-size:15px; font-weight:700; cursor:pointer; }
+.sm-upload .icon { width:16px; height:16px; }
+.sm-items { display:flex; flex-direction:column; gap:2px; }
+.sm-item {
+  display:flex; align-items:center; gap:12px; height:42px; padding:0 12px; width:100%;
+  border-radius:9px; border:none; background:transparent; text-align:left; cursor:pointer;
+  font-family:var(--font); font-size:15px; font-weight:600; color:#E6EDF6;
 }
-.hero-title span { color: #74C0FC; }
-.hero-sub {
-  font-size: 16px; font-weight: 600; color: #F0F0F0;
-  letter-spacing: 2px; text-transform: uppercase;
-  text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+.sm-item:hover { background:rgba(141,184,240,0.12); color:#fff; }
+.sm-item.active { background:rgba(141,184,240,0.2); color:#fff; font-weight:800; }
+.sm-dot { width:6px; height:6px; border-radius:3px; background:rgba(255,255,255,0.35); flex-shrink:0; }
+.sm-item.active .sm-dot { background:#8DB8F0; }
+.sm-count { margin-left:auto; font-size:12px; font-weight:800; color:#F3B37A; font-variant-numeric:tabular-nums; }
+.sm-grow { flex:1; }
+.sm-foot {
+  display:flex; align-items:center; gap:10px; height:40px; padding:0 12px; width:100%;
+  border-radius:9px; border:none; background:none; text-align:left; cursor:pointer;
+  font-family:var(--font); font-size:15px; font-weight:600; color:#C9D6E8;
 }
-.hero-stats {
-  display: flex; gap: 24px; margin-top: 8px; flex-wrap: wrap;
+.sm-foot:hover { color:#fff; background:rgba(141,184,240,0.12); }
+.sm-foot .icon { width:16px; height:16px; }
+.sm-foot.sm-phone { display:none; }
+.drawer-backdrop { display:none; }
+.frame-main {
+  flex:1; min-width:0; display:flex; flex-direction:column;
+  background:linear-gradient(135deg,#F2F4F7 0%,#DEE3EA 40%,#ECEFF3 60%,#D3D9E1 100%);
 }
-.hero-stat {
-  display: flex; flex-direction: column; gap: 2px;
+/* Top bar */
+.topbar {
+  height:64px; flex-shrink:0; display:flex; align-items:center; gap:14px; padding:0 28px;
+  background:#fff; border-bottom:1px solid #E3E9F1; position:sticky; top:0; z-index:100;
 }
-.hero-stat-val {
-  font-family: var(--font-mono); font-size: 20px; font-weight: 700;
-  color: white; text-shadow: 0 1px 6px rgba(0,0,0,0.4);
+.tb-icon.tb-menu, .tb-brand { display:none; } /* phone only (below) */
+.tb-search { display:flex; align-items:center; gap:8px; height:40px; width:360px; max-width:100%; padding:0 12px; border-radius:10px; border:1px solid #E3E9F1; background:#fff; }
+.tb-search:focus-within { border-color:var(--accent); }
+.tb-search .icon { width:16px; height:16px; color:var(--text3); flex-shrink:0; }
+.tb-search input { border:none; outline:none; font-family:var(--font); font-size:15px; width:100%; background:transparent; color:var(--text); }
+.tb-search input::placeholder { color:var(--text3); }
+.tb-grow { flex:1; }
+.tb-upload {
+  height:40px; padding:0 16px; border-radius:10px; border:none; background:var(--accent); color:#fff;
+  font-family:var(--font); font-size:15px; font-weight:700; cursor:pointer;
+  display:inline-flex; align-items:center; gap:8px; white-space:nowrap;
 }
-.hero-stat-label {
-  font-size: 10px; color: rgba(255,255,255,0.6);
-  text-transform: uppercase; letter-spacing: 1px;
-}
+.tb-upload:hover { background:var(--accent2); }
+.tb-upload .icon { width:16px; height:16px; }
+.tb-icon { position:relative; width:40px; height:40px; border-radius:10px; border:1px solid #E3E9F1; background:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--text2); }
+.tb-icon:hover { border-color:var(--accent); color:var(--accent); }
+.tb-icon .icon { width:18px; height:18px; }
+.tb-badge { position:absolute; top:-6px; right:-6px; background:var(--red); color:#fff; border-radius:9px; min-width:18px; height:18px; padding:0 5px; font-size:10px; font-weight:700; display:none; align-items:center; justify-content:center; }
+.tb-avatar-wrap { position:relative; }
+.tb-avatar { width:40px; height:40px; border-radius:20px; border:none; background:var(--accent-light); color:var(--accent); font-family:var(--font); font-size:14px; font-weight:800; cursor:pointer; }
+.tb-avatar:hover { background:#DCE8F8; }
+.tb-avatar-menu { display:none; position:absolute; right:0; top:48px; min-width:220px; background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); padding:6px; z-index:200; }
+.tb-avatar-menu.open { display:block; }
+.tb-am-who { padding:8px 10px 10px; border-bottom:1px solid var(--border); margin-bottom:4px; }
+.tb-am-name { font-size:13px; font-weight:700; color:var(--text); overflow-wrap:anywhere; }
+.tb-am-email { font-size:11px; color:var(--text3); overflow-wrap:anywhere; }
+.tb-am-item { display:flex; align-items:center; gap:8px; width:100%; padding:9px 10px; border:none; background:none; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:600; color:var(--text); cursor:pointer; text-align:left; }
+.tb-am-item:hover { background:var(--surface2); }
+.tb-am-item .icon { width:15px; height:15px; color:var(--text2); }
+/* Photo band: company small · page title + period · quiet line · controls right */
+.band { position:relative; min-height:290px; flex-shrink:0; overflow:hidden; background:#0F2A4D; display:flex; }
+.band-bg { position:absolute; inset:0; background-image:url('hero.jpg'); background-size:cover; background-position:center 55%; }
+.band::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,rgba(10,25,45,0.94) 0%,rgba(13,36,66,0.82) 50%,rgba(15,42,77,0.45) 100%); }
+.band-inner { position:relative; z-index:1; flex:1; display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:36px 28px; }
+.band-text { display:flex; flex-direction:column; gap:10px; min-width:0; }
+.band-company { font-size:14px; font-weight:700; color:#A9C8EE; min-height:17px; }
+.band-title-row { display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+.band-title { font-size:38px; font-weight:800; letter-spacing:-0.02em; color:#fff; line-height:1.1; }
+.band-period { font-size:26px; font-weight:700; color:#A9C8EE; }
+.band-line { font-size:15px; font-weight:600; color:#C6D6EA; min-height:18px; }
+.band-controls { display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end; }
+.period-switch { display:flex; padding:4px; gap:4px; border-radius:12px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.22); }
+.ps-pill { height:34px; padding:0 14px; border-radius:9px; border:none; background:transparent; color:#fff; font-family:var(--font); font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.ps-pill:hover { background:rgba(255,255,255,0.12); }
+.ps-pill.active, .ps-pill.active:hover { background:#fff; color:var(--accent); font-weight:800; }
+.ps-pill:disabled, .ps-pill:disabled:hover { color:rgba(255,255,255,0.45); background:transparent; cursor:not-allowed; }
+.band-month { height:42px; padding:0 12px; border-radius:10px; border:none; background:#fff; color:var(--text); font-family:var(--font); font-size:15px; font-weight:700; cursor:pointer; }
+.band-more-wrap { position:relative; }
+.band-more { width:42px; height:42px; border-radius:10px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.1); color:#fff; font-family:var(--font); font-size:20px; font-weight:800; line-height:1; cursor:pointer; }
+.band-more:hover { background:rgba(255,255,255,0.2); }
+.band-more-menu { display:none; position:absolute; right:0; top:48px; min-width:180px; background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); padding:6px; z-index:50; }
+.band-more-menu.open { display:block; }
+/* Deep links scroll a section or card under the sticky top bar */
+.sub-panel, [id^="vc-"], #cpkLists { scroll-margin-top:76px; }
+
 .hero-upload-btn {
   background: var(--accent); color: white; border: none;
   padding: 10px 22px; border-radius: var(--radius-sm);
@@ -146,15 +201,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .hero-upload-btn.danger { background: rgba(193,88,74,0.9); color: white; border: none; }
 .hero-upload-btn.danger:hover { background: #A8493C; }
 .hero-upload-btn .icon { width:14px; height:14px; }
-.brand { display: flex; align-items: center; gap: 12px; }
-.brand-icon {
-  width: 36px; height: 36px; background: var(--accent);
-  border-radius: var(--radius-sm); display: flex; align-items: center;
-  justify-content: center; font-size: 18px;
-}
-.brand-name { font-size: 18px; font-weight: 700; color: var(--accent); letter-spacing: 0.5px; }
-.brand-sub { font-size: 10px; color: var(--text3); letter-spacing: 1px; text-transform: uppercase; }
-.header-actions { display: flex; align-items: center; gap: 10px; }
 .btn {
   padding: 7px 16px; border-radius: var(--radius-sm); cursor: pointer;
   font-family: var(--font); font-size: 12px; font-weight: 600;
@@ -203,7 +249,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .cpk-left { font-size: 11px; color: var(--text3); white-space: nowrap; }
 
 /* MAIN */
-.main { max-width: 1320px; margin: 0 auto; padding: 24px 24px; }
+/* width:100% (D-1): inside the frame's flex column, auto margins alone would shrink it to its content */
+.main { max-width: 1320px; width: 100%; margin: 0 auto; padding: 24px 24px; }
 
 /* EMPTY STATE */
 .empty-state {
@@ -234,17 +281,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-text { font-size: 15px; color: var(--text2); font-weight: 600; }
 .loading-sub { font-size: 12px; color: var(--text3); }
-
-/* PERIOD TABS */
-.dash-header { display: flex; align-items: center; justify-content: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
-.dash-title { font-size: 20px; font-weight: 700; color: var(--text); }
-.period-tabs { display: flex; gap: 4px; background: var(--strip-bg); border: 1.5px solid var(--strip-border); border-radius: var(--radius-sm); padding: 3px; justify-content: center; width: 100%; }
-.period-tab {
-  padding: 5px 13px; border-radius: 4px; cursor: pointer; font-size: 11px;
-  font-weight: 600; color: var(--strip-text); border: none; background: transparent;
-  font-family: var(--font); transition: all 0.15s; letter-spacing: 0.3px;
-}
-.period-tab.active { background: var(--accent); color: white; }
 
 /* ALERT BANNER */
 .alert-banner {
@@ -489,42 +525,16 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .vc-note .icon { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; }
 .vc-note .status-dot { flex-shrink: 0; margin: 4px 0 0; }
 
-/* DASHBOARD TABS */
-.dash-tabs { display:flex; gap:0; justify-content:space-between; overflow-x:auto; box-shadow:inset 0 -2px 0 var(--border); margin-bottom:24px; }
-.dash-tab-btn {
-  flex:0 0 auto; display:flex; align-items:center; justify-content:center; gap:5px;
-  padding:11px 7px; text-align:center; font-size:14px; font-weight:600; font-family:var(--font);
-  background:none; border:none; border-bottom:2px solid transparent;
-  cursor:pointer; color:var(--text2); white-space:nowrap;
-  transition:color 0.15s, border-color 0.15s;
-}
-.dash-tab-btn:hover { color:var(--accent); }
-.dash-tab-btn.active { color:var(--accent); border-bottom-color:var(--accent); }
-.dash-tab-btn .icon { width:15px; height:15px; }
+/* PAGES (the left menu picks one; D-1 dropped the tab row) */
 .tab-panel { display:none; }
-/* flow-root, not block: the sub-tab band is the panel's first child, so with a
-   plain block its top margin would collapse out through the panel. */
 .tab-panel.active { display:flow-root; }
-/* Sub-tabs: same soft blue band as the dashboard period selector, so the
-   in-panel switch reads as existing app furniture rather than something new. */
-.sub-tabs {
-  display:flex; gap:4px; flex-wrap:wrap; justify-content:center; width:100%;
-  background:var(--strip-bg); border:1.5px solid var(--strip-border);
-  border-radius:var(--radius-sm); padding:4px; margin:26px 0 52px;
-}
-.sub-tab-btn {
-  display:flex; align-items:center; gap:7px; padding:7px 16px;
-  font-family:var(--font); font-size:13px; font-weight:700;
-  color:var(--strip-text); background:transparent;
-  border:none; border-radius:4px;
-  cursor:pointer; white-space:nowrap; transition:all 0.15s;
-}
-.sub-tab-btn:hover { color:var(--accent); background:var(--surface); }
-.sub-tab-btn.active { color:#fff; background:var(--accent); }
-.sub-tab-btn.active:hover { color:#fff; background:var(--accent); }
-.sub-tab-btn .icon { width:15px; height:15px; }
-.sub-panel { display:none; }
-.sub-panel.active { display:block; }
+/* D-1: the former sub-tabs are stacked sections, each under its own heading.
+   Vehicles shows Disc & Compliance, then Vehicle Blocks, then Tyres (flex order;
+   the markup order is unchanged); Reports shows Reports, then History. */
+.sub-panel { display:block; }
+#tab-vehicles.active { display:flex; flex-direction:column; }
+#sec-discs { order:1; } #sec-blocks { order:2; } #sec-tyres { order:3; }
+#sec-blocks, #sec-tyres, #sec-history { margin-top:40px; padding-top:28px; border-top:1px solid var(--border2); }
 
 .history-section { margin-top: 0; }
 .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
@@ -976,24 +986,8 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
   .us-status { text-align:left; }
   .us-inv-btns .btn { flex:1 1 auto; justify-content:center; }
 }
-.logout-btn {
-  font-size:11px; padding:4px 12px; border:1.5px solid rgba(255,255,255,0.4);
-  border-radius:var(--radius-sm); background:transparent; color:rgba(255,255,255,0.85);
-  cursor:pointer; font-family:var(--font); font-weight:700; transition:background 0.15s; white-space:nowrap;
-}
-.logout-btn:hover { background:rgba(255,255,255,0.15); color:#fff; }
-.logout-btn .icon { width:13px; height:13px; margin-right:4px; vertical-align:-2px; }
-.notif-btn .icon { width:14px; height:14px; vertical-align:-2px; }
-/* Hero variant: needs to read against any hero photo (light Phola / dark Savika),
-   so a dark semi-solid scrim instead of the transparent stats-strip style */
-#heroAccountBtns .logout-btn {
-  background:rgba(13,27,42,0.55); border-color:rgba(255,255,255,0.55); color:#fff;
-  backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
-  box-shadow:0 2px 10px rgba(0,0,0,0.35);
-}
-#heroAccountBtns .logout-btn:hover { background:rgba(13,27,42,0.78); }
 .notif-panel {
-  display:none; position:fixed; top:60px; right:20px; width:360px;
+  display:none; position:fixed; top:72px; right:20px; width:360px;
   background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
   box-shadow:var(--shadow-lg); z-index:999; max-height:500px; overflow-y:auto;
 }
@@ -1221,10 +1215,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .scan-preview { position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:1000; display:flex; align-items:center; justify-content:center; cursor:zoom-out; }
 .scan-preview img { max-width:95vw; max-height:95vh; border-radius:6px; }
 
-/* TAB COUNT BADGE */
-.dash-tab-btn { position:relative; }
-.dash-tab-badge { background:var(--red); color:#fff; border-radius:20px; min-width:16px; height:16px; font-size:9px; font-weight:700; display:none; align-items:center; justify-content:center; padding:0 4px; line-height:1; }
-
 /* TYRES TAB */
 .tyre-plate-strip { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
 /* icon-pass B: plate chips (shared with Maintenance) drop mono like every other plate */
@@ -1366,45 +1356,55 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 /* HERO STATS STRIP (blue sticky bar under the hero). These were inline
    style attributes until mobile-layout (2026-09-06); moved here unchanged so
    the phone media query below can re-flow the bar. Desktop is identical. */
-.hs-inner { max-width:1320px; margin:0 auto; padding:0 28px; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; width:100%; }
-.hs-stats { display:flex; align-items:stretch; gap:0; }
-.hs-cell { display:flex; flex-direction:column; justify-content:center; padding:12px 32px; border-right:1px solid rgba(255,255,255,0.12); }
-.hs-cell:first-child { padding-left:0; }
-.hs-num { font-family:var(--font-mono); font-size:24px; font-weight:700; color:white; }
-.hs-lbl { font-size:9px; color:rgba(255,255,255,0.5); text-transform:uppercase; letter-spacing:1.2px; margin-top:2px; }
-.hs-actions { display:flex; align-items:center; justify-content:flex-end; padding:0 8px; }
-
-/* TALLER HERO (wide screens only). Full width as before; height grows with
-   screen width from the old fixed 320px up to 560px. The photo is anchored
-   a little below centre for every tenant (tenant photos only set
-   background-image inline). Content wrapper is height:100% + flex-centred,
-   so text and buttons stay vertically centred. Phones keep 320px. */
-@media (min-width: 601px) {
-  #heroHeader { height:clamp(320px, 26vw, 560px); }
-  #heroHeader .hero-bg { background-position:center 55%; }
-}
-
 .hidden { display: none !important; }
 input[type=file] { display: none; }
 /* PHONE LAYOUT (mobile-layout, 2026-09-06). Everything in here is phone-only;
    desktop rules above are untouched. */
 @media (max-width: 600px) {
-  .app-header { padding: 0 16px; }
-  .main { padding: 16px; }
+  .main { padding: 16px 12px; }
   .vehicles-grid { grid-template-columns: 1fr; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
   .top-vehicles { grid-template-columns: 1fr; }
 
-  /* Blue stats bar → two rows: three equal, centred stat columns with thin
-     dividers between them, then the bell / Account / Log out row. The desktop
-     1fr|auto|1fr grid needs ~660px and was why EVERY tab scrolled sideways. */
-  .hs-inner { display:block; padding:0; }
-  .hs-stats { display:grid; grid-template-columns:1fr 1fr 1fr; }
-  .hs-cell, .hs-cell:first-child { padding:10px 4px; align-items:center; text-align:center; }
-  .hs-cell:last-child { border-right:none; }
-  .hs-num { font-size:18px; letter-spacing:-0.5px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .hs-lbl { font-size:9px; letter-spacing:0.6px; white-space:nowrap; }
-  .hs-actions { justify-content:center; padding:8px 8px 10px; border-top:1px solid rgba(255,255,255,0.12); }
+  /* D-1 frame on a phone (Phone2 board): white top bar (☰ · FleetDesk · bell ·
+     avatar, the search on its own row below), the menu as a navy drawer with
+     Upload statement at the top and Settings + Log out at the bottom, a short
+     band. The period switch stays off phones for now (D-13). */
+  .frame { display:block; }
+  .side-menu {
+    position:fixed; left:0; top:0; bottom:0; width:300px; max-width:85vw; height:auto;
+    transform:translateX(-105%); transition:transform 0.2s; z-index:1200;
+    box-shadow:8px 0 30px rgba(0,0,0,0.3); padding:14px 12px;
+  }
+  .frame.drawer-open .side-menu { transform:none; }
+  .drawer-backdrop { position:fixed; inset:0; background:rgba(10,25,45,0.5); z-index:1100; }
+  .frame.drawer-open .drawer-backdrop { display:block; }
+  body.drawer-lock { overflow:hidden; }
+  .sm-close { display:flex; }
+  .sm-upload { display:flex; }
+  .sm-item { height:46px; font-size:16px; }
+  .sm-foot { height:44px; }
+  .sm-foot.sm-phone { display:flex; }
+  .topbar { height:auto; min-height:56px; flex-wrap:wrap; gap:10px; padding:6px 12px; }
+  .tb-icon.tb-menu { display:flex; width:44px; height:44px; }
+  .tb-menu .icon { width:20px; height:20px; }
+  .tb-brand { display:block; font-size:19px; font-weight:800; color:#0F2A4D; }
+  .tb-brand span { color:var(--accent); }
+  .tb-search { order:9; flex-basis:100%; width:auto; height:38px; }
+  .tb-search input { font-size:14px; }
+  .tb-upload { display:none; }
+  .tb-icon, .tb-avatar { width:44px; height:44px; }
+  .band { min-height:176px; }
+  .band-inner { flex-direction:column; align-items:stretch; gap:10px; padding:18px 16px; }
+  .band-text { gap:6px; }
+  .band-title { font-size:26px; }
+  .band-period { font-size:16px; }
+  .band-line { font-size:12px; }
+  .band-controls { justify-content:flex-start; }
+  .period-switch { display:none; }
+  .band-month { height:32px; font-size:13px; }
+  .band-more { width:32px; height:32px; font-size:16px; }
+  .notif-panel { top:62px; }
 
   /* Toolbar rows: .section-actions had no flex-wrap, so the Vehicle Blocks
      (580px) and Disc Renewal (689px) toolbars widened the page. Wrap them. */
@@ -1447,18 +1447,13 @@ input[type=file] { display: none; }
      which is the intended behaviour for wide tables. */
   .drivers-table td:nth-child(1), .drivers-table td:nth-child(2) { white-space:nowrap; }
 
-  /* Period tabs ("02.12.2024" …) cannot break inside a label. Four of them
-     already overhang the page padding at 360px; a fifth report would widen
-     every tab again. Let the row wrap onto a second line on phones. */
-  .period-tabs { flex-wrap:wrap; }
-
   /* Bell panel: fixed 360px wide and 20px from the right edge, so on a
      360px phone its left 20px sat off-screen. Screen width minus 20px,
      10px in from each side. */
   .notif-panel { width:calc(100vw - 20px); right:10px; }
 }
 @media print {
-  .app-header, .toolbar, .export-bar, .period-tabs, .history-section, .compare-section, .dash-tabs, .sub-tabs { display: none !important; }
+  .side-menu, .topbar, .band, .toolbar, .export-bar, .history-section, .compare-section { display: none !important; }
   .tab-panel { display: block !important; }
   .sub-panel { display: block !important; }
   .vehicle-card { break-inside: avoid; }
@@ -1539,6 +1534,9 @@ body.role-write [data-role="readonly"] { display: none !important; }
   <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 7l16 0" /><path d="M10 11l0 6" /><path d="M14 11l0 6" /><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" /></symbol>
   <symbol id="icon-bell" viewBox="0 0 24 24"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6" /><path d="M9 17v1a3 3 0 0 0 6 0v-1" /></symbol>
   <symbol id="icon-logout" viewBox="0 0 24 24"><path d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2" /><path d="M9 12h12l-3 -3" /><path d="M18 15l3 -3" /></symbol>
+  <!-- D-1 frame: the phone ☰ and the top-bar search (Tabler menu-2, search) -->
+  <symbol id="icon-menu-2" viewBox="0 0 24 24"><path d="M4 6l16 0" /><path d="M4 12l16 0" /><path d="M4 18l16 0" /></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24"><path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M21 21l-6 -6" /></symbol>
   <symbol id="icon-mail" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" /><path d="M3 7l9 6l9 -6" /></symbol>
 </svg>
 
@@ -1608,28 +1606,60 @@ body.role-write [data-role="readonly"] { display: none !important; }
 <!-- APP CONTENT -->
 <div id="appContent" class="hidden">
 
-<div class="hero-header" id="heroHeader">
-  <div class="hero-bg"></div>
-  <!-- Account/logout must stay reachable when there are no reports (stats strip hidden) -->
-  <!-- z-index 3: the full-size hero content wrapper below is z-index 2 and later in
-       the DOM, so at equal z-index it paints over these buttons and swallows clicks -->
-  <div id="heroAccountBtns" style="position:absolute;top:16px;right:20px;z-index:3;display:flex;gap:8px;">
-    <!-- Pilot fix 2a: the bell must also be reachable with no reports loaded —
-         pending driver submissions were invisible in the empty state -->
-    <button class="logout-btn" id="heroNotifBtn" onclick="toggleNotifPanel()" aria-label="Driver submissions" style="position:relative;"><svg class="icon" aria-hidden="true"><use href="#icon-bell"/></svg><span id="heroNotifBadge" style="display:none;position:absolute;top:-6px;right:-6px;background:var(--red);color:white;border-radius:50%;width:18px;height:18px;font-size:10px;font-weight:700;align-items:center;justify-content:center;">0</span></button>
-    <button class="logout-btn" onclick="openAccountPanel()"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Account</button>
-    <button class="logout-btn" onclick="logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
-  </div>
-  <div style="position:relative;z-index:2;width:100%;padding:32px 36px;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;">
-    <div class="hero-title">Fleet<span>Desk</span></div>
-    <div class="hero-sub" id="heroSubBrand" style="margin-top:8px;">&nbsp;</div>
-    <div style="display:flex;gap:12px;margin-top:24px;flex-wrap:wrap;align-items:center;justify-content:center;">
-      <button class="hero-upload-btn primary" data-role="write" onclick="document.getElementById('fileInput').click()"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>Upload Report</button>
-      <button class="hero-upload-btn subtle" onclick="exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button>
-      <button class="hero-upload-btn danger" data-role="owner" onclick="clearAllData()"><svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>Clear Data</button>
+<!-- FRAME (design build D-1): left menu (a drawer on phones) · top bar · photo band.
+     Menu items and counts come from renderMenu(); the band from renderBand().
+     Write controls keep data-role="write" (owner + manager), owner-only ones
+     data-role="owner" — applyRoleUI's body classes hide them for the rest. -->
+<div class="frame" id="frame">
+  <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()"></div>
+  <nav class="side-menu" id="sideMenu" aria-label="Main menu">
+    <div class="sm-top">
+      <div class="sm-brand">Fleet<span>Desk</span></div>
+      <button type="button" class="sm-close" onclick="closeDrawer()" aria-label="Close menu">✕</button>
     </div>
-  </div>
-</div>
+    <div class="sm-company"><span class="sm-company-lbl">Company</span><span class="sm-company-name" id="menuCompany">—</span></div>
+    <button type="button" class="sm-upload" data-role="write" onclick="closeDrawer();document.getElementById('fileInput').click()"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>Upload statement</button>
+    <div class="sm-items" id="menuItems"></div>
+    <div class="sm-grow"></div>
+    <button type="button" class="sm-foot" onclick="closeDrawer();openAccountPanel()"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Settings</button>
+    <button type="button" class="sm-foot sm-phone" onclick="closeDrawer();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
+  </nav>
+  <div class="frame-main">
+    <header class="topbar">
+      <button type="button" class="tb-icon tb-menu" onclick="openDrawer()" aria-label="Open menu"><svg class="icon" aria-hidden="true"><use href="#icon-menu-2"/></svg></button>
+      <div class="tb-brand">Fleet<span>Desk</span></div>
+      <!-- Keeps the id searchInput: filterVehicles reads it, goToFill clears it -->
+      <label class="tb-search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input type="text" id="searchInput" placeholder="Search plates and fleet numbers" aria-label="Search plates and fleet numbers" oninput="topSearch()" autocomplete="off"></label>
+      <span class="tb-grow"></span>
+      <button type="button" class="tb-upload" data-role="write" onclick="document.getElementById('fileInput').click()"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>Upload statement</button>
+      <!-- The one bell (pilot fix 2a's second hero bell is gone with the hero) -->
+      <button type="button" class="tb-icon" id="notifBtn" onclick="toggleNotifPanel()" aria-label="Driver submissions"><svg class="icon" aria-hidden="true"><use href="#icon-bell"/></svg><span id="notifBadge" class="tb-badge">0</span></button>
+      <div class="tb-avatar-wrap">
+        <button type="button" class="tb-avatar" id="avatarBtn" onclick="toggleAvatarMenu()" aria-label="Account menu" aria-haspopup="true">?</button>
+        <div class="tb-avatar-menu" id="avatarMenu">
+          <div class="tb-am-who"><div class="tb-am-name" id="amName">—</div><div class="tb-am-email" id="amEmail"></div></div>
+          <button type="button" class="tb-am-item" onclick="toggleAvatarMenu();openAccountPanel()"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Account</button>
+          <button type="button" class="tb-am-item" onclick="toggleAvatarMenu();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
+        </div>
+      </div>
+    </header>
+    <div class="band" id="band">
+      <div class="band-bg" id="bandBg"></div>
+      <div class="band-inner">
+        <div class="band-text">
+          <div class="band-company" id="bandCompany"></div>
+          <div class="band-title-row"><span class="band-title" id="bandTitle">Overview</span><span class="band-period" id="bandPeriod"></span></div>
+          <div class="band-line" id="bandLine"></div>
+        </div>
+        <div class="band-controls">
+          <div class="period-switch hidden" id="periodSwitch"></div>
+          <select id="monthPicker" class="band-month hidden" aria-label="Month" onchange="switchReport(+this.value)"></select>
+          <div class="band-more-wrap"><button type="button" class="band-more" onclick="toggleBandMenu()" aria-label="More">⋯</button>
+            <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
 
 <input type="file" id="fileInput" accept=".pdf,.xlsx,.xlsb" onchange="handleFileUpload(event)">
 
@@ -1637,35 +1667,6 @@ body.role-write [data-role="readonly"] { display: none !important; }
   <div class="loading-spinner"></div>
   <div class="loading-text" id="loadingText">Reading your report...</div>
   <div class="loading-sub" id="loadingSub">This may take a few moments</div>
-</div>
-
-<!-- mobile-layout (2026-09-06): the strip's inline styles moved to the .hs-*
-     classes in <style> so the phone media query can re-flow it. -->
-<div id="heroStatsStrip" style="display:none;background:var(--accent-deep);border-bottom:1px solid rgba(255,255,255,0.1);position:sticky;top:0;z-index:99;">
-  <div class="hs-inner">
-<div></div>
-<div class="hs-stats">
-    <div class="hs-cell">
-      <div class="hs-num" id="heroSpend">—</div>
-      <div class="hs-lbl">Total Spend</div>
-    </div>
-    <div class="hs-cell">
-      <div class="hs-num" id="heroLitres">—</div>
-      <div class="hs-lbl">Total Litres</div>
-    </div>
-    <div class="hs-cell">
-      <div class="hs-num" id="heroVehicles">—</div>
-      <div class="hs-lbl">Vehicles</div>
-    </div>
-    </div>
-<div class="hs-actions">
-      <button class="notif-btn" id="notifBtn" onclick="toggleNotifPanel()" style="position:relative;background:rgba(255,255,255,0.15);border:1.5px solid rgba(255,255,255,0.4);border-radius:8px;padding:6px 14px;cursor:pointer;color:white;font-family:var(--font);font-weight:700;font-size:13px;margin-right:8px;">
-  <svg class="icon" aria-hidden="true"><use href="#icon-bell"/></svg><span id="notifBadge" style="display:none;position:absolute;top:-6px;right:-6px;background:var(--red);color:white;border-radius:50%;width:18px;height:18px;font-size:10px;font-weight:700;align-items:center;justify-content:center;">0</span>
-</button>
-<button class="logout-btn" onclick="openAccountPanel()" style="margin-right:8px;"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Account</button>
-<button class="logout-btn" onclick="logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
-    </div>
-  </div>
 </div>
 
 <main class="main" id="mainContent">
@@ -1685,22 +1686,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
   <!-- DASHBOARD -->
   <div id="dashboard" class="hidden">
-
-    <div class="dash-header" id="dashHeader">
-      <div class="period-tabs" id="periodTabs"></div>
-    </div>
-
-    <!-- TAB NAV -->
-    <div class="dash-tabs">
-      <!-- Change 5 (disc-visual-polish): line-art tab icons from the sprite -->
-      <button class="dash-tab-btn active" data-tab="overview"    onclick="switchDashTab('overview')"><svg class="icon" aria-hidden="true"><use href="#icon-layout-dashboard"/></svg>Overview</button>
-      <button class="dash-tab-btn"        data-tab="cpk"         onclick="switchDashTab('cpk')"><svg class="icon" aria-hidden="true"><use href="#icon-coin"/></svg>CPK</button>
-      <button class="dash-tab-btn"        data-tab="performance" onclick="switchDashTab('performance')"><svg class="icon" aria-hidden="true"><use href="#icon-trophy"/></svg>Performance</button>
-      <button class="dash-tab-btn"        data-tab="vehicles"    onclick="switchDashTab('vehicles')"><svg class="icon" aria-hidden="true"><use href="#icon-bus"/></svg>Vehicles<span class="dash-tab-badge" id="discTabBadge">0</span></button>
-      <button class="dash-tab-btn"        data-tab="drivers"     onclick="switchDashTab('drivers')"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Drivers</button>
-      <button class="dash-tab-btn"        data-tab="maint"       onclick="switchDashTab('maint')"><svg class="icon" aria-hidden="true"><use href="#icon-tool"/></svg>Maintenance</button>
-      <button class="dash-tab-btn"        data-tab="reports"     onclick="switchDashTab('reports')"><svg class="icon" aria-hidden="true"><use href="#icon-file-analytics"/></svg>Reports</button>
-    </div>
+    <!-- D-1: the month strip and the tab row are gone — the left menu picks the
+         page, the band's month picker drives switchReport. -->
 
     <!-- TAB 1: OVERVIEW -->
     <div class="tab-panel active" id="tab-overview">
@@ -1773,11 +1760,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
     <!-- TAB 3: VEHICLES — blocks, tyres and disc/compliance as three sections -->
     <div class="tab-panel" id="tab-vehicles">
-      <div class="sub-tabs" id="vehSubTabs">
-        <button class="sub-tab-btn" data-sub="discs"  onclick="switchVehSub('discs')"><svg class="icon" aria-hidden="true"><use href="#icon-certificate"/></svg>Disc &amp; Compliance</button>
-        <button class="sub-tab-btn" data-sub="blocks" onclick="switchVehSub('blocks')"><svg class="icon" aria-hidden="true"><use href="#icon-layout-grid"/></svg>Vehicle Blocks</button>
-        <button class="sub-tab-btn" data-sub="tyres"  onclick="switchVehSub('tyres')"><svg class="icon" aria-hidden="true"><use href="#icon-wheel"/></svg>Tyres</button>
-      </div>
+      <!-- D-1: no sub-tab row — the three sections are stacked (CSS order:
+           Disc & Compliance, Vehicle Blocks, Tyres); switchVehSub scrolls. -->
       <div class="sub-panel" id="sec-blocks">
       <div class="section-header">
         <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-bus"/></svg>Vehicle Blocks</div>
@@ -1785,8 +1769,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
         <div class="section-actions">
           <button class="btn btn-outline" onclick="exportCSV()" style="font-size:11px;padding:6px 12px;"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>CSV</button>
           <button class="btn btn-outline" onclick="window.print()" style="font-size:11px;padding:6px 12px;"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button>
-          <input type="text" id="searchInput" placeholder="Search plate..." oninput="filterVehicles()"
-            style="border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:6px 12px;font-family:var(--font);font-size:12px;outline:none;width:180px;color:var(--text);background:var(--surface2);">
+          <!-- D-1: the plate search box moved to the top bar (#searchInput) -->
           <select id="sortSelect" onchange="filterVehicles()" class="sort-select">
             <option value="spend">Sort: Highest Spend</option>
             <option value="litres">Sort: Most Litres</option>
@@ -1813,8 +1796,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
         <div id="tyreVehiclePanel"><p class="tyre-empty">Select a vehicle above to view its tyres.</p></div>
       </div>
 
-      <!-- Tab consolidation block C: former Disc Renewal tab. Block D makes it
-           the default sub-tab whenever a disc alert is live. -->
+      <!-- Tab consolidation block C: former Disc Renewal tab. D-1 shows it
+           first on the Vehicles page (CSS order), above Vehicle Blocks. -->
       <div class="sub-panel" id="sec-discs">
         <div class="section-header">
           <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-certificate"/></svg>Disc &amp; Compliance Renewal</div>
@@ -1884,10 +1867,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
     <!-- TAB 9: REPORTS -->
     <div class="tab-panel" id="tab-reports">
-      <div class="sub-tabs" id="repSubTabs">
-        <button class="sub-tab-btn" data-sub="reports" onclick="switchRepSub('reports')"><svg class="icon" aria-hidden="true"><use href="#icon-file-analytics"/></svg>Reports</button>
-        <button class="sub-tab-btn" data-sub="history" onclick="switchRepSub('history')"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>History</button>
-      </div>
+      <!-- D-1: no sub-tab row — Reports, then History, stacked -->
       <div class="sub-panel" id="sec-reports">
       <div class="section-header">
         <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-file-analytics"/></svg>Reports</div>
@@ -1975,6 +1955,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
   </div>
 </main>
+  </div><!-- /.frame-main -->
+</div><!-- /.frame -->
 
 <script src="esc.js"></script>
 <script src="storage-keys.js"></script>
@@ -1996,7 +1978,8 @@ const AUTH_TIME_KEY='fleet_auth_time';
 
 // ── TENANT (build #4a) ────────────────────────────────────────────────────────
 // After login the tenant's branding row (RLS: each user reads only their own
-// tenants row) drives titles, hero and accent colours, and namespaces every
+// tenants row) drives the title, company name and band photo (D-1: one brand
+// colour for every company; accent_color is read, not applied), and namespaces every
 // data key in localStorage as key+':'+tenant_id so two tenants sharing a
 // browser never see each other's locally-stored data.
 const TENANT_CACHE_KEY='fleet_tenant_v1'; // last-known tenant for the active session (fast paint + offline)
@@ -2173,6 +2156,7 @@ async function readAiRefusal(response){
 function applyRoleUI(){
   document.body.classList.toggle('role-write',canWrite());
   document.body.classList.toggle('role-owner',isOwner());
+  renderFrameIdentity(); // D-1: avatar initials + the account menu's name line
   // Bulk edit / scan are edit modes — drop back to cards if no longer allowed
   if(!canWrite()&&(discBulkMode||discScanMode)){
     discBulkMode=false;discScanMode=false;
@@ -2208,30 +2192,16 @@ function reloadTenantState(){
   currentReport=null;
 }
 
+// D-1: company identity = name (menu + band) and the band photo. One brand
+// blue for every company (decided 22 Oct): accent_color is read but no longer
+// applied, and the theme-color meta keeps its #1F5FAE. A company without a
+// photo shows the default band photo (hero.jpg, the CSS default).
 function applyBranding(){
   const b=TENANT;if(!b)return;
   document.title='FleetDesk — '+(b.display_name||'');
-  document.getElementById('heroSubBrand').textContent=(b.display_name||'')+' · '+(b.tagline||'Fleet Management');
-  const hb=document.querySelector('#appContent .hero-bg');
-  const hh=document.getElementById('heroHeader');
-  if(hb&&b.hero_image_url){
-    hb.style.backgroundImage=`url('${encodeURI(b.hero_image_url).replace(/['"()]/g,'')}')`;
-    hh?.classList.add('custom-hero');
-  }else{
-    hh?.classList.remove('custom-hero');
-  }
-  const rs=document.documentElement.style;
-  if(b.accent_color&&/^#[0-9a-fA-F]{6}$/.test(b.accent_color)&&b.accent_color.toUpperCase()!=='#1971C2'){
-    rs.setProperty('--accent',b.accent_color);
-    rs.setProperty('--accent2',shadeHex(b.accent_color,-0.26));
-    rs.setProperty('--accent-deep',shadeHex(b.accent_color,-0.14));
-    rs.setProperty('--accent-light',tintHex(b.accent_color,0.90));
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',b.accent_color);
-  }else{
-    // Default palette (Phola keeps its exact current look)
-    ['--accent','--accent2','--accent-deep','--accent-light'].forEach(v=>rs.removeProperty(v));
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#1971C2');
-  }
+  ['menuCompany','bandCompany'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=b.display_name||'';});
+  const bg=document.getElementById('bandBg');
+  if(bg)bg.style.backgroundImage=b.hero_image_url?`url('${encodeURI(b.hero_image_url).replace(/['"()]/g,'')}')`:'';
 }
 
 
@@ -3212,44 +3182,132 @@ let currentDashTab='overview';
 function switchDashTab(tab){
   currentDashTab=tab;
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
-  document.querySelectorAll('.dash-tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+  menuSetActive(tab);renderBand(); // D-1: the left menu and the band follow the page
   if(tab==='overview')fetchManagerActivity();
   if(tab==='cpk')renderCpkTab();
   if(tab==='drivers')renderDriversTab();
   if(tab==='vehicles')openVehiclesTab();
   if(tab==='maint')renderMaintTab();
-  if(tab==='reports')switchRepSub('reports',true);
+  if(tab==='reports'){currentRepSub='reports';renderReportsTab();renderRecentlyDeleted();}
 }
 
-// Block D: in-panel sub-tabs. One section visible at a time; each sub-tab
-// fires only the renderer that already owned that section, so opening the
-// Vehicles tab no longer runs both the compliance and the tyre fetch.
+// D-1: the former sub-tabs are stacked sections (always visible); the two
+// switch… helpers keep their names for the deep links and now scroll to the
+// section. `force` (the old "re-render even if same") = no scroll.
 let currentVehSub=null,currentRepSub=null;
 
 function switchVehSub(sub,force){
-  if(currentVehSub===sub&&!force)return;
   currentVehSub=sub;
-  document.querySelectorAll('#tab-vehicles > .sub-panel').forEach(p=>p.classList.toggle('active',p.id==='sec-'+sub));
-  document.querySelectorAll('#vehSubTabs .sub-tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.sub===sub));
-  if(sub==='discs')renderDiscsTab();
-  if(sub==='tyres')renderTyresTab();
+  if(!force)document.getElementById('sec-'+sub)?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 
-// Default sub-tab: Disc & Compliance when any alert tier is live, otherwise
-// Vehicle Blocks. Same counts the tab badge uses, read from the compliance
-// data already in memory — no extra fetch to make the decision.
+// Opening Vehicles draws all three sections (Vehicle Blocks is drawn by
+// renderDashboard); the compliance and tyre fetches both run.
 function openVehiclesTab(){
-  const c=getComplianceAlertCounts();
-  switchVehSub(COMP_ALERT_TIERS.reduce((n,t)=>n+c[t],0)>0?'discs':'blocks',true);
+  currentVehSub='blocks';
+  renderDiscsTab();
+  renderTyresTab();
 }
 
 function switchRepSub(sub,force){
-  if(currentRepSub===sub&&!force)return;
   currentRepSub=sub;
-  document.querySelectorAll('#tab-reports > .sub-panel').forEach(p=>p.classList.toggle('active',p.id==='sec-'+sub));
-  document.querySelectorAll('#repSubTabs .sub-tab-btn').forEach(b=>b.classList.toggle('active',b.dataset.sub===sub));
-  if(sub==='reports')renderReportsTab();
-  if(sub==='history')renderRecentlyDeleted();
+  if(!force)document.getElementById('sec-'+sub)?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+// ── FRAME (design build D-1): left menu, top bar, photo band ────────────────
+// Navigation is the same for every role (a page is not a write). Counts use
+// numbers already in memory — no database read of their own:
+//   Cost per km = pending reviews (all months) + readings to check (the month
+//                 shown); Vehicles = documents overdue or to book (≤ 30 days);
+//   Maintenance = red flags, known once the Maintenance page has loaded them.
+//   Drivers ("no reading this week") needs a query of its own → not shown.
+const MENU_ITEMS=[['overview','Overview'],['cpk','Cost per km'],['performance','Performance'],['vehicles','Vehicles'],['drivers','Drivers'],['maint','Maintenance'],['reports','Reports']];
+const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Performance',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports'};
+let _bandLine=''; // the Overview quiet line (the old strip's figures), set by renderDashboard
+function menuCounts(){
+  const c={};
+  try{
+    if(state.reports.length){
+      const pend=reviewItems(state.reports).pending.length;
+      // readings to check for the month shown, whatever the CPK page's scope is
+      const keep=cpkScope;let tc=0;cpkScope='period';
+      try{tc=cpkListItems(cpkRows()).toCheck.length;}finally{cpkScope=keep;}
+      c.cpk=pend+tc;
+    }
+  }catch(err){console.warn('[FleetDesk] menu count (cost per km) failed:',err);}
+  try{const cc=getComplianceAlertCounts();c.vehicles=cc.overdue+cc.week+cc.book;}catch{}
+  try{c.maint=(maintFlags||[]).filter(f=>f.severity==='red').length;}catch{}
+  return c;
+}
+function renderMenu(){
+  const el=document.getElementById('menuItems');if(!el)return;
+  const c=menuCounts();
+  el.innerHTML=MENU_ITEMS.map(([t,l])=>{const n=c[t]||0;return`<button type="button" class="sm-item${t===currentDashTab?' active':''}" data-tab="${t}" onclick="menuGo('${t}')"><span class="sm-dot"></span>${l}${n>0?`<span class="sm-count">${n>99?'99+':n}</span>`:''}</button>`;}).join('');
+}
+function menuSetActive(tab){document.querySelectorAll('#menuItems .sm-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
+function menuGo(tab){closeDrawer();switchDashTab(tab);window.scrollTo({top:0,behavior:'smooth'});}
+function renderBand(){
+  const t=currentDashTab,hasRep=state.reports.length>0,rep=state.reports[activeReportIndex];
+  const readingsOnly=!hasRep&&hasApprovedReadings();
+  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+  set('bandTitle',BAND_TITLE[t]||'');
+  let period='';
+  if(t!=='reports'){ // Reports: the period is picked in Set up (decided)
+    if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
+    else if(hasRep&&rep)period=fmtPeriod(rep.scheduleDate)||'';
+    else if(readingsOnly)period='Driver readings';
+  }
+  set('bandPeriod',period);
+  const lines={overview:_bandLine,cpk:hasRep?('Fuel cost per km · '+(cpkScope==='overall'?'all periods':'this period')):'',performance:'How the fleet did this period',vehicles:'Disc & Compliance · Vehicle Blocks · Tyres',drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email'};
+  set('bandLine',lines[t]||'');
+  // Period switch (decision 2): Month and All time live, the other two "later".
+  // All time = the CPK page's Overall scope; no other page has an all-time view yet.
+  const sw=document.getElementById('periodSwitch');
+  if(sw){
+    const allOn=t==='cpk'&&hasRep,cur=(t==='cpk'&&cpkScope==='overall')?'all':'month';
+    sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
+    sw.classList.toggle('hidden',!hasRep||t==='reports');
+  }
+  const mp=document.getElementById('monthPicker');
+  if(mp){
+    if(hasRep&&t!=='reports'){
+      mp.innerHTML=state.reports.map((r,i)=>`<option value="${i}"${i===activeReportIndex?' selected':''}>${escapeHtml(fmtPeriod(r.scheduleDate)||'Report '+(i+1))}</option>`).join('');
+      mp.classList.remove('hidden');
+    }else mp.classList.add('hidden');
+  }
+}
+function setBandPeriod(k){
+  if(currentDashTab==='cpk'){
+    if(k==='month'&&cpkScope!=='period')setCpkScope('period');
+    else if(k==='all'&&cpkScope!=='overall')setCpkScope('overall');
+  }
+  renderBand();
+}
+// Avatar initials + the menu's who-line (role/name arrive with loadMyProfile)
+function renderFrameIdentity(){
+  const name=PROFILE.full_name||'',email=getAuthEmail()||'';
+  const ini=name?name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join(''):(email?email[0].toUpperCase():'?');
+  const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
+  set('avatarBtn',ini);set('amName',name||email||'Unknown');set('amEmail',name?email:'');
+}
+function openDrawer(){document.getElementById('frame')?.classList.add('drawer-open');document.body.classList.add('drawer-lock');}
+function closeDrawer(){document.getElementById('frame')?.classList.remove('drawer-open');document.body.classList.remove('drawer-lock');}
+function toggleAvatarMenu(){document.getElementById('avatarMenu')?.classList.toggle('open');}
+function toggleBandMenu(){document.getElementById('bandMoreMenu')?.classList.toggle('open');}
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.tb-avatar-wrap'))document.getElementById('avatarMenu')?.classList.remove('open');
+  if(!e.target.closest('.band-more-wrap'))document.getElementById('bandMoreMenu')?.classList.remove('open');
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();document.getElementById('avatarMenu')?.classList.remove('open');document.getElementById('bandMoreMenu')?.classList.remove('open');}});
+// Top-bar search (decision 5: plates + fleet numbers now, driver names in D-9):
+// typed on any page it opens Vehicles → Vehicle Blocks filtered; the Disc &
+// Compliance list's own box follows it.
+function topSearch(){
+  const v=document.getElementById('searchInput')?.value||'';
+  if(v&&currentDashTab!=='vehicles'){switchDashTab('vehicles');switchVehSub('blocks');}
+  filterVehicles();
+  const ds=document.getElementById('discSearch');
+  if(ds&&ds.value!==v){ds.value=v;if(Object.keys(complianceData).length)renderDiscView();}
 }
 
 // Data keys are namespaced per tenant via nsKey() once the tenant is known
@@ -6597,8 +6655,7 @@ function renderDashboard(){
   if(state.reports.length===0&&!readingsOnlyMode){
     document.getElementById('emptyState').classList.remove('hidden');
     document.getElementById('dashboard').classList.add('hidden');
-    document.getElementById('heroStatsStrip').style.display='none';
-    document.getElementById('heroAccountBtns').style.display='flex';
+    _bandLine='';renderBand();renderMenu(); // D-1: band without a month, menu without counts
     return;
   }
   document.getElementById('emptyState').classList.add('hidden');
@@ -6610,25 +6667,18 @@ function renderDashboard(){
     :reportView(state.reports[activeReportIndex]);
   const r=currentReport;
 
-  document.getElementById('heroStatsStrip').style.display='block';
-  document.getElementById('heroAccountBtns').style.display='none';
+  // D-1: the old blue strip's three figures (spend, litres, vehicles) are the
+  // Overview band's quiet line; the month strip is the band's month picker.
   const _hTotal=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
   const _hLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
-  document.getElementById('heroSpend').textContent='R'+Math.round(_hTotal/1000)+'k';
+  const _hVeh=readingsOnlyMode?vehiclesWithDriverSubmissions().length:r.vehicles.length;
   // "14 393 L": thousands grouped with a narrow no-break space and a no-break
   // space before the unit, so the figure can never wrap mid-number on a phone.
-  // Same rounding as before (toFixed(0)); only the separators are new.
-  document.getElementById('heroLitres').textContent=Number(_hLitres.toFixed(0)).toLocaleString('en-US').replace(/,/g,'\u202F')+'\u00A0L';
-  // In readings-only mode the vehicle count reflects the readings-only blocks,
-  // not the (empty) report.
-  document.getElementById('heroVehicles').textContent=readingsOnlyMode?vehiclesWithDriverSubmissions().length:r.vehicles.length;
-
-  // Readings-only mode has no reports, so the strip would render as an empty
-  // grey bar — hide the wrapper (and its margin) until a fuel report exists.
-  document.getElementById('dashHeader').classList.toggle('hidden',state.reports.length===0);
-  document.getElementById('periodTabs').innerHTML=state.reports.map((rep,i)=>`
-    <button class="period-tab ${i===activeReportIndex?'active':''}" onclick="switchReport(${i})">${escapeHtml(fmtPeriod(rep.scheduleDate)||'Report '+(i+1))}</button>
-  `).join('');
+  // Same rounding as before (toFixed(0)).
+  _bandLine=readingsOnlyMode
+    ?`${_hVeh} vehicle${_hVeh===1?'':'s'} with driver readings`
+    :`${_hVeh} vehicle${_hVeh===1?'':'s'} \u00B7 R${_hTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} on fuel \u00B7 ${Number(_hLitres.toFixed(0)).toLocaleString('en-US').replace(/,/g,'\u202F')}\u00A0L`;
+  renderBand();renderMenu();
 
   const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue);
   const highSpend=r.vehicles.filter(v=>v.isHighSpend);
@@ -6743,7 +6793,8 @@ function filterVehicles(){
   // one cpkCalc per fuel vehicle, marked against the whole period's fleet
   // (before the search filter). Kept in a Map, never on the stored vehicle.
   const noRate=cpkNoRateByPlate(vehicles);
-  if(search)vehicles=vehicles.filter(v=>v.plate.toLowerCase().includes(search));
+  // D-1 (decision 5): the top-bar search matches the plate or the fleet number
+  if(search)vehicles=vehicles.filter(v=>v.plate.toLowerCase().includes(search)||vehicleLabel(v.plate).toLowerCase().includes(search));
   if(sort==='spend')vehicles.sort((a,b)=>b.totalAmount-a.totalAmount);
   else if(sort==='litres')vehicles.sort((a,b)=>b.totalLitres-a.totalLitres);
   else if(sort==='plate')vehicles.sort((a,b)=>a.plate.localeCompare(b.plate));
@@ -7252,7 +7303,7 @@ async function deleteReport(i){
   currentReport=null;
   saveStorage(state);
   renderDashboard();
-  if(currentDashTab==='reports'&&currentRepSub==='history')renderRecentlyDeleted();
+  if(currentDashTab==='reports')renderRecentlyDeleted(); // D-1: History is always on the Reports page
 }
 
 // ── RECENTLY DELETED (gap B phase 1) ─────────────────────────────────────────
@@ -7397,7 +7448,7 @@ function switchReport(i){ activeReportIndex=i; recomputeAllStats(); renderDashbo
 let cpkCost='fuel';    // 'fuel' | 'all' (Block 2)
 let cpkScope='period'; // 'period' | 'overall'
 function setCpkCost(m){cpkCost=m;renderCpkTab();}
-function setCpkScope(s){cpkScope=s;renderCpkTab();}
+function setCpkScope(s){cpkScope=s;renderCpkTab();renderBand();} // D-1: the band's period switch shows the same scope
 
 // cpk-tab Block 2: maintenance + tyre costs for the All costs mode. Reuses
 // the Maintenance tab's maintJobs cache (fetchMaintData); tyres get their own
@@ -7853,8 +7904,7 @@ async function clearAllData(){
   activeReportIndex=-1;currentReport=null;
   document.getElementById('emptyState').classList.remove('hidden');
   document.getElementById('dashboard').classList.add('hidden');
-  document.getElementById('heroStatsStrip').style.display='none';
-  document.getElementById('heroAccountBtns').style.display='flex';
+  _bandLine='';renderBand();renderMenu(); // D-1
   alert('✓ Data cleared.\n\nCloud backup saved as:\n'+cloudName.split('/').pop());
 }
 
@@ -9947,19 +9997,16 @@ function vehiclesWithDriverSubmissions(){
 }
 
 function updateNotifBadge(){
-  // Two bells: the stats-strip one and the hero one (pilot fix 2a — the hero
-  // bell is what shows when no fuel report is loaded). Keep both badges in sync.
+  // D-1: one bell in the top bar (the hero's second bell went with the hero)
   const count=pendingData.filter(n=>!n.status||n.status==='pending').length;
-  ['notifBadge','heroNotifBadge'].forEach(id=>{
-    const badge=document.getElementById(id);
-    if(!badge)return;
-    if(count>0){
-      badge.textContent=count>99?'99+':count;
-      badge.style.display='flex';
-    }else{
-      badge.style.display='none';
-    }
-  });
+  const badge=document.getElementById('notifBadge');
+  if(!badge)return;
+  if(count>0){
+    badge.textContent=count>99?'99+':count;
+    badge.style.display='flex';
+  }else{
+    badge.style.display='none';
+  }
 }
 
 function toggleNotifPanel(){
@@ -10534,14 +10581,9 @@ function getComplianceAlertCounts(){
   return c;
 }
 
-function updateDiscTabBadge(){
-  const badge=document.getElementById('discTabBadge');
-  if(!badge)return;
-  const c=getComplianceAlertCounts();
-  const total=COMP_ALERT_TIERS.reduce((n,t)=>n+c[t],0);
-  if(total>0){badge.textContent=total>99?'99+':total;badge.style.display='flex';}
-  else{badge.style.display='none';}
-}
+// D-1: the Vehicles count sits on the left menu (renderMenu reads the same
+// compliance counts); the name stays for its callers.
+function updateDiscTabBadge(){renderMenu();}
 
 // Overview alert banner — flagged fuel readings, driver readings to check, spend, compliance; rebuilt whenever any changes
 function renderAlertBanner(){
@@ -12233,6 +12275,7 @@ async function renderMaintTab(){
   // Stage 2: COF flags read vehicle_compliance — make sure it is loaded
   if(Object.keys(complianceData).length===0)await fetchCompliance();
   maintFlags=computeMaintFlags();
+  renderMenu(); // D-1: the Maintenance count (red flags) is known from here on
   const plates=getMaintPlates();
 
   // Summary strip
@@ -12605,7 +12648,7 @@ async function deleteMaintJob(id){
       return;
     }
     await renderMaintTab();
-    if(currentDashTab==='reports'&&currentRepSub==='history')renderRecentlyDeleted();
+    if(currentDashTab==='reports')renderRecentlyDeleted();
   }catch(err){
     console.error('[FleetDesk] Job delete error:',err);
     alert('Could not delete the job. Please check your connection and try again.');
@@ -13447,6 +13490,13 @@ initApp();
     <label class="login-label" style="margin-top:18px;">Sessions</label>
     <div class="login-hint" style="margin-bottom:8px;">Signs you out of FleetDesk on every device and browser, including this one.</div>
     <button type="button" class="btn btn-danger" style="width:100%;" onclick="logoutEverywhere()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out everywhere</button>
+    <!-- D-1: Clear Data lives here now (was on the hero). Owner only; the typed
+         DELETE confirm, the backup and the soft delete are clearAllData's own. -->
+    <div data-role="owner">
+      <label class="login-label" style="margin-top:18px;">Data</label>
+      <div class="login-hint" style="margin-bottom:8px;">Backs up every fuel statement (your computer + the cloud), then clears them for your company on every device. Asks you to type DELETE first.</div>
+      <button type="button" class="btn btn-danger" style="width:100%;" onclick="closeAccountPanel();clearAllData()"><svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>Clear data</button>
+    </div>
     <!-- Gap A 4b: Owner only (data-role — applyRoleUI shows/hides it; the
          RPC itself is owner-only in the database) -->
     <div id="accountUsersWrap" data-role="owner">
@@ -13814,7 +13864,7 @@ async function deleteReading(id){
       _dhRows=_dhRows.filter(r=>r.id!==id);
       renderDriverHistoryList(_dhHasMore);
     }
-    if(currentDashTab==='reports'&&currentRepSub==='history')renderRecentlyDeleted();
+    if(currentDashTab==='reports')renderRecentlyDeleted();
   }catch(err){
     console.error('[FleetDesk] Reading delete error:',err);
     alert('Could not delete the reading. Please check your connection and try again.');

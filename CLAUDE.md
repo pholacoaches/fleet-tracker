@@ -11,8 +11,8 @@ recaps unless asked.
 Session state lives in the planning chat's knowledge file, not here —
 this file is stable rules only.
 
-## The app is SIXTEEN files — back up all sixteen before any change
-index.html (~428KB, single-file app), driver.html, accept.html, sw.js,
+## The app is TWENTY-ONE files — back up all twenty-one before any change
+index.html (~430KB, single-file app), driver.html, accept.html, sw.js,
 manifest.json, esc.js, storage-keys.js (shared per-company localStorage
 key list + wipe), monitor.js, sentry.bundle.min.js,
 xlsx.full.min.js (self-hosted SheetJS 0.20.3 — patched, do not
@@ -24,7 +24,11 @@ after the first upload — by design, Greg OK; licence in
 pdfjs-LICENSE.txt, back it up with them),
 hero.jpg (default hero background image),
 savika-hero.jpg (Savika per-tenant branding hero image),
-demo-hero.jpg (Demo Fleet per-tenant branding hero image).
+demo-hero.jpg (Demo Fleet per-tenant branding hero image),
+fonts\plus-jakarta-sans-latin-500/600/700/800-normal.woff2 (the app
+font, self-hosted from @fontsource 5.3.0, OFL-1.1; licence in
+fonts\PlusJakartaSans-LICENSE.txt, back it up with them; in the sw.js
+precache).
 The sw.js precache also lists 5 fleetdesk-icon files (svg +
 32/180/192/512 png) — static, regenerable from the SVG, not part
 of the backup ritual.
