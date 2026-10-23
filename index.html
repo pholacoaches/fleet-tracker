@@ -7175,7 +7175,8 @@ function keptAsPrintedTag(v){const c=keptAsPrintedChoice(v);return c?`<span clas
 // remembered, an upload's own pick) show nothing. Same-day steps share one date.
 const FILL_TAG_WORD={'Kept as printed':'Kept','New vehicle (archived)':'New','Reading added':'Added','Counted once':'Once','Counted both':'Both'};
 function fillStory(tx,plate){
-  const me=isOwner()?getAuthUserId():'',by=id=>{const n=id&&id!==me?_profileNames[id]:'';return n?` by ${n}`:'';};
+  // D-2b (decision 12): the owner is named too; nothing until the names are in (the cards redraw then)
+  const by=id=>{const n=id?(_profileNames[id]||(_profileNamesOk?'a removed user':'')):'';return n?` by ${n}`:'';};
   const km=n=>Number(n).toLocaleString('en-US'),printed=String(tx?.plateAsRead||'').trim(),fromPrinted=!!printed&&!samePlate(printed,plate);
   const textOf=(kind,c)=>{
     if(kind==='plate')return c.how==='moved'?`Moved from ${c.from?vehicleLabel(c.from):'another vehicle'}`:c.how==='picked'?(c.to?(fromPrinted?`Moved from ${printed}`:'Moved'):''):c.how==='new vehicle'&&(c.review==='pending'||c.review==='confirmed')?'Kept as printed':choiceLabel('plate',c);
@@ -7673,7 +7674,7 @@ function cpkScrollLists(){document.getElementById('cpkLists')?.scrollIntoView({b
 function renderCpkLists(lists){
   const el=document.getElementById('cpkLists');if(!el)return;
   const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
-  const who=id=>id?(_profileNames[id]||'name not available'):'unknown';
+  const who=profileName; // D-2b: the one names cache
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
   const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   const dirty=loadDirtyPeriods(),all=cpkScope!=='period';
@@ -8398,7 +8399,7 @@ function paClick(ev){
 // the month is read fresh from the database, changed there, and written back
 // only if nobody changed it in between (updated_at); the fuel_reports trigger
 // writes the Change log entry.
-let _nc={period:'',ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',names:{},gen:0};
+let _nc={period:'',ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',gen:0};
 const NC_REASON={'not our vehicle':'Not our vehicle',duplicate:'Duplicate row'};
 function ncEntries(rep){return Array.isArray(rep?.notCounted)?rep.notCounted:[];}
 function ncOpenEntries(rep){return ncEntries(rep).filter(x=>x&&(x.fill||x.fee)&&!x.restored);} // B7 (7-4f): fee entries count too
@@ -8433,7 +8434,7 @@ function renderNotCountedLine(){
 // B7 (7-4f): refreshNotCounted (below, next to ncClick) redraws an open panel on the 3-second check.
 async function openNotCounted(){
   const rep=state.reports[activeReportIndex];if(!rep)return;
-  _nc={period:reportPeriod(rep),ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',names:{},gen:_nc.gen+1};
+  _nc={period:reportPeriod(rep),ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',gen:_nc.gen+1};
   const gen=_nc.gen;
   document.getElementById('notCountedModal').style.display='flex';
   const list=document.getElementById('ncList');
@@ -8444,11 +8445,8 @@ async function openNotCounted(){
     list.__ncClick=true;
   }
   renderNotCounted();
-  try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
-    if(gen!==_nc.gen)return;
-    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_nc.names[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});}
-  }catch(err){console.warn('[FleetDesk] not counted: names not read:',err);}
+  if(!_profileNamesState)await fetchProfileNames(); // D-2b: the one names cache (read once per login)
+  if(gen!==_nc.gen)return;
   if(isOwner())await fetchFleetPlates(); // the vehicles a "not our vehicle" fill can go back on
   if(gen===_nc.gen)renderNotCounted();
 }
@@ -8485,9 +8483,8 @@ function renderNotCounted(){
   const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
   const rep=state.reports.find(r=>reportPeriod(r)===_nc.period);
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  // Names only (Greg 18 Oct): a name this login may not read shows as
-  // "name not available" (managers can't read other profiles — Attribution, before Savika).
-  const who=id=>id?(_nc.names[id]||'name not available'):'unknown';
+  // Names only (Greg 18 Oct); D-2b: from the one names cache, every role sees every name.
+  const who=profileName;
   const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   document.getElementById('ncTitleText').textContent=`Not counted — ${monthLabel(_nc.period)}`;
   const tie=monthTie(rep);
@@ -8802,18 +8799,25 @@ function reviewFixButtons(i){
   if(i.kind==='dup'&&i.choice.how==='counted both')return[{act:'once',label:'Count once'}];
   return[];
 }
-// Names for "by …": the company's logins, read once per login. A login this
-// user may not read (a manager reading the owner) shows "name not available".
-let _profileNames={},_profileNamesState='';
+// Names for "by …" (D-2b, decision 12: every change names who did it, the
+// owner included, for every role). ONE read per login of company_people() —
+// a names-only function (id + full_name, "Unnamed user" from the function
+// itself; no email, no role) that every role may call for its own company.
+// The one cache every screen reads: Pending review, the CPK lists, the Not
+// counted panel, the fuel-row tags. "name not available" ONLY when the read
+// failed; an id the company no longer has = "a removed user".
+let _profileNames={},_profileNamesState='',_profileNamesOk=false;
 async function fetchProfileNames(){
   if(_profileNamesState)return;
   _profileNamesState='loading';
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
-    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_profileNames[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});}
-  }catch(err){console.warn('[FleetDesk] pending review: names not read:',err);}
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/company_people`,{method:'POST',headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json'},body:'{}'});
+    if(res.ok){const p=await res.json().catch(()=>null);if(Array.isArray(p)){p.forEach(x=>{if(x?.id)_profileNames[x.id]=typeof x.full_name==='string'&&x.full_name?x.full_name:'Unnamed user';});_profileNamesOk=true;}}
+    else console.warn('[FleetDesk] names not read:',res.status);
+  }catch(err){console.warn('[FleetDesk] names not read:',err);}
   _profileNamesState='done';
 }
+function profileName(id){return id?(_profileNames[id]||(_profileNamesOk?'a removed user':'name not available')):'unknown';}
 // B7 (7-4d): ask = the line whose correction is open (its id), act = which
 // correction, veh / draft / odo / edit = the in-row choices (the Not counted
 // panel's pattern).
@@ -8823,7 +8827,7 @@ function renderPendingReview(){
   const card=document.getElementById('pendingReviewCard');if(!card)return;
   const r=reviewItems(state.reports),e=escapeHtml,a=escAttr,owner=isOwner();
   if(!r.pending.length&&!r.done.length){card.classList.add('hidden');card.innerHTML='';return;}
-  const who=id=>id?(_profileNames[id]||'name not available'):'unknown';
+  const who=profileName; // D-2b: the one names cache
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
   const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   const fmtKm=n=>Number(n).toLocaleString('en-US');
@@ -9112,7 +9116,7 @@ async function syncFuelMonths(){
 // itself and its warning are kept; the odometer_readings trigger writes the
 // Change log entry). The Clear button shows only when the database has the
 // column (Greg's 7-4b SQL): the row then carries the key.
-let _dc={busy:false,err:'',names:{},gen:0};
+let _dc={busy:false,err:'',gen:0};
 // B7 (7-4b2): redraw everything that shows driver readings to check — the
 // Attention banner and the list if it is open. Called after Approve / Flag /
 // Delete / Clear in this tab and by the 10-second poll (changes from other tabs).
@@ -9147,17 +9151,13 @@ async function syncFlaggedReadings(){
   return changed;
 }
 async function openDriverChecks(){
-  _dc={busy:false,err:'',names:{},gen:_dc.gen+1};
-  const gen=_dc.gen;
+  _dc={busy:false,err:'',gen:_dc.gen+1};
   document.getElementById('driverCheckModal').style.display='flex';
   const list=document.getElementById('dcList');
   if(!list.__dcClick){list.addEventListener('click',ev=>{const b=ev.target?.closest?.('[data-dc]');if(b&&!_dc.busy)clearDriverCheck(b.dataset.id);});list.__dcClick=true;}
   renderDriverChecks();
-  try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
-    if(gen!==_dc.gen)return;
-    if(res.ok){const p=await res.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_dc.names[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});renderDriverChecks();}
-  }catch(err){console.warn('[FleetDesk] driver checks: names not read:',err);}
+  // D-2b: the list shows driver names from the readings, never a login name —
+  // its own profiles read (never used by renderDriverChecks) is gone.
 }
 function closeDriverChecks(){document.getElementById('driverCheckModal').style.display='none';_dc.gen++;}
 function renderDriverChecks(){
