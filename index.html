@@ -891,6 +891,54 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .tx-table tr.fx-row .up-mconf .pa-btns { margin-top:6px; }
 /* CPK fuel fix B7 (7-4e): "Fuel without km" card (a button) + the CPK lists */
 .stat-card-btn { font-family:var(--font); text-align:left; cursor:pointer; width:100%; }
+/* FUEL CHECKS PAGE (design build D-2, board Review2): four tiles, white panels
+   with a title + grey note, to-do rows with a numbered orange chip, ONE button
+   + ⋯ for the other choices, green ✓ when nothing waits, short Done lines. */
+.fc-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+.fc-tile { display:flex; flex-direction:column; gap:6px; padding:18px 20px; border-radius:var(--radius); background:#fff; border:none; text-align:left; cursor:pointer; box-shadow:var(--shadow-lg); font-family:var(--font); color:var(--text); }
+.fc-tile-l { font-size:15px; font-weight:700; color:var(--text2); }
+.fc-tile-v { font-size:28px; font-weight:800; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; }
+.fc-tile-v.warn { color:var(--amber); }
+.fc-tile-v.ok { color:var(--green); }
+.fc-tile-s { font-size:13px; font-weight:600; color:var(--text3); }
+.fc-panel { background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:0 22px 14px; margin-bottom:18px; }
+.fc-head { display:flex; align-items:baseline; justify-content:space-between; gap:20px; padding:18px 0 6px; flex-wrap:wrap; }
+.fc-title { font-size:18px; font-weight:800; color:var(--text); }
+.fc-note { font-size:13px; font-weight:600; color:var(--text3); }
+.fc-empty { display:flex; align-items:center; gap:12px; padding:12px 0 6px; font-size:15px; font-weight:800; color:var(--green); }
+.fc-chip { min-width:38px; height:38px; padding:0 8px; border-radius:12px; background:var(--amber-light); color:var(--amber); font-size:16px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; font-variant-numeric:tabular-nums; }
+.fc-chip.fc-ok { background:var(--green-light); color:var(--green); }
+.fc-chip.fc-grey { background:#EEF1F5; color:var(--text2); }
+.fc-row { border:none; border-bottom:1px solid #EEF2F7; border-radius:0; padding:14px 0; margin:0; align-items:center; gap:14px; font-size:13px; }
+.fc-row > div { flex:1; min-width:0; } /* the text takes the room between the chip and the buttons */
+.fc-row > div:last-child:not(:first-child) { flex:0 0 auto; }
+.fc-row .pa-main { font-size:15px; font-weight:800; }
+.fc-row .pa-sub { font-size:13px; font-weight:600; color:var(--text2); }
+.fc-acts { position:relative; margin-top:0; align-items:center; flex-shrink:0; }
+.fc-more { width:36px; height:36px; border-radius:9px; border:1px solid #E3E9F1; background:#fff; color:var(--text3); font-family:var(--font); font-size:18px; font-weight:800; line-height:1; cursor:pointer; }
+.fc-more:hover { border-color:var(--accent); color:var(--accent); }
+.fc-menu { display:none; position:absolute; right:0; top:40px; min-width:200px; background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); padding:6px; z-index:20; flex-direction:column; gap:4px; }
+.fc-menu.open { display:flex; }
+.fc-menu .pa-btn { border:none; text-align:left; }
+.fc-done { background:#F6F8FB; border:none; border-radius:12px; padding:10px 14px; margin:6px 0; align-items:center; gap:12px; }
+.fc-done .pa-main { font-size:14px; font-weight:700; }
+.fc-res { display:flex; flex-direction:column; align-items:flex-end; gap:1px; font-size:13px; font-weight:700; color:var(--text); text-align:right; flex-shrink:0; }
+.fc-time { font-size:11px; font-weight:600; color:var(--text3); }
+.fc-chev { border:none; background:none; font-size:18px; font-weight:700; color:var(--text3); cursor:pointer; padding:0 4px; font-family:var(--font); }
+.fc-st-pending { color:var(--amber); }
+.fc-st-confirmed { color:var(--green); }
+.fc-st-corrected { color:var(--accent); }
+.fc-st-excluded, .fc-st-kept { color:var(--text); }
+.fc-by { font-size:13px; font-weight:600; color:var(--text2); }
+.fc-td-act { text-align:right; white-space:nowrap; }
+.fc-td-act .fc-acts { justify-content:flex-end; }
+.nc-group { cursor:pointer; }
+.nc-entries { padding:0 0 8px 18px; margin:0 0 8px 18px; border-left:2px solid #EEF2F7; }
+.nc-entries .pa-row { margin-top:8px; }
+.nc-group .pa-main { overflow-wrap:anywhere; }
+.band-back { background:none; border:none; padding:0; font-family:var(--font); font-size:14px; font-weight:700; color:#A9C8EE; cursor:pointer; }
+.band-back:hover { color:#fff; }
+#fcLine .nc-line, #cpkListsLink .nc-line { margin:0 0 14px; }
 .cpk-lists { margin-top:20px; }
 .cpk-lists .pa-h { margin-top:18px; }
 .cpk-lists .pa-h:first-child { margin-top:0; }
@@ -1409,6 +1457,20 @@ input[type=file] { display: none; }
   .band-month { height:32px; font-size:13px; }
   .band-more { width:32px; height:32px; font-size:16px; }
   .notif-panel { top:62px; }
+  /* D-2 Fuel checks on a phone (Phone2 rules): 2×2 tiles, two-line rows, the
+     ⋯ choices under the row, nothing sideways. */
+  .fc-tiles { grid-template-columns:1fr 1fr; gap:10px; }
+  .fc-tile { padding:12px; gap:4px; }
+  .fc-tile-v { font-size:20px; }
+  .fc-panel { padding:0 14px 12px; }
+  .fc-row { flex-direction:row; flex-wrap:wrap; gap:10px; padding:12px 0; } /* the modal-era .pa-row column rule above does not apply to page rows */
+  .fc-row > div { flex:1 1 60%; }
+  .fc-row .pa-main { font-size:14px; }
+  .fc-acts, .fc-res, .fc-row > div:last-child:not(:first-child) { flex:0 0 100%; }
+  .fc-acts { justify-content:flex-start; }
+  .fc-res { align-items:flex-start; text-align:left; flex-direction:row; flex-wrap:wrap; gap:6px; }
+  .fc-menu { position:static; width:100%; box-shadow:none; margin-top:6px; }
+  .nc-entries { margin-left:6px; padding-left:8px; }
 
   /* Toolbar rows: .section-actions had no flex-wrap, so the Vehicle Blocks
      (580px) and Disc Renewal (689px) toolbars widened the page. Wrap them. */
@@ -1697,8 +1759,9 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="tab-panel active" id="tab-overview">
       <div id="mgrActivity" class="ma-card hidden" data-role="owner"></div>
       <div id="alertBanner" class="hidden"></div>
-      <div id="notCountedLine" class="hidden"></div>
-      <div id="pendingReviewCard" class="ma-card pr-card hidden"></div>
+      <!-- D-2: one line to the Fuel checks page (the Pending review card and the
+           Not counted line live there now) -->
+      <div id="fcLine" class="hidden"></div>
       <div class="stats-grid" id="statsGrid"></div>
     </div>
 
@@ -1720,7 +1783,23 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div id="cpkModeNote" class="hidden" style="font-size:12px;color:var(--text3);margin:0 0 14px;">Fuel, maintenance and tyres</div>
       <div class="stats-grid" id="cpkCards"></div>
       <div class="vehicles-table-wrap" id="cpkTableWrap"></div>
-      <div class="cpk-lists" id="cpkLists"></div>
+      <!-- D-2: the lists moved to the Fuel checks page; one line leads there -->
+      <div id="cpkListsLink" class="hidden"></div>
+    </div>
+
+    <!-- FUEL CHECKS (design build D-2, board Review2): not a menu item — opened
+         from Cost per km and Overview, #fuelchecks in the address. The four
+         lists in one place: Pending review (+ Done this month), Readings to
+         check, Decided readings, Not counted. renderFuelChecks() draws it;
+         the data and the writes are the same functions as before. -->
+    <div class="tab-panel" id="tab-fuelchecks">
+      <div class="fc-tiles" id="fcTiles"></div>
+      <section class="fc-panel" id="fcPending"><div id="pendingReviewCard" class="pr-card"></div></section>
+      <div id="cpkLists"></div>
+      <section class="fc-panel" id="fcNotCounted">
+        <div class="fc-head"><span class="fc-title" id="ncTitleText">Not counted</span><span class="fc-note" id="ncIntro"></span></div>
+        <div id="ncList"></div>
+      </section>
     </div>
 
     <!-- TAB: PERFORMANCE -->
@@ -2379,6 +2458,7 @@ async function showDashboard(){
   profileReady=loadMyProfile(); // role + name; not awaited here — write controls stay hidden until applyRoleUI() runs; automatic writes await it
   recomputeAllStats();
   renderDashboard();          // fast paint from the local cache
+  if(location.hash==='#fuelchecks')switchDashTab('fuelchecks'); // D-2: reload / bookmark of the Fuel checks page
   syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
   fetchSubmissions().then(()=>startRealtimeListener());
@@ -3186,10 +3266,15 @@ async function saveAccountPassword(){
 }
 
 let currentDashTab='overview';
+// D-2: 'fuelchecks' is a page under Cost per km (no menu item): the menu keeps
+// Cost per km lit, the address carries #fuelchecks (reload, Back, bookmark).
+function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab;}
 function switchDashTab(tab){
   currentDashTab=tab;
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
-  menuSetActive(tab);renderBand(); // D-1: the left menu and the band follow the page
+  menuSetActive(menuTabOf(tab));renderBand(); // D-1: the left menu and the band follow the page
+  if(tab==='fuelchecks'){renderFuelChecks();if(location.hash!=='#fuelchecks')location.hash='fuelchecks';}
+  else if(location.hash==='#fuelchecks')history.replaceState(null,'',location.pathname+location.search);
   if(tab==='overview')fetchManagerActivity();
   if(tab==='cpk')renderCpkTab();
   if(tab==='drivers')renderDriversTab();
@@ -3229,7 +3314,7 @@ function switchRepSub(sub,force){
 //   Maintenance = red flags, known once the Maintenance page has loaded them.
 //   Drivers ("no reading this week") needs a query of its own → not shown.
 const MENU_ITEMS=[['overview','Overview'],['cpk','Cost per km'],['performance','Performance'],['vehicles','Vehicles'],['drivers','Drivers'],['maint','Maintenance'],['reports','Reports']];
-const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Performance',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports'};
+const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Performance',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports',fuelchecks:'Fuel checks'};
 let _bandLine=''; // the Overview quiet line (the old strip's figures), set by renderDashboard
 function menuCounts(){
   const c={};
@@ -3249,7 +3334,7 @@ function menuCounts(){
 function renderMenu(){
   const el=document.getElementById('menuItems');if(!el)return;
   const c=menuCounts();
-  el.innerHTML=MENU_ITEMS.map(([t,l])=>{const n=c[t]||0;return`<button type="button" class="sm-item${t===currentDashTab?' active':''}" data-tab="${t}" onclick="menuGo('${t}')"><span class="sm-dot"></span>${l}${n>0?`<span class="sm-count">${n>99?'99+':n}</span>`:''}</button>`;}).join('');
+  el.innerHTML=MENU_ITEMS.map(([t,l])=>{const n=c[t]||0;return`<button type="button" class="sm-item${t===menuTabOf(currentDashTab)?' active':''}" data-tab="${t}" onclick="menuGo('${t}')"><span class="sm-dot"></span>${l}${n>0?`<span class="sm-count">${n>99?'99+':n}</span>`:''}</button>`;}).join('');
 }
 function menuSetActive(tab){document.querySelectorAll('#menuItems .sm-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
 function menuGo(tab){closeDrawer();switchDashTab(tab);window.scrollTo({top:0,behavior:'smooth'});}
@@ -3258,6 +3343,9 @@ function renderBand(){
   const readingsOnly=!hasRep&&hasApprovedReadings();
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
   set('bandTitle',BAND_TITLE[t]||'');
+  // D-2: the Fuel checks page shows "← Cost per km" in the company slot (board Review2)
+  const co=document.getElementById('bandCompany');
+  if(co){if(t==='fuelchecks')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'cpk\')">← Cost per km</button>';else co.textContent=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'';}
   let period='';
   if(t!=='reports'){ // Reports: the period is picked in Set up (decided)
     if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
@@ -3265,7 +3353,8 @@ function renderBand(){
     else if(readingsOnly)period='Driver readings';
   }
   set('bandPeriod',period);
-  const lines={overview:_bandLine,cpk:hasRep?('Fuel cost per km · '+(cpkScope==='overall'?'all periods':'this period')):'',performance:'How the fleet did this period',vehicles:'Disc & Compliance · Vehicle Blocks · Tyres',drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email'};
+  const lines={overview:_bandLine,cpk:hasRep?('Fuel cost per km · '+(cpkScope==='overall'?'all periods':'this period')):'',performance:'How the fleet did this period',vehicles:'Disc & Compliance · Vehicle Blocks · Tyres',drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
+    fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`};
   set('bandLine',lines[t]||'');
   // Period switch (decision 2): Month and All time live, the other two "later".
   // All time = the CPK page's Overall scope; no other page has an all-time view yet.
@@ -3273,7 +3362,7 @@ function renderBand(){
   if(sw){
     const allOn=t==='cpk'&&hasRep,cur=(t==='cpk'&&cpkScope==='overall')?'all':'month';
     sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
-    sw.classList.toggle('hidden',!hasRep||t==='reports');
+    sw.classList.toggle('hidden',!hasRep||t==='reports'||t==='fuelchecks'); // D-2: the page follows the month picker only
   }
   const mp=document.getElementById('monthPicker');
   if(mp){
@@ -6690,8 +6779,9 @@ function renderDashboard(){
   const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue);
   const highSpend=r.vehicles.filter(v=>v.isHighSpend);
   renderAlertBanner();
-  renderNotCountedLine(); // B7 (7-3)
-  renderPendingReview();  // B7 (7-4c)
+  // D-2: the Fuel checks page (Pending review, the lists, Not counted) and the
+  // Overview line that leads to it — drawn on every dashboard draw.
+  const _fc=fcCounts();renderFcLine(_fc);renderFuelChecks(_fc);
 
   const totalSpend=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
   const totalLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
@@ -7608,7 +7698,8 @@ async function renderCpkTab(){
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${
     sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong>${alsoPrintedHtml(r.alsoPrinted)}</td><td class="cpk-num">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
   }</tbody></table>`;
-  renderCpkLists(lists);
+  renderCpkListsLink(lists); // D-2: the lists live on the Fuel checks page; one line leads there
+  renderFuelChecks();
 }
 
 // \u2500\u2500 CPK LISTS (CPK fuel fix B7 7-4e) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -7669,8 +7760,84 @@ function cpkListItems(rows){
   out.toCheck.sort(byDate);out.excluded.sort(byDate);out.gap.sort(byDate);
   return out;
 }
-let _cl={busy:'',err:'',errKey:'',ask:'',draft:'',gapOpen:false};
-function cpkScrollLists(){document.getElementById('cpkLists')?.scrollIntoView({behavior:'smooth',block:'start'});}
+let _cl={busy:'',err:'',errKey:'',ask:'',act:'',draft:'',gapOpen:false,menu:''}; // D-2: act = decide | edit (the open ask), menu = the Decided row whose ⋯ is open
+// ── FUEL CHECKS PAGE (design build D-2, board Review2) ──────────────────────
+// One page for the four lists. Nothing here computes or writes anything new:
+// reviewItems / cpkListItems / ncEntries supply the numbers, the same
+// confirmReview / correctReview / decideSavedReading / restoreNotCounted write.
+// The page follows the month picker (period scope); cpkScope is the CPK page's.
+function fcLists(){const keep=cpkScope;cpkScope='period';try{return cpkListItems(cpkRows());}finally{cpkScope=keep;}}
+function fcCounts(){
+  const hasRep=state.reports.length>0;
+  const lists=hasRep?fcLists():{toCheck:[],excluded:[],gap:[],card:{amount:0,n:0}};
+  return{pending:reviewItems(state.reports).pending.length,toCheck:lists.toCheck.length,lists};
+}
+function renderFuelChecks(c){
+  if(!document.getElementById('tab-fuelchecks'))return;
+  c=c||fcCounts();
+  // The names (D-2b) arrive once per login; the whole page redraws when they do
+  if(!_profileNamesState)fetchProfileNames().then(()=>renderFuelChecks());
+  renderFcTiles(c);
+  renderPendingReview();
+  const keep=cpkScope;cpkScope='period';try{renderCpkLists(c.lists);}finally{cpkScope=keep;}
+  renderFcNotCounted();
+}
+// The four tiles = jump links; green ✓ when nothing waits (never a red 0).
+function renderFcTiles(c){
+  const el=document.getElementById('fcTiles');if(!el)return;
+  const rep=state.reports[activeReportIndex],open=rep?ncOpenEntries(rep):[];
+  const ncAmt=open.reduce((s,x)=>s+(Number(x.fill?x.fill.amount:x.fee.amount)||0),0);
+  const tile=(to,label,value,cls,sub)=>`<button type="button" class="fc-tile" onclick="fcJump('${to}')"><span class="fc-tile-l">${label}</span><span class="fc-tile-v ${cls}">${value}</span><span class="fc-tile-s">${escapeHtml(sub)}</span></button>`;
+  const mgr=PROFILE.role==='manager';
+  el.innerHTML=
+    tile('fcPending','Pending review',c.pending?String(c.pending):'✓ None',c.pending?'warn':'ok',c.pending?(mgr?'Waiting for the owner':'To confirm'):'Nothing waiting')+
+    tile('fcChecks','Readings to check',c.toCheck?String(c.toCheck):'✓ None',c.toCheck?'warn':'ok',c.toCheck?'To decide':'All readings fit')+
+    tile('fcDecided','Decided readings',String(c.lists.excluded.length),'','Excluded or corrected')+
+    tile('fcNotCounted','Not counted',open.length?fmtRand(ncAmt):'✓ None',open.length?'':'ok',open.length?`${open.length} to restore`:'Nothing kept out');
+}
+function fcJump(id){document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});}
+// Overview: one line to the page ("2 decisions waiting · 1 reading to check ·
+// 3 fills not counted · R6,029.30 → Fuel checks"); hidden when nothing waits.
+function renderFcLine(c){
+  const el=document.getElementById('fcLine');if(!el)return;
+  const nc=notCountedLineText(state.reports[activeReportIndex]);
+  const parts=[c.pending?`${c.pending} decision${c.pending===1?'':'s'} waiting`:'',c.toCheck?`${c.toCheck} reading${c.toCheck===1?'':'s'} to check`:'',nc].filter(Boolean);
+  if(!parts.length){el.classList.add('hidden');el.innerHTML='';return;}
+  el.innerHTML=`<button type="button" class="nc-line" onclick="openFuelChecks()">${svgIcon('list')}${escapeHtml(parts.join(' · ')+' → Fuel checks')}</button>`;
+  el.classList.remove('hidden');
+}
+function openFuelChecks(){switchDashTab('fuelchecks');window.scrollTo({top:0,behavior:'smooth'});}
+// A Decided row's ⋯: the fill on its vehicle card — with the card's own
+// "Correct reading" box open (the existing owner flow, correctSavedReading).
+function fcOpenFill(x,fix){
+  const idx=state.reports.findIndex(r=>reportPeriod(r)===x.period);if(idx<0)return;
+  if(idx!==activeReportIndex)switchReport(idx);
+  const s=document.getElementById('searchInput');
+  if(s&&s.value){s.value='';filterVehicles();}
+  switchDashTab('vehicles');switchVehSub('blocks');
+  const el=document.getElementById('vc-'+plateDomId(x.plate));if(!el)return;
+  el.classList.add('open');
+  if(fix&&isOwner()){
+    const rep=state.reports[idx],loc=findSavedFill(rep,x.plate,x.fk,0);
+    if(loc&&!fxWaiting(loc.fill)){const info={period:x.period,plate:loc.v.plate,fk:x.fk,n:0,id:fxId(x.period,loc.v.plate,0,x.fk)};fxReset();_fx.info=info;_fx.sig=fxSig(loc);_fx.ask=info.id;_fx.draft='';_fx.err='';_fx.errKey='';fxRedraw();document.getElementById(el.id)?.classList.add('open');}
+  }
+  const rows=[...el.querySelectorAll('tr[data-fk]')].filter(tr=>tr.dataset.fk===x.fk);
+  (rows[0]||el).scrollIntoView({behavior:'smooth',block:'center'});
+}
+// Back / forward / a pasted #fuelchecks address
+window.addEventListener('hashchange',()=>{
+  if(document.getElementById('appContent')?.classList.contains('hidden'))return;
+  if(location.hash==='#fuelchecks'&&currentDashTab!=='fuelchecks')switchDashTab('fuelchecks');
+  else if(location.hash!=='#fuelchecks'&&currentDashTab==='fuelchecks')switchDashTab('cpk');
+});
+// The "Fuel without km" card and the CPK page's line open the Fuel checks page at its lists.
+function cpkScrollLists(){if(currentDashTab!=='fuelchecks')switchDashTab('fuelchecks');document.getElementById('cpkLists')?.scrollIntoView({behavior:'smooth',block:'start'});}
+function renderCpkListsLink(lists){
+  const el=document.getElementById('cpkListsLink');if(!el)return;
+  const n=lists.toCheck.length,d=lists.excluded.length;
+  el.innerHTML=`<button type="button" class="nc-line" onclick="cpkScrollLists()">${svgIcon('list')}${escapeHtml(`${n} reading${n===1?'':'s'} to check · ${d} decided reading${d===1?'':'s'} · Fuel checks →`)}</button>`;
+  el.classList.remove('hidden');
+}
 function renderCpkLists(lists){
   const el=document.getElementById('cpkLists');if(!el)return;
   const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
@@ -7681,66 +7848,81 @@ function renderCpkLists(lists){
   const idOf=i=>i.period+'|'+i.plate+'|'+i.fk;
   const btn=(act,label,id,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-cl="${act}" data-id="${a(id)}"${_cl.busy||dirty.includes(id.split('|')[0])?' disabled':''}>${e(label)}</button>`;
   let month='';const head=i=>{if(!all||i.period===month)return'';month=i.period;return`<div class="pa-h">${e(monthLabel(month))}</div>`;};
-  // 1. Readings to check.
-  let html=`<div class="pa-h">Readings to check (${lists.toCheck.length})</div>`;
-  if(!lists.toCheck.length)html+='<div class="pa-note">Nothing to check.</div>';
+  // D-2 (board Review2): two white panels. 1. Readings to check \u2014 to-do rows,
+  // ONE "Decide" button that opens the three existing choices under the row.
+  const n1=lists.toCheck.length;
+  let html=`<div class="fc-panel" id="fcChecks"><div class="fc-head"><span class="fc-title">Readings to check (${n1})</span><span class="fc-note">No km until you decide \u00b7 money still counted</span></div>`;
+  if(!n1)html+='<div class="fc-empty"><span class="fc-chip fc-ok">\u2713</span>None waiting</div>';
   month='';
-  lists.toCheck.forEach(i=>{
+  lists.toCheck.forEach((i,ix)=>{
     const id=idOf(i),asking=owner&&_cl.ask===id,err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
-    const right=owner&&!asking?`<div class="pa-btns">${btn('exclude','Exclude reading',id)}${btn('edit','Correct reading',id)}${btn('keep','Keep as printed',id)}</div>`:'';
-    const ask=asking?`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`:err;
-    html+=head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub dc-why">${e(i.why)}</div>${ask}</div>${right}</div>`;
+    const right=owner&&!asking?`<div class="pa-btns fc-acts">${btn('decide','Decide',id,true)}</div>`:'';
+    const ask=!asking?err:_cl.act==='edit'
+      ?`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`
+      :`<div class="up-mconf">${e('What should happen to this reading?')}<div class="pa-btns">${btn('exclude','Exclude reading',id)}${btn('edit','Correct reading',id)}${btn('keep','Keep as printed',id)}${btn('cancel','Cancel',id)}</div>${err}</div>`;
+    html+=head(i)+`<div class="pa-row fc-row"><span class="fc-chip">${ix+1}</span><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub dc-why">${e(i.why)}</div>${ask}</div>${right}</div>`;
   });
-  // 2. Decided readings (D-0 wording).
-  html+=`<div class="pa-h">Decided readings (${lists.excluded.length})</div>`;
-  if(!lists.excluded.length)html+='<div class="pa-note">No reading has been excluded or corrected.</div>';
+  // The gap line (rule 2) as the panel's footer link + its list.
+  if(lists.gap.length){
+    const n=lists.gap.length;
+    html+=`<div><button type="button" class="cpk-gap" data-cl="gap" data-id="">${svgIcon('list')}${e(`${n} reading${n===1?' has':'s have'} no other fill within ${CPK_MAX_GAP_DAYS} days, so no km is counted for ${n===1?'it':'them'} \u00b7 ${_cl.gapOpen?'Hide list':'View list'}`)}</button></div>`;
+    if(_cl.gapOpen){month='';html+='<div style="margin-top:8px">'+lists.gap.map(i=>head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub">${e(i.why)}</div></div></div>`).join('')+'</div>';}
+  }
+  html+='</div>';
+  // 2. Decided readings (D-0 wording): a table \u2014 Status as a coloured word, a By
+  // column, Confirm on a manager's pending one, else \u22ef (Correct reading on the
+  // vehicle card, Open fill).
+  const n2=lists.excluded.length;
+  html+=`<div class="fc-panel" id="fcDecided"><div class="fc-head"><span class="fc-title">Decided readings (${n2})</span><span class="fc-note">Excluded or corrected \u00b7 money still counted \u00b7 original kept</span></div>`;
+  if(!n2)html+='<div class="pa-note">No reading has been excluded or corrected.</div>';
   else{
     month='';
     const status=i=>i.st==='pending'?'Pending review':i.st==='confirmed'?'Confirmed':i.st==='corrected'?`Corrected \u00b7 ${fmtKm(i.fill.odometer)} km`:i.st==='kept'?'Kept as printed':'Excluded';
     const sub=i=>{const c=i.choice,o=reviewOrigin(c);const by=c.review==='corrected'&&o&&o!==c?`by ${who(o.by)} \u00b7 corrected by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:c.review==='confirmed'?`by ${who(c.by)} \u00b7 confirmed by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:`by ${who(c.by)}${c.at?' \u00b7 '+when(c.at):''}`;return by;};
     const rowsHtml=lists.excluded.map(i=>{
       const id=idOf(i),err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
-      return(all&&i.period!==month?(month=i.period,`<tr><td colspan="5" class="pa-h" style="padding-top:12px">${e(monthLabel(month))}</td></tr>`):'')+
-        `<tr><td class="vtd-plate">${e(busOf(i.plate))}</td><td>${e(fmtTxDate(i.fill.date))}</td><td class="vtd-num cpk-num">${e(fmtKm(i.fill.odometerAsRead??i.fill.odometer))}</td><td><strong>${e(status(i))}</strong><div class="pa-sub">${e(sub(i))}</div>${err}</td><td>${owner&&i.st==='pending'?btn('confirm','Confirm exclusion',id,true):''}</td></tr>`;
+      const act=!owner?'':i.st==='pending'?btn('confirm','Confirm exclusion',id,true)
+        :`<div class="pa-btns fc-acts"><button type="button" class="fc-more" data-cl="more" data-id="${a(id)}" aria-label="More: correct reading, open fill">\u22ef</button><div class="fc-menu${_cl.menu===id?' open':''}">${btn('fix','Correct reading',id)}${btn('open','Open fill',id)}</div></div>`;
+      return(all&&i.period!==month?(month=i.period,`<tr><td colspan="6" class="pa-h" style="padding-top:12px">${e(monthLabel(month))}</td></tr>`):'')+
+        `<tr><td class="vtd-plate">${e(busOf(i.plate))}</td><td>${e(fmtTxDate(i.fill.date))}</td><td class="vtd-num cpk-num">${e(fmtKm(i.fill.odometerAsRead??i.fill.odometer))}</td><td><strong class="fc-st fc-st-${e(i.st)}">${e(status(i))}</strong>${err}</td><td class="fc-by">${e(sub(i))}</td><td class="fc-td-act">${act}</td></tr>`;
     }).join('');
-    html+=`<div class="vehicles-table-wrap"><table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Date</th><th class="vtd-num">Printed km</th><th>Status</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+    html+=`<div class="vehicles-table-wrap"><table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Date</th><th class="vtd-num">Printed km</th><th>Status</th><th>By</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
   }
-  // 3. The gap line + its list.
-  if(lists.gap.length){
-    const n=lists.gap.length;
-    html+=`<div><button type="button" class="cpk-gap" data-cl="gap" data-id="">${svgIcon('list')}${e(`${n} reading${n===1?' has':'s have'} no other fill within ${CPK_MAX_GAP_DAYS} days, so no km is counted for ${n===1?'it':'them'} \u00b7 ${_cl.gapOpen?'Hide list':'View list'}`)}</button></div>`;
-    if(_cl.gapOpen){month='';html+='<div style="margin-top:8px">'+lists.gap.map(i=>head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub">${e(i.why)}</div></div></div>`).join('')+'</div>';}
-  }
+  html+='</div>';
   el.innerHTML=html;
   if(!el.__clClick){
     el.addEventListener('click',cpkListsClick);
     el.addEventListener('input',ev=>{if(ev.target?.dataset?.clinput!=null)_cl.draft=ev.target.value;});
     el.__clClick=true;
   }
-  if(!_profileNamesState)fetchProfileNames().then(()=>renderCpkTab());
+  if(!_profileNamesState)fetchProfileNames().then(()=>renderFuelChecks());
 }
 function cpkListsClick(ev){
   const b=ev.target?.closest?.('[data-cl]');if(!b||_cl.busy)return;
   const act=b.dataset.cl,id=b.dataset.id;
-  if(act==='gap'){_cl.gapOpen=!_cl.gapOpen;renderCpkTab();return;}
+  if(act==='gap'){_cl.gapOpen=!_cl.gapOpen;renderFuelChecks();return;}
   if(!isOwner())return;
-  const lists=cpkListItems(cpkRows());
+  const lists=fcLists();
   const find=list=>list.find(i=>i.period+'|'+i.plate+'|'+i.fk===id);
   if(act==='confirm'){
     const x=find(lists.excluded);if(!x)return;
     const it=reviewItems(state.reports).pending.find(i=>i.kind==='odo'&&i.period===x.period&&i.fk===x.fk&&samePlate(i.plate,x.plate));
-    if(it)confirmReview(it).then(()=>renderCpkTab());
+    if(it)confirmReview(it).then(()=>renderFuelChecks());
     return;
   }
+  // D-2: the Decided row's \u22ef \u2014 the existing choices, on the vehicle card
+  if(act==='more'){_cl.menu=_cl.menu===id?'':id;renderFuelChecks();return;}
+  if(act==='fix'||act==='open'){const x=find(lists.excluded);if(x)fcOpenFill(x,act==='fix');return;}
   const i=find(lists.toCheck);if(!i)return;
-  if(act==='edit'){_cl.ask=id;_cl.draft='';_cl.err='';_cl.errKey='';}
-  else if(act==='cancel'){_cl.ask='';_cl.draft='';_cl.err='';_cl.errKey='';}
+  if(act==='decide'){_cl.ask=id;_cl.act='decide';_cl.draft='';_cl.err='';_cl.errKey='';}
+  else if(act==='edit'){_cl.ask=id;_cl.act='edit';_cl.draft='';_cl.err='';_cl.errKey='';}
+  else if(act==='cancel'){_cl.ask='';_cl.act='';_cl.draft='';_cl.err='';_cl.errKey='';}
   else if(act==='use'){const v=Math.round(Number(_cl.draft));
     if(!(v>0)||v>9999999){_cl.err='Type the reading in km (numbers only).';_cl.errKey=id;}
     else{decideSavedReading(i,{act:'km',value:v});return;}}
   else if(act==='exclude'){decideSavedReading(i,{act:'exclude'});return;}
   else if(act==='keep'){decideSavedReading(i,{act:'keep'});return;}
-  renderCpkTab();
+  renderFuelChecks();
 }
 // The saved fill behind a list item: the vehicle (6-11: any saved plate of
 // that vehicle) and the first undecided fill with that row key.
@@ -8399,7 +8581,7 @@ function paClick(ev){
 // the month is read fresh from the database, changed there, and written back
 // only if nobody changed it in between (updated_at); the fuel_reports trigger
 // writes the Change log entry.
-let _nc={period:'',ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',gen:0};
+let _nc={period:'',ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',gen:0,groups:new Set()}; // D-2: groups = the printed plates whose entries are open
 const NC_REASON={'not our vehicle':'Not our vehicle',duplicate:'Duplicate row'};
 function ncEntries(rep){return Array.isArray(rep?.notCounted)?rep.notCounted:[];}
 function ncOpenEntries(rep){return ncEntries(rep).filter(x=>x&&(x.fill||x.fee)&&!x.restored);} // B7 (7-4f): fee entries count too
@@ -8412,9 +8594,9 @@ function monthTie(rep){
   const stmt=c(rep.scheduleTotal);
   return{counted:counted/100,notCounted:notC/100,alreadySaved:0,statement:stmt/100,ok:counted+notC===stmt};
 }
-// Overview: "2 fills not counted · R4,000.00" / "1 admin fee not counted ·
-// R29.30" / "3 fills + 1 admin fee not counted · R6,029.30" under the
-// Attention banner (B7 7-4f: fee entries count too).
+// "2 fills not counted · R4,000.00" / "1 admin fee not counted · R29.30" /
+// "3 fills + 1 admin fee not counted · R6,029.30" — part of the Overview line
+// that leads to the Fuel checks page (D-2; B7 7-4f: fee entries count too).
 function notCountedLineText(rep){
   const all=ncEntries(rep).filter(x=>x&&(x.fill||x.fee)),open=ncOpenEntries(rep);
   if(!all.length)return'';
@@ -8424,20 +8606,16 @@ function notCountedLineText(rep){
   const parts=[nf?`${nf} fill${nf===1?'':'s'}`:'',na?`${na} admin fee${na===1?'':'s'}`:''].filter(Boolean);
   return`${parts.join(' + ')} not counted · ${fmtRand(amt)}`;
 }
-function renderNotCountedLine(){
-  const el=document.getElementById('notCountedLine');if(!el)return;
-  const text=notCountedLineText(state.reports[activeReportIndex]);
-  if(!text){el.classList.add('hidden');el.innerHTML='';return;}
-  el.innerHTML=`<button type="button" class="nc-line" onclick="openNotCounted()">${svgIcon('list')}${escapeHtml(text)}</button>`;
-  el.classList.remove('hidden');
-}
-// B7 (7-4f): refreshNotCounted (below, next to ncClick) redraws an open panel on the 3-second check.
-async function openNotCounted(){
-  const rep=state.reports[activeReportIndex];if(!rep)return;
-  _nc={period:reportPeriod(rep),ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',gen:_nc.gen+1};
-  const gen=_nc.gen;
-  document.getElementById('notCountedModal').style.display='flex';
-  const list=document.getElementById('ncList');
+// D-2: the Not counted panel is a section of the Fuel checks page. The month
+// shown is the panel's month: renderFcNotCounted (from renderFuelChecks)
+// resets the panel's state when the month changes; openNotCounted (the
+// Overview line, a Done line of a "Not our vehicle" fill) opens the page there.
+// B7 (7-4f): refreshNotCounted (below, next to ncClick) redraws it on the 3-second check.
+function renderFcNotCounted(){
+  const list=document.getElementById('ncList');if(!list)return;
+  const rep=state.reports[activeReportIndex];
+  const period=rep?reportPeriod(rep):'';
+  if(period!==_nc.period){_nc={period,ask:-1,veh:'',odo:null,edit:false,draft:'',busy:false,err:'',gen:_nc.gen+1,groups:new Set()};}
   if(!list.__ncClick){
     list.addEventListener('click',ncClick);
     list.addEventListener('change',ev=>{if(ev.target?.dataset?.ncveh==null)return;_nc.veh=ev.target.value;_nc.odo=null;_nc.edit=false;_nc.err='';renderNotCounted();});
@@ -8445,12 +8623,18 @@ async function openNotCounted(){
     list.__ncClick=true;
   }
   renderNotCounted();
+}
+async function openNotCounted(){
+  const rep=state.reports[activeReportIndex];if(!rep)return;
+  if(currentDashTab!=='fuelchecks')switchDashTab('fuelchecks');
+  renderFcNotCounted();
+  const gen=_nc.gen;
+  document.getElementById('fcNotCounted')?.scrollIntoView({behavior:'smooth',block:'start'});
   if(!_profileNamesState)await fetchProfileNames(); // D-2b: the one names cache (read once per login)
   if(gen!==_nc.gen)return;
   if(isOwner())await fetchFleetPlates(); // the vehicles a "not our vehicle" fill can go back on
   if(gen===_nc.gen)renderNotCounted();
 }
-function closeNotCounted(){document.getElementById('notCountedModal').style.display='none';_nc.gen++;_nc.ask=-1;}
 // Where a restored fill goes: a duplicate back on its own vehicle; a "not our
 // vehicle" fill on the vehicle its printed plate matches (Block 6 rules), else
 // the owner chooses one (or keeps it as printed). Then the same odometer check
@@ -8486,10 +8670,10 @@ function renderNotCounted(){
   // Names only (Greg 18 Oct); D-2b: from the one names cache, every role sees every name.
   const who=profileName;
   const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
-  document.getElementById('ncTitleText').textContent=`Not counted — ${monthLabel(_nc.period)}`;
+  document.getElementById('ncTitleText').textContent=`Not counted · ${monthLabel(_nc.period)}`;
   const tie=monthTie(rep);
   document.getElementById('ncIntro').innerHTML=`Kept out of this month's totals.${owner?' Restore one to count it again.':' Only the owner can restore one.'}`+
-    (tie?`<div class="nc-tie${tie.ok?'':' up-tie-bad'}">${e(tieOutText(tie))}</div>`:'');
+    (tie?`<div class="nc-tie${tie.ok?'':' up-tie-bad'}">${e(tieOutText(tie))}${tie.ok?' · ✓ Ties':''}</div>`:'');
   const btn=(act,label,k,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-nc="${act}"${k!=null?` data-k="${k}"`:''}${_nc.busy?' disabled':''}>${label}</button>`;
   const row=(x,k)=>{
     const f=x.fill||{},gone=!!x.restored,asking=owner&&_nc.ask===k&&!gone&&!!(x.fill||x.fee);
@@ -8530,12 +8714,31 @@ function renderNotCounted(){
       }
     }
     const act=owner&&!gone&&(x.fill||x.fee)&&!asking?`<div>${btn('ask','Restore',k)}</div>`:'';
-    return`<div class="pa-row${gone?' pa-gone':''}"><div>${html}</div>${act}</div>`;
+    return`<div class="pa-row nc-entry${gone?' pa-gone':''}"><div>${html}</div>${act}</div>`;
   };
   const all=ncEntries(rep);
+  // D-2 (board Review2): entries grouped by the plate printed on the statement
+  // ("HX04KKGP · 3 fills + 1 admin fee · R6,029.30", "No plate printed · …");
+  // a group opens its entries — each with its own Restore, exactly as before
+  // (no group write). A group whose entries are all restored reads ✓.
+  const gkey=x=>x.fill?plateKey(x.fill.plateAsRead||x.fill.plateRead||''):plateKey(x.plateAsRead||'');
+  const groups=[],gmap=new Map();
+  all.forEach((x,k)=>{if(!x||!(x.fill||x.fee))return;const key=gkey(x);let g=gmap.get(key);if(!g){g={key,items:[]};gmap.set(key,g);groups.push(g);}g.items.push({x,k});});
+  const group=g=>{
+    const open=g.items.filter(i=>!i.x.restored),nf=open.filter(i=>i.x.fill).length,na=open.length-nf;
+    const amt=open.reduce((s,i)=>s+(Number(i.x.fill?i.x.fill.amount:i.x.fee.amount)||0),0);
+    const isOpen=_nc.groups.has(g.key)||g.items.some(i=>i.k===_nc.ask);
+    const parts=[nf?`${nf} fill${nf===1?'':'s'}`:'',na?`${na} admin fee${na===1?'':'s'}`:''].filter(Boolean).join(' + ');
+    const title=open.length?`${g.key||'No plate printed'} · ${parts} · ${fmtRand(amt)}`:`${g.key||'No plate printed'} · ${g.items.length} restored`;
+    const reasons=[...new Set(g.items.map(i=>NC_REASON[i.x.reason]||String(i.x.reason||'')))].join(' · ');
+    const sub=open.length?(g.key&&g.items.some(i=>i.x.reason==='not our vehicle')?`${reasons} · printed on the statement · not on your vehicle list`:reasons):'All restored';
+    const label=isOpen?'Hide':owner&&open.length?'Restore to a vehicle':'Show';
+    return`<div class="pa-row fc-row nc-group${open.length?'':' pa-gone'}" data-nc="group" data-g="${a(g.key)}"><span class="fc-chip${open.length?' fc-grey':' fc-ok'}">${open.length||'✓'}</span><div><div class="pa-main">${e(title)}</div><div class="pa-sub">${e(sub)}</div></div><div><button type="button" class="pa-btn${label==='Restore to a vehicle'?' nc-btn-go':''}" data-nc="group" data-g="${a(g.key)}">${label}</button></div></div>`+
+      (isOpen?`<div class="nc-entries">${g.items.map(i=>row(i.x,i.k)).join('')}</div>`:'');
+  };
   // 7-4f-b: a half-made choice closed by a change in another window says so once.
   const notice=_nc.notice?`<div class="pa-err" role="alert">${e(_nc.notice)}</div>`:'';
-  list.innerHTML=notice+(!rep?'<div class="pa-note">This month is no longer here.</div>':all.length?all.map(row).join(''):'<div class="pa-note">Nothing is kept out of this month.</div>');
+  list.innerHTML=notice+(!rep?'<div class="pa-note">This month is no longer here.</div>':groups.length?groups.map(group).join(''):'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing kept out of this month</div>');
 }
 // 7-4f-b: the 3-second check redraws an open panel from the fresh month. A
 // half-made choice (the entry asked about, the vehicle picked, a typed km)
@@ -8543,7 +8746,7 @@ function renderNotCounted(){
 // changed in another window: then the choice closes and the panel says so.
 function ncAskSig(rep,k){const x=ncEntries(rep)[k];return x?stableJson(x):'';}
 function refreshNotCounted(){
-  if(document.getElementById('notCountedModal')?.style.display!=='flex')return;
+  if(currentDashTab!=='fuelchecks')return; // D-2: the panel is on the Fuel checks page
   if(_nc.ask>=0&&!_nc.busy){
     const rep=state.reports.find(r=>reportPeriod(r)===_nc.period);
     if(ncAskSig(rep,_nc.ask)!==_nc.askSig){_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.draft='';_nc.err='';_nc.notice='This entry changed in another window.';}
@@ -8553,6 +8756,7 @@ function refreshNotCounted(){
 function ncClick(ev){
   const b=ev.target?.closest?.('[data-nc]');if(!b||_nc.busy)return;
   const act=b.dataset.nc,k=Number(b.dataset.k);
+  if(act==='group'){const g=b.dataset.g||'';if(_nc.groups.has(g))_nc.groups.delete(g);else _nc.groups.add(g);renderNotCounted();return;} // D-2: open / close a printed-plate group
   if(act==='ask'){if(!isOwner())return;_nc.ask=k;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.draft='';_nc.err='';_nc.notice='';_nc.askSig=ncAskSig(state.reports.find(r=>reportPeriod(r)===_nc.period),k);}
   else if(act==='cancel'){_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;_nc.err='';_nc.notice='';}
   else if(act==='oex'){_nc.odo={how:'excluded'};_nc.err='';}
@@ -8821,12 +9025,11 @@ function profileName(id){return id?(_profileNames[id]||(_profileNamesOk?'a remov
 // B7 (7-4d): ask = the line whose correction is open (its id), act = which
 // correction, veh / draft / odo / edit = the in-row choices (the Not counted
 // panel's pattern).
-let _pr={busy:'',err:'',errKey:'',ask:'',act:'',veh:'',draft:'',odo:null,edit:false};
-function prReset(){_pr.ask='';_pr.act='';_pr.veh='';_pr.draft='';_pr.odo=null;_pr.edit=false;}
+let _pr={busy:'',err:'',errKey:'',ask:'',act:'',veh:'',draft:'',odo:null,edit:false,menu:''}; // D-2: menu = the row whose ⋯ is open
+function prReset(){_pr.ask='';_pr.act='';_pr.veh='';_pr.draft='';_pr.odo=null;_pr.edit=false;_pr.menu='';}
 function renderPendingReview(){
   const card=document.getElementById('pendingReviewCard');if(!card)return;
   const r=reviewItems(state.reports),e=escapeHtml,a=escAttr,owner=isOwner();
-  if(!r.pending.length&&!r.done.length){card.classList.add('hidden');card.innerHTML='';return;}
   const who=profileName; // D-2b: the one names cache
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
   const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
@@ -8834,15 +9037,21 @@ function renderPendingReview(){
   const dirty=loadDirtyPeriods();
   const lineBtn=i=>`<button type="button" class="pr-line" data-pr="go" data-id="${a(reviewItemId(i))}">${e(busOf(i.plate))} · ${e(fmtTxDate(i.fill.date))} · ${e(reviewWhat(i))}${i.status==='corrected'?' → Corrected to '+e(reviewFixText(i)):''}</button>`;
   const btn=(act,label,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-pr="${act}"${_pr.busy?' disabled':''}>${e(label)}</button>`;
-  let html=`<div class="ma-head"><div class="stat-label">${svgIcon('list','icon-lead')}Pending review</div><span class="ma-badge">${r.pending.length}</span></div>`;
-  if(!r.pending.length)html+='<div class="pa-note">Nothing is waiting for the owner.</div>';
-  let month='';
+  // D-2 (board Review2): the panel head with a grey note; an orange count only
+  // when something waits — nothing waiting = a green ✓, never a red 0.
+  const note=owner?'Managers’ decisions · original always kept':PROFILE.role==='manager'?'Your decisions · the owner confirms':'Managers’ decisions · the owner confirms';
+  let html=`<div class="fc-head"><span class="fc-title">Pending review${r.pending.length?` <span class="ma-badge">${r.pending.length}</span>`:''}</span><span class="fc-note">${e(note)}</span></div>`;
+  if(!r.pending.length)html+='<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing waiting</div>';
+  let month='',ix=0;
   r.pending.forEach(i=>{
     if(i.period!==month){month=i.period;html+=`<div class="pa-h">${e(monthLabel(month))}</div>`;}
     const lbl=reviewBtnLabel(i),fixes=reviewFixButtons(i),isDirty=dirty.includes(i.period),id=reviewItemId(i),f=i.fill,asking=owner&&_pr.ask===id;
     const off=_pr.busy||isDirty?' disabled':'';
-    const right=owner?(asking?'':`<div class="pa-btns">${lbl?`<button type="button" class="pa-btn nc-btn-go" data-pr="confirm" data-id="${a(id)}"${off}>${e(lbl)}</button>`:''}`+
-        fixes.map(x=>`<button type="button" class="pa-btn" data-pr="fix" data-act="${a(x.act)}" data-id="${a(id)}"${off}>${e(x.label)}</button>`).join('')+'</div>')
+    // ONE button per row (Confirm, else the first correction) + ⋯ for the rest (D-2)
+    const fixBtn=x=>`<button type="button" class="pa-btn" data-pr="fix" data-act="${a(x.act)}" data-id="${a(id)}"${off}>${e(x.label)}</button>`;
+    const primary=lbl?`<button type="button" class="pa-btn nc-btn-go" data-pr="confirm" data-id="${a(id)}"${off}>${e(lbl)}</button>`:fixes.length?fixBtn(fixes[0]):'';
+    const rest=lbl?fixes:fixes.slice(1);
+    const right=owner?(asking?'':`<div class="pa-btns fc-acts">${primary}${rest.length?`<button type="button" class="fc-more" data-pr="more" data-id="${a(id)}" aria-label="${a('More: '+rest.map(x=>x.label.toLowerCase()).join(', '))}">⋯</button><div class="fc-menu${_pr.menu===id?' open':''}">${rest.map(fixBtn).join('')}</div>`:''}</div>`)
       :'<div class="pr-status">Waiting for owner</div>';
     // B7 (7-4d): the open correction under its line (same checks and wording as the upload screen).
     let ask='';
@@ -8875,13 +9084,15 @@ function renderPendingReview(){
         }
       }
     }
-    html+=`<div class="pa-row"><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub">by ${e(who(i.by))}${i.at?' · '+e(when(i.at)):''}${isDirty&&owner?" · this month's changes haven't reached the cloud yet":''}`+
+    html+=`<div class="pa-row fc-row"><span class="fc-chip">${++ix}</span><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub">by ${e(who(i.by))}${i.at?' · '+e(when(i.at)):''}${isDirty&&owner?" · this month's changes haven't reached the cloud yet":''}`+
       (!asking&&_pr.errKey===id&&_pr.err?`<div class="pa-err">${e(_pr.err)}</div>`:'')+'</div>'+ask+'</div>'+right+'</div>';
   });
+  // D-2 (cosmetic 10 / audit 5): short Done lines — ✓ · the line · the result
+  // and who, with the time small on the right · › opens the fill (any role).
   if(r.done.length){
-    html+='<div class="pa-h">Done this month</div>'+r.done.map(i=>`<div class="pa-row pa-gone"><div><div class="pa-main">${lineBtn(i)}</div><div class="pa-sub nc-restored">${i.status==='corrected'
-      ?`by ${e(who(i.was?.by||''))} · corrected by ${e(who(i.reviewed?.by))} · ${e(when(i.reviewed?.at))}`
-      :`Confirmed by ${e(who(i.reviewed?.by))} · ${e(when(i.reviewed?.at))}`}</div></div>${!owner&&i.status==='corrected'?'<div class="pr-status">Corrected</div>':''}</div>`).join('');
+    html+='<div class="pa-h">Done this month</div>'+r.done.map(i=>`<div class="pa-row pa-gone fc-done"><span class="fc-chip fc-ok">✓</span><div><div class="pa-main">${lineBtn(i)}</div></div><div class="fc-res"><span>${i.status==='corrected'
+      ?`by ${e(who(i.was?.by||''))} · corrected by ${e(who(i.reviewed?.by))}`
+      :`Confirmed by ${e(who(i.reviewed?.by))}`}</span><span class="fc-time"> · ${e(when(i.reviewed?.at))}</span></div>${!owner&&i.status==='corrected'?'<div class="pr-status">Corrected</div>':''}<button type="button" class="fc-chev" data-pr="go" data-id="${a(reviewItemId(i))}" aria-label="Open this fill">›</button></div>`).join('');
   }
   card.innerHTML=html;card.classList.remove('hidden');
   if(!card.__prClick){
@@ -8900,6 +9111,7 @@ function prClick(ev){
   if(act==='go'){if(i)goToFill(i);return;}
   if(act==='confirm'){if(i)confirmReview(i);return;}
   if(!isOwner())return;
+  if(act==='more'){_pr.menu=_pr.menu===b.dataset.id?'':b.dataset.id;renderPendingReview();return;} // D-2: the row's ⋯
   if(act==='fix'){if(!i)return;prReset();_pr.ask=reviewItemId(i);_pr.act=b.dataset.act;_pr.err='';_pr.errKey='';}
   else if(act==='cancel'){prReset();_pr.err='';_pr.errKey='';}
   else if(act==='oex'){_pr.odo={how:'excluded'};_pr.err='';}
@@ -8912,10 +9124,10 @@ function prClick(ev){
     correctReview(i,plan);return;}
   renderPendingReview();
 }
-// Attention line -> the card on Overview.
+// Attention line -> the Pending review panel on the Fuel checks page (D-2).
 function goToPendingReview(){
-  switchDashTab('overview');
-  document.getElementById('pendingReviewCard')?.scrollIntoView({behavior:'smooth',block:'start'});
+  if(currentDashTab!=='fuelchecks')switchDashTab('fuelchecks');
+  document.getElementById('fcPending')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // A line -> that month, Vehicles → Vehicle Blocks, the vehicle's card opened,
 // the fill row(s) highlighted (the only screen with a row per fill).
@@ -8923,8 +9135,8 @@ function goToFill(i){
   const idx=state.reports.findIndex(r=>reportPeriod(r)===i.period);if(idx<0)return;
   console.info('[FleetDesk] pending review: opened',i.period,i.plate); // B7 (7-4d): period + plate only
   if(idx!==activeReportIndex)switchReport(idx);
-  // B7 (7-4d): a fill kept under Not counted ("Not our vehicle") lives in that panel.
-  if(i.nc){switchDashTab('overview');openNotCounted();return;}
+  // B7 (7-4d): a fill kept under Not counted ("Not our vehicle") lives in that panel (D-2: on the Fuel checks page).
+  if(i.nc){openNotCounted();return;}
   const s=document.getElementById('searchInput');
   if(s&&s.value){s.value='';filterVehicles();} // a search could hide the card
   switchDashTab('vehicles');switchVehSub('blocks');
@@ -13555,17 +13767,7 @@ initApp();
   </div>
 </div>
 
-<!-- NOT COUNTED MODAL (CPK fuel fix B7 7-3) — Change log pattern; Restore is owner only -->
-<div id="notCountedModal" class="cl-overlay" onclick="closeNotCounted()">
-  <div class="cl-card pa-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="ncTitle">
-    <div class="cl-header">
-      <div class="cl-title" id="ncTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-list"/></svg><span id="ncTitleText">Not counted</span></div>
-      <button type="button" class="cl-close" onclick="closeNotCounted()" aria-label="Close">×</button>
-    </div>
-    <div class="cl-banner pa-intro" id="ncIntro"></div>
-    <div class="cl-list" id="ncList"></div>
-  </div>
-</div>
+<!-- D-2: the Not counted panel is a section of the Fuel checks page (#fcNotCounted) -->
 
 <!-- LOAD BUS LIST MODAL (CPK fuel fix B6 6-10, Owner only) — Change log pattern -->
 <div id="busListModal" class="cl-overlay" onclick="closeBusList()">
