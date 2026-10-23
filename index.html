@@ -928,7 +928,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fc-done .fc-done-l:hover { text-decoration:underline; }
 .fc-done-r { font-size:13px; font-weight:700; color:var(--text); overflow-wrap:anywhere; }
 .fc-done .fc-time { text-align:right; white-space:nowrap; }
-.fc-res { display:flex; flex-direction:column; align-items:flex-end; gap:1px; font-size:13px; font-weight:700; color:var(--text); text-align:right; flex-shrink:0; }
 .fc-time { font-size:11px; font-weight:600; color:var(--text3); }
 .fc-chev { border:none; background:none; font-size:18px; font-weight:700; color:var(--text3); cursor:pointer; padding:0 4px; font-family:var(--font); }
 .fc-st-pending { color:var(--amber); }
@@ -1472,9 +1471,8 @@ input[type=file] { display: none; }
   .fc-row { flex-direction:row; flex-wrap:wrap; gap:10px; padding:12px 0; } /* the modal-era .pa-row column rule above does not apply to page rows */
   .fc-row > div { flex:1 1 60%; }
   .fc-row .pa-main { font-size:14px; }
-  .fc-acts, .fc-res, .fc-row > div:last-child:not(:first-child) { flex:0 0 100%; }
+  .fc-acts, .fc-row > div:last-child:not(:first-child) { flex:0 0 100%; }
   .fc-acts { justify-content:flex-start; }
-  .fc-res { align-items:flex-start; text-align:left; flex-direction:row; flex-wrap:wrap; gap:6px; }
   .fc-menu { position:static; width:100%; box-shadow:none; margin-top:6px; }
   .nc-entries { margin-left:6px; padding-left:8px; }
   /* D-2c: a Done line on a phone = ONE row — ✓ | two short lines | › */
@@ -1489,8 +1487,10 @@ input[type=file] { display: none; }
   #fcDecided .vehicles-table-wrap { overflow-x:visible; border:none; box-shadow:none; }
   #fcDecided table, #fcDecided tbody { display:block; width:100%; }
   #fcDecided thead { display:none; }
-  #fcDecided tr { display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"veh date km" "st by by" "act act act"; column-gap:8px; row-gap:2px; padding:10px 0; border-bottom:1px solid #EEF2F7; }
-  #fcDecided td { display:block; padding:0; border:none; min-width:0; overflow-wrap:anywhere; }
+  /* D-2d: "by" spans into the 1fr column, so its long text never widens the
+     auto columns; break-word keeps every cell at least its longest word wide */
+  #fcDecided tr { display:grid; grid-template-columns:auto auto minmax(min-content,1fr); grid-template-areas:"veh date km" "st by by" "act act act"; column-gap:8px; row-gap:2px; padding:10px 0; border-bottom:1px solid #EEF2F7; }
+  #fcDecided td { display:block; padding:0; border:none; min-width:min-content; overflow-wrap:break-word; }
   #fcDecided td:nth-child(1) { grid-area:veh; font-weight:800; }
   #fcDecided td:nth-child(2) { grid-area:date; }
   #fcDecided td:nth-child(3) { grid-area:km; }
