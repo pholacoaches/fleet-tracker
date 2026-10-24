@@ -6923,7 +6923,7 @@ function renderDashboard(){
   renderHistory();
   renderComparison();
   // cpk-tab: lazy tab, but it must track period switches while it is open
-  if(currentDashTab==='cpk')renderCpkTab();
+  if(currentDashTab==='cpk')renderCpkTab(_fc); // D-3b: the counts computed above — one list pass shared
 }
 
 function filterVehicles(){
@@ -7690,7 +7690,11 @@ function cpkBadge(rkm,fleetAvg){
   return`<span class="badge ${cls}">${pct>0?'+':''}${pct.toFixed(0)}%</span>`;
 }
 
-async function renderCpkTab(){
+// D-3b: fc = renderDashboard's own fcCounts() of this same draw (nothing between
+// can change the data, the month or the scope). On Month + Fuel only it holds
+// exactly this page's rows and lists, so they are reused instead of computed a
+// second time; every other call (no fc, All time, All costs) computes as before.
+async function renderCpkTab(fc){
   const cardsEl=document.getElementById('cpkCards');
   const tableEl=document.getElementById('cpkTableWrap');
   if(!cardsEl||!tableEl)return;
@@ -7705,8 +7709,9 @@ async function renderCpkTab(){
   document.getElementById('cpkModeNote').classList.toggle('hidden',cpkCost!=='all');
   if(cpkCost==='all')await fetchCpkCosts();
 
-  const rows=cpkRows();
-  const lists=cpkListItems(rows); // B7 (7-4e): the "Fuel without km" card + the lists below the table
+  const shared=cpkScope==='period'&&cpkCost==='fuel'&&fc&&fc.lists&&Array.isArray(fc.lists.rows);
+  const rows=shared?fc.lists.rows:cpkRows();
+  const lists=shared?fc.lists:cpkListItems(rows); // B7 (7-4e): the "Fuel without km" card + the lists below the table
   const known=rows.filter(r=>r.rkm!=null);
   const fleetKm=known.reduce((s,r)=>s+r.km,0);
   const fleetAvg=fleetKm>0?known.reduce((s,r)=>s+r.costBase,0)/fleetKm:null;
@@ -7740,7 +7745,7 @@ async function renderCpkTab(){
   const pt=document.getElementById('cpkPanelTitle');
   if(pt)pt.innerHTML=`All vehicles${rows.length?` <span class="fc-chip fc-grey">${rows.length}</span>`:''}`;
   renderCpkListsLink(lists); // D-2: the lists live on the Fuel checks page; one line leads there
-  renderFuelChecks();
+  renderFuelChecks(cpkCost==='fuel'?fc:undefined); // D-3b: the same draw's counts when given and nothing was awaited; else it counts as before
 }
 
 // \u2500\u2500 CPK LISTS (CPK fuel fix B7 7-4e) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
