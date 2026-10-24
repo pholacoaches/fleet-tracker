@@ -286,17 +286,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .loading-text { font-size: 15px; color: var(--text2); font-weight: 600; }
 .loading-sub { font-size: 12px; color: var(--text3); }
 
-/* ALERT BANNER */
-.alert-banner {
-  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-  background: var(--red-light); border: 1px solid #FFA8A8; border-radius: var(--radius-sm);
-  margin-bottom: 20px; font-size: 12px; color: var(--red); justify-content: center;
-}
-.alert-banner strong { font-size: 13px; color: var(--red); }
-/* icon-pass: 8px status dot replaces the red-circle emoji; banner icon sizes */
+/* icon-pass: 8px status dot (the old Attention banner's rules went with it in D-4a) */
 .status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--red); vertical-align:middle; margin-right:5px; }
-.alert-banner .icon { width:13px; height:13px; margin-right:3px; vertical-align:-2px; }
-.alert-banner .alert-banner-lead { width:18px; height:18px; margin-right:0; }
 
 /* MANAGER ACTIVITY (Owner only) — same card look as .stat-card */
 .ma-card {
@@ -867,8 +858,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .nc-btn-go { background:var(--accent); border-color:var(--accent); color:#fff; }
 .badge-kept { background:var(--surface2); color:var(--text2); border:1px solid var(--border); }
 /* CPK fuel fix B7 (7-4b): Attention lines are buttons; driver readings to check */
-.ab-line { background:none; border:none; padding:0; margin:0; font:inherit; color:inherit; cursor:pointer; text-decoration:underline; text-decoration-color:rgba(0,0,0,0.25); text-underline-offset:2px; display:inline-flex; align-items:center; gap:4px; text-align:left; }
-.ab-line:hover { text-decoration-color:currentColor; }
 .dc-why { color:#C92A2A; }
 .dc-done { color:#2B8A3E; }
 /* CPK fuel fix B7 (7-4c): Pending review card (Overview) + the highlighted fill row */
@@ -917,6 +906,15 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fc-chip { min-width:38px; height:38px; padding:0 8px; border-radius:12px; background:var(--amber-light); color:var(--amber); font-size:16px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; font-variant-numeric:tabular-nums; }
 .fc-chip.fc-ok { background:var(--green-light); color:var(--green); }
 .fc-chip.fc-grey { background:#EEF1F5; color:var(--text2); }
+.fc-chip.fc-red { background:var(--red-light); color:var(--red); } /* D-4a: a red to-do (documents overdue) */
+/* D-4a: Needs attention — the Fuel checks to-do row as ONE button (chip · bold
+   line + small grey line · an outline button label; › instead on a phone) */
+.na-row { width:100%; background:none; font-family:var(--font); text-align:left; cursor:pointer; color:inherit; }
+.na-row:hover .pa-btn { border-color:var(--accent); color:var(--accent); }
+.na-text { flex:1; min-width:0; display:flex; flex-direction:column; }
+.na-row .fc-chev { display:none; }
+.na-box { padding:0 0 12px; }
+.na-box .ma-card { margin-bottom:0; box-shadow:none; }
 .fc-row { border:none; border-bottom:1px solid #EEF2F7; border-radius:0; padding:14px 0; margin:0; align-items:center; gap:14px; font-size:13px; }
 .fc-row > div { flex:1; min-width:0; } /* the text takes the room between the chip and the buttons */
 .fc-row > div:last-child:not(:first-child) { flex:0 0 auto; }
@@ -951,7 +949,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .nc-group .pa-main { overflow-wrap:anywhere; }
 .band-back { background:none; border:none; padding:0; font-family:var(--font); font-size:14px; font-weight:700; color:#A9C8EE; cursor:pointer; }
 .band-back:hover { color:#fff; }
-#fcLine .nc-line, #cpkListsLink .nc-line { margin:0 0 14px; }
+#cpkListsLink .nc-line { margin:0 0 14px; }
 .cpk-lists { margin-top:20px; }
 .cpk-lists .pa-h { margin-top:18px; }
 .cpk-lists .pa-h:first-child { margin-top:0; }
@@ -1483,6 +1481,11 @@ input[type=file] { display: none; }
   .fc-row { flex-direction:row; flex-wrap:wrap; gap:10px; padding:12px 0; } /* the modal-era .pa-row column rule above does not apply to page rows */
   .fc-row > div { flex:1 1 60%; }
   .fc-row .pa-main { font-size:14px; }
+  /* D-4a: a Needs attention row on a phone = one tappable row with › */
+  .na-row { flex-wrap:nowrap; align-items:center; }
+  .na-row .na-text { flex:1 1 auto; }
+  .na-row .pa-btn { display:none; }
+  .na-row .fc-chev { display:inline-block; flex-shrink:0; }
   .fc-acts, .fc-row > div:last-child:not(:first-child) { flex:0 0 100%; }
   .fc-acts { justify-content:flex-start; }
   .fc-menu { position:static; width:100%; box-shadow:none; margin-top:6px; }
@@ -1816,11 +1819,16 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
     <!-- TAB 1: OVERVIEW -->
     <div class="tab-panel active" id="tab-overview">
-      <div id="mgrActivity" class="ma-card hidden" data-role="owner"></div>
-      <div id="alertBanner" class="hidden"></div>
-      <!-- D-2: one line to the Fuel checks page (the Pending review card and the
-           Not counted line live there now) -->
-      <div id="fcLine" class="hidden"></div>
+      <!-- D-4a: Needs attention — one to-do list in place of the red Attention
+           banner and the grey line to Fuel checks. renderAlertBanner() draws it
+           (the name kept for its callers). The owner's Manager changes row sits
+           first; its card (renderManagerActivity, unchanged) opens in the box
+           under that row. -->
+      <section class="fc-panel" id="needsAttention">
+        <div class="fc-head"><span class="fc-title">Needs attention</span></div>
+        <div id="naMgr" data-role="owner"><div id="naMgrRow"></div><div class="na-box hidden" id="naMgrBox"><div id="mgrActivity" class="ma-card hidden" data-role="owner"></div></div></div>
+        <div id="naRows"></div>
+      </section>
       <div class="stats-grid" id="statsGrid"></div>
     </div>
 
@@ -2307,7 +2315,7 @@ function applyRoleUI(){
   if(isOwner()&&currentDashTab==='reports')renderBackupsList();
   // Manager activity (Owner only) waits for the role too — this is its
   // "dashboard load" fetch. Non-owners: fetchManagerActivity just hides it.
-  if(currentDashTab==='overview')fetchManagerActivity();
+  if(currentDashTab==='overview')fetchManagerActivity().then(renderNaMgrRow); // D-4a: the card's row in Needs attention
   if(document.getElementById('accountModal')?.style.display==='flex'){renderAccountIdentity();loadCompanyUsers();}
 }
 
@@ -3330,7 +3338,7 @@ function switchDashTab(tab){
   menuSetActive(menuTabOf(tab));renderBand(); // D-1: the left menu and the band follow the page
   if(tab==='fuelchecks'){renderFuelChecks();if(location.hash!=='#fuelchecks')location.hash='fuelchecks';}
   else if(location.hash==='#fuelchecks')history.replaceState(null,'',location.pathname+location.search);
-  if(tab==='overview')fetchManagerActivity();
+  if(tab==='overview')fetchManagerActivity().then(renderNaMgrRow); // D-4a: the card's row in Needs attention
   if(tab==='cpk')renderCpkTab();
   if(tab==='drivers')renderDriversTab();
   if(tab==='vehicles')openVehiclesTab();
@@ -3408,7 +3416,11 @@ function renderBand(){
     else if(readingsOnly)period='Driver readings';
   }
   set('bandPeriod',period);
-  const lines={overview:_bandLine,cpk:hasRep?('Fuel cost per km · '+(cpkScope==='overall'?'all periods':'this period')):'',performance:'How the fleet did this period',vehicles:'Disc & Compliance · Vehicle Blocks · Tyres',drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
+  // D-4a: in Month the quiet line names the months the figures are compared
+  // with (no numbers); Cost per km's All time keeps "all periods"; readings-only
+  // mode keeps its own line (_bandLine).
+  const vsLine=hasRep&&rep?bandVsLine(reportPeriod(rep)):'';
+  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:'How the fleet did this period',vehicles:'Disc & Compliance · Vehicle Blocks · Tyres',drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
     fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`};
   set('bandLine',lines[t]||'');
   // Period switch (decision 2): Month and All time live, the other two "later".
@@ -3427,6 +3439,13 @@ function renderBand(){
       mp.classList.remove('hidden');
     }else mp.classList.add('hidden');
   }
+}
+// D-4a: "vs November 2027 (last month) · vs December 2026 (last year)" — the
+// calendar previous month and the same month a year earlier, by period.
+function bandVsLine(period){
+  const[m,y]=String(period||'').split('.').map(Number);if(!m||!y)return'';
+  const pad=k=>String(k).padStart(2,'0');
+  return`vs ${monthLabel(m===1?`12.${y-1}`:`${pad(m-1)}.${y}`)} (last month) · vs ${monthLabel(`${pad(m)}.${y-1}`)} (last year)`;
 }
 function setBandPeriod(k){
   if(currentDashTab==='cpk'){
@@ -6819,25 +6838,20 @@ function renderDashboard(){
     :reportView(state.reports[activeReportIndex]);
   const r=currentReport;
 
-  // D-1: the old blue strip's three figures (spend, litres, vehicles) are the
-  // Overview band's quiet line; the month strip is the band's month picker.
-  const _hTotal=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
-  const _hLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
+  // D-4a: the band carries no numbers (the old strip's spend / litres /
+  // vehicles line is gone); readings-only mode keeps its own line.
   const _hVeh=readingsOnlyMode?vehiclesWithDriverSubmissions().length:r.vehicles.length;
-  // "14 393 L": thousands grouped with a narrow no-break space and a no-break
-  // space before the unit, so the figure can never wrap mid-number on a phone.
-  // Same rounding as before (toFixed(0)).
+  // "14 393 L": the old band figures, removed in D-4a
   _bandLine=readingsOnlyMode
     ?`${_hVeh} vehicle${_hVeh===1?'':'s'} with driver readings`
-    :`${_hVeh} vehicle${_hVeh===1?'':'s'} \u00B7 R${_hTotal.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} on fuel \u00B7 ${Number(_hLitres.toFixed(0)).toLocaleString('en-US').replace(/,/g,'\u202F')}\u00A0L`;
+    :''; // D-4a: no numbers in the band \u2014 in Month renderBand names the months the figures are compared with
   renderBand();renderMenu();
 
   const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue);
   const highSpend=r.vehicles.filter(v=>v.isHighSpend);
-  renderAlertBanner();
-  // D-2: the Fuel checks page (Pending review, the lists, Not counted) and the
-  // Overview line that leads to it — drawn on every dashboard draw.
-  const _fc=fcCounts();renderFcLine(_fc);renderFuelChecks(_fc);
+  // D-2: the Fuel checks page (Pending review, the lists, Not counted), drawn on
+  // every dashboard draw; D-4a: the Needs attention list from the same counts.
+  const _fc=fcCounts();renderAlertBanner(_fc);renderFuelChecks(_fc);
 
   const totalSpend=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
   const totalLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
@@ -7910,17 +7924,8 @@ function renderFcTiles(c){
     tile('fcNotCounted','Not counted',open.length?fmtRand(ncAmt):'✓ None',open.length?'':'ok',open.length?`${open.length} to restore`:'Nothing kept out');
 }
 function fcJump(id){document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});}
-// Overview: one line to the page ("2 decisions waiting · 1 reading to check ·
-// 3 fills not counted · R6,029.30 → Fuel checks"); hidden when nothing waits.
-function renderFcLine(c){
-  const el=document.getElementById('fcLine');if(!el)return;
-  const nc=notCountedLineText(state.reports[activeReportIndex]);
-  const parts=[c.pending?`${c.pending} decision${c.pending===1?'':'s'} waiting`:'',c.toCheck?`${c.toCheck} reading${c.toCheck===1?'':'s'} to check`:'',nc].filter(Boolean);
-  if(!parts.length){el.classList.add('hidden');el.innerHTML='';return;}
-  el.innerHTML=`<button type="button" class="nc-line" onclick="openFuelChecks()">${svgIcon('list')}${escapeHtml(parts.join(' · ')+' → Fuel checks')}</button>`;
-  el.classList.remove('hidden');
-}
-function openFuelChecks(){switchDashTab('fuelchecks');window.scrollTo({top:0,behavior:'smooth'});}
+// D-4a: the Overview's grey line to this page (renderFcLine / openFuelChecks) is
+// gone — its three parts are rows of the Needs attention list (renderAlertBanner).
 // A Decided row's ⋯: the fill on its vehicle card — with the card's own
 // "Correct reading" box open (the existing owner flow, correctSavedReading).
 function fcOpenFill(x,fix){
@@ -8426,6 +8431,7 @@ function hideManagerActivity(){
   _maData=null;
   const el=document.getElementById('mgrActivity');
   if(el){el.classList.add('hidden');el.innerHTML='';}
+  if(typeof renderNaMgrRow==='function')renderNaMgrRow(); // D-4a: the Needs attention row goes with the card (Mark as seen, nothing new, a failed read)
 }
 
 async function fetchManagerActivity(){
@@ -10964,38 +10970,70 @@ function getComplianceAlertCounts(){
 // compliance counts); the name stays for its callers.
 function updateDiscTabBadge(){renderMenu();}
 
-// Overview alert banner — flagged fuel readings, driver readings to check, spend, compliance; rebuilt whenever any changes
-function renderAlertBanner(){
-  const ab=document.getElementById('alertBanner');
-  if(!ab||!currentReport)return;
-  const r=currentReport;
-  // B7 (7-4b): every line is a button that opens what it is about; plain
-  // wording ("flagged", never "anomaly"). Odometer = flagged FUEL readings
-  // (7-1 rule, all months); driver readings have their own line.
-  const alerts=[];
-  const line=(icon,text,act)=>alerts.push(`<button type="button" class="ab-line" onclick="${act}">${icon}${escapeHtml(text)}</button>`);
-  const n=(c,one,many)=>`${c} ${c===1?one:many}`;
-  const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue),flagged=flaggedFillCount(r.vehicles);
-  const highSpend=r.vehicles.filter(v=>v.isHighSpend);
-  const competitor=r.vehicles.filter(v=>v.hasCompetitor);
-  const drv=driverReadingsToCheck();
-  const pr=reviewItems(state.reports).pending.length; // B7 (7-4c): same count as the card
-  if(pr>0)line(svgIcon('list'),`Pending review (${pr})`,'goToPendingReview()');
-  if(flagged>0)line(svgIcon('alert-triangle'),`${n(flagged,'fuel odometer reading','fuel odometer readings')} flagged`,"goToVehicleCard('odometer')");
-  if(drv.length>0)line(svgIcon('alert-triangle'),`${n(drv.length,'driver reading','driver readings')} to check`,'openDriverChecks()');
-  if(highSpend.length>0)line('<span class="status-dot"></span>',`${n(highSpend.length,'vehicle is','vehicles are')} well above the fleet's average spend`,"goToVehicleCard('spend')");
-  if(competitor.length>0)line(svgIcon('gas-station'),`${n(competitor.length,'vehicle','vehicles')} used other fuel stations`,"goToVehicleCard('competitor')");
+// D-4a: the Overview's NEEDS ATTENTION list (was the red Attention banner + the
+// grey line to Fuel checks; the name is kept for its callers). One row per item
+// that is waiting, only when > 0: coloured count chip · bold line + small grey
+// line · ONE button that opens it (the same targets as before). The counts are
+// the existing ones; "Fuel readings to check" is the Fuel checks count
+// (fcCounts().toCheck), so the Overview and Fuel checks say the same number.
+// c = renderDashboard's own fcCounts() of the same draw; other callers (the
+// compliance edits, the 3-second check) let it count.
+let _naOther=0; // rows other than Manager changes, for the empty line
+function renderAlertBanner(c){
+  const el=document.getElementById('naRows');
+  if(!el||!currentReport)return;
+  const r=currentReport,rep=state.reports[activeReportIndex];
+  c=c&&c.lists?c:fcCounts();
+  const rows=[];
+  const n=(k,one,many)=>k===1?one:many; // the count is in the chip, the words follow it
+  const row=(cls,count,bold,small,btn,act)=>rows.push(naRowHtml(cls,count,bold,small,btn,act));
   const cc=getComplianceAlertCounts();
-  if(cc.overdue>0)line('<span class="status-dot"></span>',`${n(cc.overdue,'compliance item','compliance items')} OVERDUE — not road-legal until renewed`,"goToCompliance('overdue')");
-  if(cc.week>0)line(svgIcon('alert-triangle'),`${n(cc.week,'compliance item expires','compliance items expire')} this week`,"goToCompliance('week')");
-  if(cc.book>0)line(svgIcon('certificate'),`${n(cc.book,'compliance item','compliance items')} due within 30 days — book now`,"goToCompliance('book')");
-  if(cc.soon>0)line(svgIcon('certificate'),`${n(cc.soon,'compliance item','compliance items')} expiring within 45 days`,"goToCompliance('soon')");
-  if(alerts.length>0){
-    ab.classList.remove('hidden');
-    ab.innerHTML=`${svgIcon('alert-triangle','alert-banner-lead')}<div><strong>Attention Required</strong><br>${alerts.join(' &nbsp;·&nbsp; ')}</div>`;
-    ab.className='alert-banner';
-  }else{ab.classList.add('hidden');ab.innerHTML='';}
+  const drv=driverReadingsToCheck();
+  const highSpend=r.vehicles.filter(v=>v.isHighSpend),competitor=r.vehicles.filter(v=>v.hasCompetitor);
+  const open=rep?ncOpenEntries(rep):[],ncText=rep?notCountedLineText(rep):'',card=c.lists.card;
+  const mgr=PROFILE.role==='manager';
+  if(cc.overdue>0)row('fc-red',cc.overdue,n(cc.overdue,'Document overdue','Documents overdue'),'Not road-legal until renewed','Open',"goToCompliance('overdue')");
+  if(c.pending>0)row('',c.pending,'Pending review',mgr?'Waiting for the owner':'Decisions waiting to be confirmed','Review','goToPendingReview()');
+  if(c.toCheck>0)row('',c.toCheck,n(c.toCheck,'Fuel reading to check','Fuel readings to check'),'Doesn’t fit the other readings · no km until decided','Check','cpkScrollLists()');
+  if(drv.length>0)row('',drv.length,n(drv.length,'Driver reading to check','Driver readings to check'),'Approved readings that don’t fit the vehicle’s history','Check','openDriverChecks()');
+  if(open.length>0)row('',open.length,'Not counted',ncText.replace(/ not counted/,''),'Open','openNotCounted()');
+  if(card.n>0)row('fc-grey',card.n,n(card.n,'Fill without km','Fills without km'),`${fmtRand(card.amount)} · still counted in fuel spend`,'See why',"menuGo('cpk')");
+  if(highSpend.length>0)row('',highSpend.length,n(highSpend.length,'Vehicle well above the fleet’s average spend','Vehicles well above the fleet’s average spend'),'More than twice the fleet average this month','Review',"goToVehicleCard('spend')");
+  if(competitor.length>0)row('',competitor.length,n(competitor.length,'Vehicle used other fuel stations','Vehicles used other fuel stations'),'Fills bought away from your supplier','Review',"goToVehicleCard('competitor')");
+  if(cc.week>0)row('',cc.week,n(cc.week,'Document expires this week','Documents expire this week'),'Renew before it lapses','Open',"goToCompliance('week')");
+  if(cc.book>0)row('fc-grey',cc.book,n(cc.book,'Document due within 30 days','Documents due within 30 days'),'Book the renewal now','Open',"goToCompliance('book')");
+  if(cc.soon>0)row('fc-grey',cc.soon,n(cc.soon,'Document expires within 45 days','Documents expire within 45 days'),'Coming up','Open',"goToCompliance('soon')");
+  _naOther=rows.length;
+  el.innerHTML=rows.join('');
+  renderNaMgrRow();
 }
+// One Needs attention row: the whole row is the one button (keyboard + tap);
+// on a phone the button label gives way to › (CSS).
+function naRowHtml(cls,count,bold,small,btn,act,extra=''){
+  const e=escapeHtml;
+  return`<button type="button" class="pa-row fc-row na-row" onclick="${act}"${extra}><span class="fc-chip${cls?' '+cls:''}">${e(String(count))}</span><span class="na-text"><span class="pa-main">${e(bold)}</span><span class="pa-sub">${e(small)}</span></span><span class="pa-btn">${e(btn)}</span><span class="fc-chev" aria-hidden="true">›</span></button>`;
+}
+// The owner's "Manager changes" row, from the Manager activity card that
+// renderManagerActivity drew (its badge = today's total; top categories from
+// _maData). Review opens that card in the box under the row. Redrawn whenever
+// the card is drawn or hidden, so "Mark as seen" takes the row away.
+function renderNaMgrRow(){
+  const slot=document.getElementById('naMgrRow'),box=document.getElementById('naMgrBox'),rows=document.getElementById('naRows');
+  if(!slot||!box||!rows)return;
+  const card=document.getElementById('mgrActivity'),badge=card&&!card.classList.contains('hidden')?card.querySelector('.ma-badge'):null;
+  const total=badge?badge.textContent:'';
+  if(!isOwner()||!total||!_maData){slot.innerHTML='';box.classList.add('hidden');}
+  else{
+    const top=MA_CATS.map(cat=>({cat,k:Number(_maData.byKey[cat.key]?.count)||0})).filter(x=>x.k>0).sort((a,b)=>b.k-a.k).slice(0,3).map(x=>`${x.cat.label} ${x.k}`).join(' · ');
+    const open=!box.classList.contains('hidden');
+    slot.innerHTML=naRowHtml('',total,'Manager changes since you last looked',top,open?'Close':'Review','naToggleMgr()',` aria-expanded="${open}" aria-controls="naMgrBox"`);
+  }
+  const empty=!slot.innerHTML&&!_naOther;
+  const had=rows.querySelector('.fc-empty');
+  if(empty&&!had)rows.innerHTML='<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing needs attention</div>';
+  if(!empty&&had)had.remove();
+}
+function naToggleMgr(){document.getElementById('naMgrBox')?.classList.toggle('hidden');renderNaMgrRow();}
 // B7 (7-4b): an Attention line opens what it is about. kind 'odometer' |
 // 'spend' | 'competitor' -> Vehicles → Vehicle Blocks, the first matching card
 // opened and scrolled to; a compliance tier -> Vehicles → Disc & Compliance
