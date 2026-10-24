@@ -254,7 +254,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 
 /* MAIN */
 /* width:100% (D-1): inside the frame's flex column, auto margins alone would shrink it to its content */
-.main { max-width: 1320px; width: 100%; margin: 0 auto; padding: 24px 24px; }
+.main { max-width: 1320px; width: 100%; margin: 0; padding: 24px 24px; } /* D-3a: left-aligned under the band text on wide screens (no change at 1440 or narrower) */
 
 /* EMPTY STATE */
 .empty-state {
@@ -891,6 +891,9 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .tx-table tr.fx-row .up-mconf .pa-btns { margin-top:6px; }
 /* CPK fuel fix B7 (7-4e): "Fuel without km" card (a button) + the CPK lists */
 .stat-card-btn { font-family:var(--font); text-align:left; cursor:pointer; width:100%; }
+/* D-3a: the Cost per km tiles use the Fuel checks tile; only Fuel without km is a button */
+.cpk-tile { cursor:default; }
+#cpkPanel .vehicles-table-wrap { margin-top:6px; }
 /* FUEL CHECKS PAGE (design build D-2, board Review2): four tiles, white panels
    with a title + grey note, to-do rows with a numbered orange chip, ONE button
    + ⋯ for the other choices, green ✓ when nothing waits, short Done lines. */
@@ -1459,6 +1462,10 @@ input[type=file] { display: none; }
   .band-line { font-size:12px; }
   .band-controls { justify-content:flex-start; }
   .period-switch { display:none; }
+  /* D-3a: Cost per km keeps its switch on a phone — the two live pills only */
+  .period-switch.ps-cpk { display:flex; align-self:flex-start; }
+  .period-switch .ps-pill:disabled { display:none; }
+  .ps-pill { height:32px; font-size:13px; }
   .band-month { height:32px; font-size:13px; }
   .band-more { width:32px; height:32px; font-size:16px; }
   .notif-panel { top:62px; }
@@ -1500,6 +1507,21 @@ input[type=file] { display: none; }
   #fcDecided td:nth-child(6):empty { display:none; }
   #fcDecided td.pa-h { grid-column:1 / -1; }
   #fcDecided .fc-td-act .fc-acts { justify-content:flex-start; }
+  /* D-3a: All vehicles on a phone — one short block per vehicle, nothing sideways:
+     vehicle · R/km, then Km · vs fleet, then Spend (+ the "not in R/km" line) */
+  #cpkTableWrap { overflow-x:visible; }
+  #cpkTableWrap table, #cpkTableWrap tbody { display:block; width:100%; }
+  #cpkTableWrap thead { display:none; }
+  #cpkTableWrap tr { display:grid; grid-template-columns:minmax(min-content,1fr) auto; grid-template-areas:"veh rkm" "km badge" "spend spend"; column-gap:10px; row-gap:4px; padding:10px 12px; border-bottom:1px solid var(--border); }
+  #cpkTableWrap tr:last-child { border-bottom:none; }
+  #cpkTableWrap td { display:block; padding:0; border:none; min-width:min-content; overflow-wrap:break-word; }
+  #cpkTableWrap td:nth-child(1) { grid-area:veh; }
+  #cpkTableWrap td:nth-child(2) { grid-area:km; }
+  #cpkTableWrap td:nth-child(3) { grid-area:spend; }
+  #cpkTableWrap td:nth-child(4) { grid-area:rkm; text-align:right; font-weight:700; }
+  #cpkTableWrap td:nth-child(5) { grid-area:badge; text-align:right; }
+  #cpkTableWrap td[data-label]::before { content:attr(data-label) " "; color:var(--text3); font-weight:600; }
+  #cpkTableWrap td.cpk-rate::after { content:"/km"; }
 
   /* Toolbar rows: .section-actions had no flex-wrap, so the Vehicle Blocks
      (580px) and Disc Renewal (689px) toolbars widened the page. Wrap them. */
@@ -1794,24 +1816,20 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div class="stats-grid" id="statsGrid"></div>
     </div>
 
-    <!-- TAB 2: COST PER KM (cpk-tab Block 1; the All costs toggle activates in Block 2) -->
+    <!-- TAB 2: COST PER KM (design build D-3a): the band carries the title and the
+         Month / All time switch (setCpkScope). "All costs" is hidden — the
+         buttons, setCpkCost and the extras stay, so the page is always Fuel only. -->
     <div class="tab-panel" id="tab-cpk">
-      <div class="section-header">
-        <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-coin"/></svg>Cost per Kilometre</div>
-        <div class="section-actions">
-          <div class="view-toggle">
-            <button class="view-btn active" id="cpkCostFuel" onclick="setCpkCost('fuel')">Fuel only</button>
-            <button class="view-btn" id="cpkCostAll" onclick="setCpkCost('all')">All costs</button>
-          </div>
-          <div class="view-toggle">
-            <button class="view-btn active" id="cpkScopePeriod" onclick="setCpkScope('period')">This period</button>
-            <button class="view-btn" id="cpkScopeOverall" onclick="setCpkScope('overall')">Overall</button>
-          </div>
-        </div>
+      <div class="view-toggle hidden" id="cpkCostToggle">
+        <button class="view-btn active" id="cpkCostFuel" onclick="setCpkCost('fuel')">Fuel only</button>
+        <button class="view-btn" id="cpkCostAll" onclick="setCpkCost('all')">All costs</button>
       </div>
       <div id="cpkModeNote" class="hidden" style="font-size:12px;color:var(--text3);margin:0 0 14px;">Fuel, maintenance and tyres</div>
-      <div class="stats-grid" id="cpkCards"></div>
-      <div class="vehicles-table-wrap" id="cpkTableWrap"></div>
+      <div class="fc-tiles" id="cpkCards"></div>
+      <section class="fc-panel" id="cpkPanel">
+        <div class="fc-head"><span class="fc-title" id="cpkPanelTitle">All vehicles</span><span class="fc-note">Highest cost per km first</span></div>
+        <div class="vehicles-table-wrap" id="cpkTableWrap"></div>
+      </section>
       <!-- D-2: the lists moved to the Fuel checks page; one line leads there -->
       <div id="cpkListsLink" class="hidden"></div>
     </div>
@@ -3392,6 +3410,7 @@ function renderBand(){
     const allOn=t==='cpk'&&hasRep,cur=(t==='cpk'&&cpkScope==='overall')?'all':'month';
     sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
     sw.classList.toggle('hidden',!hasRep||t==='reports'||t==='fuelchecks'); // D-2: the page follows the month picker only
+    sw.classList.toggle('ps-cpk',t==='cpk'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time)
   }
   const mp=document.getElementById('monthPicker');
   if(mp){
@@ -7682,8 +7701,7 @@ async function renderCpkTab(){
   }
   document.getElementById('cpkCostFuel').classList.toggle('active',cpkCost==='fuel');
   document.getElementById('cpkCostAll').classList.toggle('active',cpkCost==='all');
-  document.getElementById('cpkScopePeriod').classList.toggle('active',cpkScope==='period');
-  document.getElementById('cpkScopeOverall').classList.toggle('active',cpkScope==='overall');
+  // D-3a: This period / Overall = the band's Month / All time switch (renderBand)
   document.getElementById('cpkModeNote').classList.toggle('hidden',cpkCost!=='all');
   if(cpkCost==='all')await fetchCpkCosts();
 
@@ -7695,28 +7713,19 @@ async function renderCpkTab(){
   const costliest=known.length?known.reduce((a,b)=>b.rkm>a.rkm?b:a):null;
   const scopeSub=cpkScope==='period'?'This period':'All periods';
 
-  cardsEl.innerHTML=`
-    <div class="stat-card">
-      <div class="stat-label">Fleet Average</div>
-      <div class="stat-value cpk-num">${fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014'}</div>
-      <div class="stat-sub">${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} · based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc))}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total Km</div>
-      <div class="stat-value cpk-num">${fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014'}</div>
-      <div class="stat-sub">${scopeSub}, vehicles with known km</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Costliest Vehicle</div>
-      <div class="stat-value">${costliest?escapeHtml(costliest.plate):'\u2014'}</div>
-      <div class="stat-sub">${costliest?'<span class="cpk-num">R'+costliest.rkm.toFixed(2)+'/km</span>':'No usable odometer data'}</div>
-    </div>
-    <button type="button" class="stat-card stat-card-btn" onclick="cpkScrollLists()" aria-label="Fuel without km \u2014 see which readings">
-      <div class="stat-label">Fuel without km</div>
-      <div class="stat-value cpk-num">${fmtRand(lists.card.amount)}</div>
-      <div class="stat-sub">${lists.card.n} fill${lists.card.n===1?'':'s'} without km \u00b7 ${scopeSub} \u00b7 click to see which</div>
-    </button>
-  `;
+  // D-3a (board CPK): four tiles in the Fuel checks tile style. The big figures
+  // are the ones above, unchanged; the small rows under two tiles are display
+  // arithmetic on them: the costliest vehicle against the fleet average, and
+  // the Fuel without km money as a share of the same rows' fuel spend.
+  const fuelSpend=rows.reduce((s,r)=>s+r.spend,0);
+  const above=costliest&&fleetAvg>0?Math.round((costliest.rkm/fleetAvg-1)*100):null;
+  const share=fuelSpend>0?(lists.card.amount/fuelSpend*100).toFixed(1)+'%':'\u2014';
+  const tile=(label,value,subs)=>`<div class="fc-tile cpk-tile"><span class="fc-tile-l">${label}</span><span class="fc-tile-v cpk-num">${value}</span>${subs.map(s=>`<span class="fc-tile-s">${s}</span>`).join('')}</div>`;
+  cardsEl.innerHTML=
+    tile('Fleet average (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014',[`${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} \u00b7 based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc))}`])+
+    tile('Km counted',fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014',[`${scopeSub}, vehicles with known km`])+
+    tile('Most expensive',costliest?'R'+costliest.rkm.toFixed(2)+'/km':'\u2014',costliest?[escapeHtml(vehicleLabel(costliest.plate)),...(above>0?[`Above average +${above}%`]:[])]:[])+
+    `<button type="button" class="fc-tile" onclick="cpkScrollLists()" aria-label="Fuel without km \u2014 see which readings"><span class="fc-tile-l">Fuel without km</span><span class="fc-tile-v cpk-num">${fmtRand(lists.card.amount)}</span><span class="fc-tile-s">Fills ${lists.card.n}</span><span class="fc-tile-s">Share of fuel spend ${share}</span></button>`;
 
   const sorted=[...rows].sort((a,b)=>{
     if(a.rkm!=null&&b.rkm!=null)return b.rkm-a.rkm;
@@ -7725,8 +7734,11 @@ async function renderCpkTab(){
     return b.spend-a.spend;
   });
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${
-    sorted.map(r=>`<tr><td><strong>${escapeHtml(r.plate)}</strong>${alsoPrintedHtml(r.alsoPrinted)}</td><td class="cpk-num">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td>${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
+    sorted.map(r=>`<tr><td><strong>${escapeHtml(vehicleLabel(r.plate))}</strong>${alsoPrintedHtml(r.alsoPrinted)}</td><td class="cpk-num" data-label="Km">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num" data-label="Spend">${r.rkm!=null?fmtRand(r.costBase)+(r.spend-r.costBase>=0.005?`<div class="cpk-left">+${fmtRand(r.spend-r.costBase)} not in R/km</div>`:''):fmtRand(r.spend)}</td><td class="cpk-num${r.rkm!=null?' cpk-rate':''}">${r.rkm!=null?'R'+r.rkm.toFixed(2):r.noRate}</td><td data-label="vs fleet">${cpkBadge(r.rkm,fleetAvg)}</td></tr>`).join('')
   }</tbody></table>`;
+  // D-3a: the panel title carries the row count (a grey chip, as Decided readings)
+  const pt=document.getElementById('cpkPanelTitle');
+  if(pt)pt.innerHTML=`All vehicles${rows.length?` <span class="fc-chip fc-grey">${rows.length}</span>`:''}`;
   renderCpkListsLink(lists); // D-2: the lists live on the Fuel checks page; one line leads there
   renderFuelChecks();
 }
