@@ -289,7 +289,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 /* icon-pass: 8px status dot (the old Attention banner's rules went with it in D-4a) */
 .status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--red); vertical-align:middle; margin-right:5px; }
 
-/* MANAGER ACTIVITY (Owner only) — same card look as .stat-card */
+/* MANAGER ACTIVITY (Owner only) — the card look of the former Overview stat cards */
 .ma-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 16px 20px; box-shadow: var(--shadow); position: relative; overflow: hidden; margin-bottom: 20px;
@@ -319,20 +319,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   .ma-foot .btn { flex: 1; }
 }
 
-/* STATS */
-.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
-.stat-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow);
-  transition: transform 0.15s, box-shadow 0.15s; position: relative; overflow: hidden;
-}
-/* FIX 3: All stat cards get the same accent blue top border — no more mixed colours */
-.stat-card::before {
-  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-  background: var(--accent);
-}
-.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
-/* FIX 2: Stat card labels — consistent size, weight, and colour */
+/* STATS (D-4b: the Overview stat cards are gone — the label stays for the Manager activity card) */
 .stat-label {
   font-size: 11px;
   text-transform: uppercase;
@@ -342,14 +329,9 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   font-weight: 700;
   font-family: var(--font);
 }
-.stat-value { font-variant-numeric: tabular-nums; font-size: 24px; font-weight: 700; color: var(--accent); line-height: 1; margin-bottom: 4px; }
-/* Total Fuel Spend is rendered twice: .sv-desk with cents (desktop) and
+/* Money totals are rendered twice: .sv-desk with cents (desktop) and
    .sv-phone rounded to the rand, "R468 140" (phone). The 600px rule swaps them. */
 .sv-phone { display: none; }
-.stat-sub { font-size: 11px; color: var(--text3); }
-.stat-delta { font-size: 11px; margin-top: 6px; font-weight: 600; }
-.stat-delta.up { color: var(--red); }
-.stat-delta.down { color: var(--green); }
 
 /* TOP VEHICLES */
 .top-vehicles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
@@ -898,6 +880,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fc-tile-v.warn { color:var(--amber); }
 .fc-tile-v.ok { color:var(--green); }
 .fc-tile-s { font-size:13px; font-weight:600; color:var(--text3); }
+#ovTiles .ov-open { margin-top:auto; } /* D-4b: "Open …" at the foot of each Overview tile, level across the row */
 .fc-panel { background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:0 22px 14px; margin-bottom:18px; }
 .fc-head { display:flex; align-items:baseline; justify-content:space-between; gap:20px; padding:18px 0 6px; flex-wrap:wrap; }
 .fc-title { font-size:18px; font-weight:800; color:var(--text); }
@@ -1426,7 +1409,6 @@ input[type=file] { display: none; }
 @media (max-width: 600px) {
   .main { padding: 16px 12px; }
   .vehicles-grid { grid-template-columns: 1fr; }
-  .stats-grid { grid-template-columns: 1fr 1fr; }
   .top-vehicles { grid-template-columns: 1fr; }
 
   /* D-1 frame on a phone (Phone2 board): white top bar (☰ · FleetDesk · bell ·
@@ -1477,6 +1459,7 @@ input[type=file] { display: none; }
   .fc-tiles { grid-template-columns:1fr 1fr; gap:10px; }
   .fc-tile { padding:12px; gap:4px; }
   .fc-tile-v { font-size:20px; }
+  #ovTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-4b: an Overview tile = label · number · ONE line (status, else the first row) */
   .fc-panel { padding:0 14px 12px; }
   .fc-row { flex-direction:row; flex-wrap:wrap; gap:10px; padding:12px 0; } /* the modal-era .pa-row column rule above does not apply to page rows */
   .fc-row > div { flex:1 1 60%; }
@@ -1550,10 +1533,8 @@ input[type=file] { display: none; }
   #sec-discs .section-actions > .view-toggle { grid-column:1 / -1; width:100%; }
   #sec-discs .section-actions > .view-toggle .view-btn { flex:1; justify-content:center; }
 
-  /* Overview stat cards sit two per row (~157px each); the 24px
-     "R468,139.52" needed 158px and was clipped by the card's overflow:hidden.
-     Smaller number, and Total Fuel Spend shows the rounded "R468 140" form. */
-  .stat-value { font-size:17px; }
+  /* Money totals show the rounded "R468 140" form on a phone (the Overview's
+     Fuel spend tile, Performance, the vehicle blocks). */
   .sv-desk { display:none; }
   .sv-phone { display:inline; }
 
@@ -1829,7 +1810,9 @@ body.role-write [data-role="readonly"] { display: none !important; }
         <div id="naMgr" data-role="owner"><div id="naMgrRow"></div><div class="na-box hidden" id="naMgrBox"><div id="mgrActivity" class="ma-card hidden" data-role="owner"></div></div></div>
         <div id="naRows"></div>
       </section>
-      <div class="stats-grid" id="statsGrid"></div>
+      <!-- D-4b: four doorway tiles (the Fuel checks tile style), each opening its
+           page: Cost per km · Fuel spend · Vehicles · Drivers. renderOvTiles(). -->
+      <div class="fc-tiles" id="ovTiles"></div>
     </div>
 
     <!-- TAB 2: COST PER KM (design build D-3a): the band carries the title and the
@@ -2522,10 +2505,11 @@ async function showDashboard(){
   recomputeAllStats();
   renderDashboard();          // fast paint from the local cache
   if(location.hash==='#fuelchecks')switchDashTab('fuelchecks'); // D-2: reload / bookmark of the Fuel checks page
+  if(currentDashTab==='overview')fetchDriverCounts(); // D-4b: the Overview opens first — its Drivers tile
   syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
   fetchSubmissions().then(()=>startRealtimeListener());
-  fetchCompliance().then(()=>{updateDiscTabBadge();renderAlertBanner();});
+  fetchCompliance().then(()=>{_ovVehReady=true;updateDiscTabBadge();renderAlertBanner();}); // D-4b: the Vehicles tile counts from now on
   // B6: plate matching for statement uploads; once the aliases are in, the
   // screens are drawn again so old plates join their vehicle (6-11).
   fetchPlateAliases().then(ok=>{if(ok&&plateAliases.length&&state.reports.length)renderDashboard();});
@@ -3338,7 +3322,7 @@ function switchDashTab(tab){
   menuSetActive(menuTabOf(tab));renderBand(); // D-1: the left menu and the band follow the page
   if(tab==='fuelchecks'){renderFuelChecks();if(location.hash!=='#fuelchecks')location.hash='fuelchecks';}
   else if(location.hash==='#fuelchecks')history.replaceState(null,'',location.pathname+location.search);
-  if(tab==='overview')fetchManagerActivity().then(renderNaMgrRow); // D-4a: the card's row in Needs attention
+  if(tab==='overview'){fetchManagerActivity().then(renderNaMgrRow);fetchDriverCounts();} // D-4a: the card's row in Needs attention; D-4b: the Drivers tile's counts
   if(tab==='cpk')renderCpkTab();
   if(tab==='drivers')renderDriversTab();
   if(tab==='vehicles')openVehiclesTab();
@@ -6820,6 +6804,58 @@ function fmtTotalR(x){
 }
 function fmtTotalL(x){return `<span class="sv-desk">${Number(x).toFixed(2)} L</span><span class="sv-phone">${_grp(x)} L</span>`;}
 
+// D-4b: the Overview's four DOORWAY TILES (the Fuel checks tile style): label ·
+// big number · two small grey rows · a red / orange status line when something
+// waits · "Open …". The whole tile opens its page (menuGo). On a phone a tile
+// shows ONE line (.ov-one): the status line, else the first row.
+//   Cost per km (fuel) = cpkTileFigures of this draw's month rows (_fc), the
+//     Cost per km page's figure; rows = cpkCompareRows, as on that page.
+//   Fuel spend = Σ totalAmount of the month shown; rows = monthFuelSpend, by period.
+//   Vehicles = the Vehicles page's list: active + archived; overdue documents.
+//   Drivers = driver_counts (fetchDriverCounts, counts only).
+// Readings-only mode: the two fuel tiles show "—" and no rows.
+// value is markup (fmtTotalR); every other part is escaped here.
+function ovTile(id,label,value,rows,status,page,pageName){
+  const one=status?-1:0,e=escapeHtml;
+  const lines=rows.filter(Boolean).map((s,i)=>`<span class="fc-tile-s${i===one?' ov-one':''}">${e(s)}</span>`).join('')+(status?`<span class="fc-tile-s ${status.cls} ov-one">${e(status.text)}</span>`:'');
+  return`<button type="button" class="fc-tile" id="${id}" onclick="menuGo('${page}')"><span class="fc-tile-l">${e(label)}</span><span class="fc-tile-v cpk-num">${value}</span>${lines}<span class="fc-tile-s ov-open"><span class="cpk-why">Open ${e(pageName)}</span></span></button>`;
+}
+// D-4b: one month's fuel spend, found by period — the sum the Overview shows
+// when that month is selected (Σ totalAmount of its display copy). null when
+// the month is not loaded.
+function monthFuelSpend(period){
+  const r=state.reports.find(x=>reportPeriod(x)===period);
+  return r?(reportView(r).vehicles||[]).reduce((s,v)=>s+v.totalAmount,0):null;
+}
+let _ovVehReady=false; // D-4b: the vehicle list + compliance have been read once (showDashboard)
+function ovVehiclesTile(){
+  if(!_ovVehReady)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],null,'vehicles','Vehicles');
+  const active=getCompliancePlates().length,archived=Object.values(complianceData).filter(x=>x.archived_at).length,od=getComplianceAlertCounts().overdue;
+  return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles');
+}
+function ovDriversTile(){
+  const d=_drvCounts,ok=d.state==='ok',miss=ok?Math.max(0,d.active-d.sent):0,v=n=>ok?String(n):'—';
+  return ovTile('ovTileDrv','Drivers',v(d.active),[`Active ${v(d.active)}`,`Sent a reading this week ${v(d.sent)}`],miss>0?{cls:'scan-status-warn',text:`${miss} sent no reading this week`}:null,'drivers','Drivers');
+}
+// The Vehicles / Drivers tile alone, when its data lands after the draw.
+function renderOvVehicles(){const el=document.getElementById('ovTileVeh');if(el)el.outerHTML=ovVehiclesTile();}
+function renderOvDrivers(){const el=document.getElementById('ovTileDrv');if(el)el.outerHTML=ovDriversTile();}
+function renderOvTiles(fc,figs,readingsOnly){
+  const el=document.getElementById('ovTiles');if(!el)return;
+  const rep=readingsOnly?null:state.reports[activeReportIndex],month=rep?reportPeriod(rep):'';
+  let cpk,spend;
+  if(!rep||!fc||!fc.lists||!Array.isArray(fc.lists.rows)){
+    cpk=ovTile('ovTileCpk','Cost per km (fuel)','—',[],null,'cpk','Cost per km');
+    spend=ovTile('ovTileSpend','Fuel spend','—',[],null,'performance','Performance');
+  }else{
+    const{fleetAvg}=cpkTileFigures(fc.lists.rows);
+    const total=currentReport.vehicles.reduce((s,v)=>s+v.totalAmount,0);
+    cpk=ovTile('ovTileCpk','Cost per km (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'—',cpkCompareRows(month,fleetAvg,f=>f.fleetAvg,figs),null,'cpk','Cost per km');
+    spend=ovTile('ovTileSpend','Fuel spend',fmtTotalR(total),monthCompareRows(month,total,monthFuelSpend),null,'performance','Performance');
+  }
+  el.innerHTML=cpk+spend+ovVehiclesTile()+ovDriversTile();
+}
+
 function renderDashboard(){
   recomputeAllStats();
   const readingsOnlyMode=state.reports.length===0&&hasApprovedReadings();
@@ -6847,69 +6883,13 @@ function renderDashboard(){
     :''; // D-4a: no numbers in the band \u2014 in Month renderBand names the months the figures are compared with
   renderBand();renderMenu();
 
-  const odomAlerts=r.vehicles.filter(v=>v.hasOdometerIssue);
-  const highSpend=r.vehicles.filter(v=>v.isHighSpend);
   // D-2: the Fuel checks page (Pending review, the lists, Not counted), drawn on
   // every dashboard draw; D-4a: the Needs attention list from the same counts.
   const _fc=fcCounts();renderAlertBanner(_fc);renderFuelChecks(_fc);
-
-  const totalSpend=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
-  const totalLitres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0);
-  const avgCPL=totalLitres>0?totalSpend/totalLitres:0;
-
-  // Fleet average R/km (current period, fuel only) via the shared cpkCalc -
-  // the same method as the CPK tab: total tank-to-tank spend / total km over
-  // the vehicles that are not low data or "fuel missing?".
-  let _rkmKm=0,_rkmSpend=0,_rkmBased=0;
-  const _rkmCalcs=cpkMarkFuelMissing(r.vehicles.map(v=>cpkCalc(v.transactions)));
-  _rkmCalcs.forEach(c=>{if(!cpkNoRate(c)){_rkmKm+=c.km;_rkmSpend+=c.spend;_rkmBased++;}});
-  const fleetRkm=_rkmKm>0?_rkmSpend/_rkmKm:null;
-
-  let deltaSpend='';
-  if(activeReportIndex>0){
-    const prev=state.reports[activeReportIndex-1];
-    const prevTotal=prev.vehicles.reduce((s,v)=>s+v.totalAmount,0);
-    const pct=((totalSpend-prevTotal)/prevTotal*100).toFixed(1);
-    deltaSpend=`<div class="stat-delta ${pct>0?'up':'down'}">${pct>0?'▲':'▼'} ${Math.abs(pct)}% vs previous period</div>`;
-  }
-
-  document.getElementById('statsGrid').innerHTML=`
-    <div class="stat-card">
-      <div class="stat-label">Total Fuel Spend</div>
-      <div class="stat-value">${fmtTotalR(totalSpend)}</div>
-      <div class="stat-sub">This period</div>${deltaSpend}
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Total Litres</div>
-      <div class="stat-value"><span class="sv-desk">${totalLitres.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span><span class="sv-phone">${_grp(totalLitres)}</span></div>
-      <div class="stat-sub">Litres purchased</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Avg Cost / Litre</div>
-      <div class="stat-value">R${avgCPL.toFixed(2)}</div>
-      <div class="stat-sub">Across all vehicles</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Fleet Avg Cost / km</div>
-      <div class="stat-value cpk-num">${fleetRkm!=null?'R'+fleetRkm.toFixed(2):'\u2014'}</div>
-      <div class="stat-sub">This period, fuel only · based on ${_rkmBased} of ${r.vehicles.length} vehicles${cpkLeftOutNote(_rkmCalcs)}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Vehicles with Fuel</div>
-      <div class="stat-value">${r.vehicles.length}</div>
-      <div class="stat-sub">Active this period</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">Odometer Readings Flagged</div>
-      <div class="stat-value">${flaggedFillCount(r.vehicles)}</div>
-      <div class="stat-sub">Fuel readings that don't fit · ${odomAlerts.length} vehicle${odomAlerts.length===1?'':'s'}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">High Spend Vehicles</div>
-      <div class="stat-value">${highSpend.length}</div>
-      <div class="stat-sub">Above 200% fleet avg</div>
-    </div>
-  `;
+  // D-4b: the four doorway tiles; _figs = this draw's cache of other months'
+  // Cost per km figures, shared with the Cost per km page below (nothing is awaited in between).
+  const _figs=new Map();
+  renderOvTiles(_fc,_figs,readingsOnlyMode);
 
   const top3=[...r.vehicles].sort((a,b)=>b.totalAmount-a.totalAmount).slice(0,3);
   document.getElementById('topVehicles').innerHTML=top3.map((v,i)=>`
@@ -6945,7 +6925,7 @@ function renderDashboard(){
   renderHistory();
   renderComparison();
   // cpk-tab: lazy tab, but it must track period switches while it is open
-  if(currentDashTab==='cpk')renderCpkTab(_fc); // D-3b: the counts computed above — one list pass shared
+  if(currentDashTab==='cpk')renderCpkTab(_fc,_figs); // D-3b: the counts computed above — one list pass shared; D-4b: + the months the Overview tile borrowed
 }
 
 function filterVehicles(){
@@ -7749,15 +7729,30 @@ function cpkMonthFigures(period){
   try{activeReportIndex=idx;cpkScope='period';return cpkTileFigures(cpkRows());}
   finally{activeReportIndex=keepIdx;cpkScope=keepScope;}
 }
-// D-3d: a Month tile's two comparison rows — the calendar previous month and
-// the same month a year earlier (by period, never the previous upload). "—"
+// D-4b: one month's tile figures through a per-draw cache (Map period →
+// figures), so a month is borrowed once per draw however many tiles compare
+// with it. The cache is made inside one synchronous draw and dropped with it
+// (renderDashboard → the Overview tile + the Cost per km page); no cache =
+// cpkMonthFigures as before.
+function cpkFiguresCached(period,cache){
+  if(!cache)return cpkMonthFigures(period);
+  if(!cache.has(period))cache.set(period,cpkMonthFigures(period));
+  return cache.get(period);
+}
+// D-3d: a Month tile's two comparison rows (D-4b: through the cache).
+function cpkCompareRows(period,cur,pick,cache){
+  return monthCompareRows(period,cur,p=>{const f=cpkFiguresCached(p,cache);return f?pick(f):null;});
+}
+// D-3d / D-4b: a Month figure's two comparison rows — the calendar previous
+// month and the same month a year earlier (by period, never the previous
+// upload). valueOf(period) = that month's value, null when not loaded. "—"
 // when that month is not loaded or either value is missing or 0.
-function cpkCompareRows(period,cur,pick){
+function monthCompareRows(period,cur,valueOf){
   const[m,y]=String(period||'').split('.').map(Number);if(!m||!y)return['',''];
   const pad=n=>String(n).padStart(2,'0'),short=p=>{const[pm,py]=p.split('.');return`${MONTHS_SHORT[+pm-1]} ${py}`;};
   const prev=m===1?`12.${y-1}`:`${pad(m-1)}.${y}`,lastYear=`${pad(m)}.${y-1}`;
   const row=(p,label)=>{
-    const f=cpkMonthFigures(p),o=f?pick(f):null;
+    const o=valueOf(p);
     if(!(cur>0)||!(o>0))return`vs ${label} —`;
     const pct=(cur-o)/o*100,t=Math.abs(pct).toFixed(1);
     return t==='0.0'?`vs ${label} no change`:`vs ${label} ${pct>0?'↑':'↓'} ${t}%`;
@@ -7768,7 +7763,10 @@ function cpkCompareRows(period,cur,pick){
 // can change the data, the month or the scope). On Month + Fuel only it holds
 // exactly this page's rows and lists, so they are reused instead of computed a
 // second time; every other call (no fc, All time, All costs) computes as before.
-async function renderCpkTab(fc){
+// D-4b: figs = renderDashboard's per-draw cache of other months' figures (the
+// Overview tile filled it in the same draw); used only together with fc, else
+// the page makes its own after any await — either way one borrow per month.
+async function renderCpkTab(fc,figs){
   const cardsEl=document.getElementById('cpkCards');
   const tableEl=document.getElementById('cpkTableWrap');
   if(!cardsEl||!tableEl)return;
@@ -7786,6 +7784,7 @@ async function renderCpkTab(fc){
   const shared=cpkScope==='period'&&cpkCost==='fuel'&&fc&&fc.lists&&Array.isArray(fc.lists.rows);
   const rows=shared?fc.lists.rows:cpkRows();
   const lists=shared?fc.lists:cpkListItems(rows); // B7 (7-4e): the "Fuel without km" card + the lists below the table
+  const cache=shared&&figs instanceof Map?figs:new Map(); // D-4b
   const{known,fleetKm,fleetAvg}=cpkTileFigures(rows); // D-3d: the same sums, one helper
   const costliest=known.length?known.reduce((a,b)=>b.rkm>a.rkm?b:a):null;
   const scopeSub=cpkScope==='period'?'This period':'All periods';
@@ -7800,8 +7799,8 @@ async function renderCpkTab(fc){
   const share=fuelSpend>0?(lists.card.amount/fuelSpend*100).toFixed(1)+'%':'\u2014';
   const tile=(label,value,subs)=>`<div class="fc-tile cpk-tile"><span class="fc-tile-l">${label}</span><span class="fc-tile-v cpk-num">${value}</span>${subs.map(s=>`<span class="fc-tile-s">${s}</span>`).join('')}</div>`;
   cardsEl.innerHTML=
-    tile('Fleet average (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014',month?cpkCompareRows(month,fleetAvg,f=>f.fleetAvg):[`${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} \u00b7 based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc)).replace(/low data/g,'too few readings')}`])+ /* D-3c: this page says "too few readings"; D-3d: Month = the two comparison rows */
-    tile('Km counted',fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014',month?cpkCompareRows(month,fleetKm,f=>f.fleetKm):[`${scopeSub}, vehicles with known km`])+
+    tile('Fleet average (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014',month?cpkCompareRows(month,fleetAvg,f=>f.fleetAvg,cache):[`${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} \u00b7 based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc)).replace(/low data/g,'too few readings')}`])+ /* D-3c: this page says "too few readings"; D-3d: Month = the two comparison rows */
+    tile('Km counted',fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014',month?cpkCompareRows(month,fleetKm,f=>f.fleetKm,cache):[`${scopeSub}, vehicles with known km`])+
     tile('Most expensive',costliest?'R'+costliest.rkm.toFixed(2)+'/km':'\u2014',costliest?[escapeHtml(vehicleLabel(costliest.plate)),...(above>0?[`Above average +${above}%`]:[])]:[])+
     `<button type="button" class="fc-tile" onclick="cpkScrollLists()" aria-label="Fuel without km \u2014 see which readings"><span class="fc-tile-l">Fuel without km</span><span class="fc-tile-v cpk-num">${fmtRand(lists.card.amount)}</span><span class="fc-tile-s">Fills ${lists.card.n}</span><span class="fc-tile-s">Share of fuel spend ${share}</span></button>`;
 
@@ -10980,6 +10979,7 @@ function updateDiscTabBadge(){renderMenu();}
 // compliance edits, the 3-second check) let it count.
 let _naOther=0; // rows other than Manager changes, for the empty line
 function renderAlertBanner(c){
+  if(typeof renderOvVehicles==='function')renderOvVehicles(); // D-4b: the Vehicles tile follows the same compliance changes
   const el=document.getElementById('naRows');
   if(!el||!currentReport)return;
   const r=currentReport,rep=state.reports[activeReportIndex];
@@ -13132,6 +13132,31 @@ function weekStartISO(){
   const now=new Date();
   const monday=new Date(now.getFullYear(),now.getMonth(),now.getDate()-((now.getDay()+6)%7));
   return monday.toISOString();
+}
+
+// D-4b: the Overview's Drivers tile — driver_counts(p_since): two counts for
+// the caller's company (active drivers; active drivers with a reading since
+// p_since, the watchdog's rule), no names and no personal codes. Asked once
+// each time the Overview opens (showDashboard / switchDashTab), never on a
+// redraw. A failed read shows "—"; only the status is logged.
+let _drvCounts={state:'',active:0,sent:0},_drvGen=0;
+async function fetchDriverCounts(){
+  const gen=++_drvGen;
+  const failed=why=>{
+    console.error('[FleetDesk] driver counts failed:',why);
+    try{FleetDesk.reportError('driver_counts failed',{endpoint:'/rest/v1/rpc/driver_counts',status:typeof why==='number'?why:0});}catch{}
+    _drvCounts={state:'failed',active:0,sent:0};renderOvDrivers();
+  };
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/driver_counts`,{method:'POST',headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json'},body:JSON.stringify({p_since:weekStartISO()})});
+    if(gen!==_drvGen)return;
+    if(!res.ok)return failed(res.status);
+    const d=await res.json().catch(()=>null),row=Array.isArray(d)?d[0]:null;
+    if(gen!==_drvGen)return;
+    const a=Number(row?.active_drivers),s=Number(row?.sent_this_week);
+    if(!row||!Number.isInteger(a)||!Number.isInteger(s))return failed('unexpected answer');
+    _drvCounts={state:'ok',active:a,sent:s};renderOvDrivers();
+  }catch(err){if(gen===_drvGen)failed(err&&err.name||'network error');}
 }
 
 // wa.me needs an international number: 082… → 2782…; keeps +27/27 as-is.
