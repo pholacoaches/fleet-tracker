@@ -167,7 +167,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .band-bg { position:absolute; inset:0; background-image:url('demo-hero.jpg'); background-size:cover; background-position:70% 60%; transform:scaleX(-1); }
 .band-bg.own { transform:none; background-position:center 55%; }
 .band::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,rgba(10,25,45,0.94) 0%,rgba(13,36,66,0.82) 50%,rgba(15,42,77,0.45) 100%); }
-.band-inner { position:relative; z-index:1; flex:1; display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:36px 28px; }
+.band-inner { position:relative; z-index:1; flex:1; display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:36px 28px; max-width:1328px; margin:0 auto; } /* D-3d: centred like .main — 1328 = 1320 + 2 × (28 − 24), so the band text and controls line up with the panels; the photo stays full width */
 .band-text { display:flex; flex-direction:column; gap:10px; min-width:0; }
 .band-company { font-size:14px; font-weight:700; color:#A9C8EE; min-height:17px; }
 .band-title-row { display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
@@ -254,7 +254,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 
 /* MAIN */
 /* width:100% (D-1): inside the frame's flex column, auto margins alone would shrink it to its content */
-.main { max-width: 1320px; width: 100%; margin: 0; padding: 24px 24px; } /* D-3a: left-aligned under the band text on wide screens (no change at 1440 or narrower) */
+.main { max-width: 1320px; width: 100%; margin: 0 auto; padding: 24px 24px; } /* D-3d: centred again (option C); the band's inner content is centred to match */
 
 /* EMPTY STATE */
 .empty-state {
@@ -7717,6 +7717,39 @@ function cpkWhyToggle(b){
   b.setAttribute('aria-expanded',open?'true':'false');
   if(open)_cpkWhy.add(k);else _cpkWhy.delete(k);
 }
+// D-3d: Fleet average (fuel) and Km counted of a set of cpkRows rows — the
+// tiles' own sums, one place for the page, its comparison rows and D-4.
+function cpkTileFigures(rows){
+  const known=(rows||[]).filter(r=>r.rkm!=null);
+  const fleetKm=known.reduce((s,r)=>s+r.km,0);
+  const fleetAvg=fleetKm>0?known.reduce((s,r)=>s+r.costBase,0)/fleetKm:null;
+  return{known,fleetKm,fleetAvg};
+}
+// D-3d: one month's tile figures, found by period ('MM.YYYY'), as its own
+// Month view would show them: the month and the Month scope are borrowed for
+// one cpkRows() and ALWAYS put back (finally). null when the month is not
+// loaded. No lists, no draw, no write.
+function cpkMonthFigures(period){
+  const idx=state.reports.findIndex(r=>reportPeriod(r)===period);if(idx<0)return null;
+  const keepIdx=activeReportIndex,keepScope=cpkScope;
+  try{activeReportIndex=idx;cpkScope='period';return cpkTileFigures(cpkRows());}
+  finally{activeReportIndex=keepIdx;cpkScope=keepScope;}
+}
+// D-3d: a Month tile's two comparison rows — the calendar previous month and
+// the same month a year earlier (by period, never the previous upload). "—"
+// when that month is not loaded or either value is missing or 0.
+function cpkCompareRows(period,cur,pick){
+  const[m,y]=String(period||'').split('.').map(Number);if(!m||!y)return['',''];
+  const pad=n=>String(n).padStart(2,'0'),short=p=>{const[pm,py]=p.split('.');return`${MONTHS_SHORT[+pm-1]} ${py}`;};
+  const prev=m===1?`12.${y-1}`:`${pad(m-1)}.${y}`,lastYear=`${pad(m)}.${y-1}`;
+  const row=(p,label)=>{
+    const f=cpkMonthFigures(p),o=f?pick(f):null;
+    if(!(cur>0)||!(o>0))return`vs ${label} —`;
+    const pct=(cur-o)/o*100,t=Math.abs(pct).toFixed(1);
+    return t==='0.0'?`vs ${label} no change`:`vs ${label} ${pct>0?'↑':'↓'} ${t}%`;
+  };
+  return[row(prev,m===1?short(prev):monthLabel(prev).split(' ')[0]),row(lastYear,short(lastYear))];
+}
 // D-3b: fc = renderDashboard's own fcCounts() of this same draw (nothing between
 // can change the data, the month or the scope). On Month + Fuel only it holds
 // exactly this page's rows and lists, so they are reused instead of computed a
@@ -7739,11 +7772,10 @@ async function renderCpkTab(fc){
   const shared=cpkScope==='period'&&cpkCost==='fuel'&&fc&&fc.lists&&Array.isArray(fc.lists.rows);
   const rows=shared?fc.lists.rows:cpkRows();
   const lists=shared?fc.lists:cpkListItems(rows); // B7 (7-4e): the "Fuel without km" card + the lists below the table
-  const known=rows.filter(r=>r.rkm!=null);
-  const fleetKm=known.reduce((s,r)=>s+r.km,0);
-  const fleetAvg=fleetKm>0?known.reduce((s,r)=>s+r.costBase,0)/fleetKm:null;
+  const{known,fleetKm,fleetAvg}=cpkTileFigures(rows); // D-3d: the same sums, one helper
   const costliest=known.length?known.reduce((a,b)=>b.rkm>a.rkm?b:a):null;
   const scopeSub=cpkScope==='period'?'This period':'All periods';
+  const month=cpkScope==='period'&&state.reports[activeReportIndex]?reportPeriod(state.reports[activeReportIndex]):''; // D-3d: Month only
 
   // D-3a (board CPK): four tiles in the Fuel checks tile style. The big figures
   // are the ones above, unchanged; the small rows under two tiles are display
@@ -7754,8 +7786,8 @@ async function renderCpkTab(fc){
   const share=fuelSpend>0?(lists.card.amount/fuelSpend*100).toFixed(1)+'%':'\u2014';
   const tile=(label,value,subs)=>`<div class="fc-tile cpk-tile"><span class="fc-tile-l">${label}</span><span class="fc-tile-v cpk-num">${value}</span>${subs.map(s=>`<span class="fc-tile-s">${s}</span>`).join('')}</div>`;
   cardsEl.innerHTML=
-    tile('Fleet average (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014',[`${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} \u00b7 based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc)).replace(/low data/g,'too few readings')}`])+ /* D-3c: this page says "too few readings" */
-    tile('Km counted',fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014',[`${scopeSub}, vehicles with known km`])+
+    tile('Fleet average (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014',month?cpkCompareRows(month,fleetAvg,f=>f.fleetAvg):[`${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} \u00b7 based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc)).replace(/low data/g,'too few readings')}`])+ /* D-3c: this page says "too few readings"; D-3d: Month = the two comparison rows */
+    tile('Km counted',fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014',month?cpkCompareRows(month,fleetKm,f=>f.fleetKm):[`${scopeSub}, vehicles with known km`])+
     tile('Most expensive',costliest?'R'+costliest.rkm.toFixed(2)+'/km':'\u2014',costliest?[escapeHtml(vehicleLabel(costliest.plate)),...(above>0?[`Above average +${above}%`]:[])]:[])+
     `<button type="button" class="fc-tile" onclick="cpkScrollLists()" aria-label="Fuel without km \u2014 see which readings"><span class="fc-tile-l">Fuel without km</span><span class="fc-tile-v cpk-num">${fmtRand(lists.card.amount)}</span><span class="fc-tile-s">Fills ${lists.card.n}</span><span class="fc-tile-s">Share of fuel spend ${share}</span></button>`;
 
