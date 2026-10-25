@@ -886,6 +886,23 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .ov-row { display:grid; column-gap:14px; }
 .ov-row-a { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); align-items:start; } /* the Fuel panel keeps its own height beside a long list */
 .ov-row-c { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+/* D-4d row B: Cost per km · last 6 months (2fr) | Coming up (1fr), both from the top */
+.ov-row-b { grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:start; }
+.ov-c6-key { white-space:nowrap; }
+.ov-c6-sq { display:inline-block; width:10px; height:10px; border-radius:2px; background:var(--accent); margin:0 6px 0 12px; vertical-align:-1px; }
+.ov-c6-sq.ov-c6-ly, .ov-c6-b.ov-c6-ly { background:var(--strip-border); }
+.ov-c6 { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:10px; padding:10px 0 4px; }
+.ov-c6-axis { position:relative; height:160px; min-width:44px; }
+.ov-c6-axis span { position:absolute; right:0; transform:translateY(50%); font-size:11px; font-weight:600; color:var(--text3); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ov-c6-plot { position:relative; min-width:0; }
+.ov-c6-grid { position:absolute; left:0; right:0; top:0; height:160px; }
+.ov-c6-grid i { position:absolute; left:0; right:0; height:1px; background:#EEF2F7; }
+.ov-c6-groups { position:relative; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); column-gap:8px; }
+.ov-c6-g { min-width:0; }
+.ov-c6-bars { height:160px; display:flex; align-items:flex-end; justify-content:center; gap:3px; }
+.ov-c6-b { width:min(16px,40%); border-radius:4px 4px 0 0; background:var(--accent); }
+.ov-c6-l { padding-top:6px; text-align:center; font-size:12px; font-weight:600; color:var(--text2); }
+.ov-cu-d { flex-shrink:0; white-space:nowrap; font-size:13px; }
 .ov-fk { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; padding-top:6px; }
 .ov-bar { height:14px; border-radius:7px; background:var(--strip-bg); overflow:hidden; margin:12px 0 6px; }
 .ov-bar > span { display:block; height:100%; border-radius:7px; background:var(--accent); }
@@ -1490,7 +1507,15 @@ input[type=file] { display: none; }
   .fc-tile-v { font-size:20px; }
   #ovTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-4b: an Overview tile = label · number · ONE line (status, else the first row) */
   /* D-4c: one column on a phone, same order; a Highest cost per km row = rank · vehicle · rate, the bar under it */
-  .ov-row-a, .ov-row-c { grid-template-columns:minmax(0,1fr); }
+  .ov-row-a, .ov-row-b, .ov-row-c { grid-template-columns:minmax(0,1fr); }
+  /* D-4d: the 6-month chart on a phone: narrower bars, the label in two lines (month / value) */
+  .ov-c6-groups { column-gap:4px; }
+  .ov-c6-axis { min-width:38px; }
+  .ov-c6-l { font-size:11px; }
+  .ov-c6-m, .ov-c6-v { display:block; }
+  .ov-c6-sep { display:none; }
+  .ov-c6-key .ov-c6-sq:first-child { margin-left:0; }
+  .fc-head .ov-c6-key { white-space:normal; }
   .ov-hi { grid-template-columns:20px minmax(0,1fr) auto; grid-template-areas:"n v r" "n b b"; row-gap:6px; }
   .ov-hi-n { grid-area:n; } .ov-hi-v { grid-area:v; } .ov-hbar { grid-area:b; } .ov-hi-r { grid-area:r; }
   .fc-panel { padding:0 14px 12px; }
@@ -1854,7 +1879,18 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <div id="ovFuelKmBody"></div>
         </section>
       </div>
-      <!-- D-4c row C: Highest cost per km | Fuel by supplier (row B comes in D-4d) -->
+      <!-- D-4d row B: Cost per km · last 6 months | Coming up -->
+      <div class="ov-row ov-row-b">
+        <section class="fc-panel" id="ovCpk6">
+          <div class="fc-head"><span class="fc-title">Cost per km · last 6 months</span><span class="fc-note ov-c6-key"><i class="ov-c6-sq"></i>This year<i class="ov-c6-sq ov-c6-ly"></i>Last year</span></div>
+          <div id="ovCpk6Body"></div>
+        </section>
+        <section class="fc-panel" id="ovComingUp">
+          <div class="fc-head"><span class="fc-title">Coming up</span></div>
+          <div id="ovComingUpBody"></div>
+        </section>
+      </div>
+      <!-- D-4c row C: Highest cost per km | Fuel by supplier -->
       <div class="ov-row ov-row-c">
         <section class="fc-panel" id="ovTopCpk">
           <div class="fc-head"><span class="fc-title">Highest cost per km</span></div>
@@ -6927,7 +6963,61 @@ function renderOverview(fc,figs,readingsOnly){
   set('ovFuelKmBody',ok?ovFuelKmHtml(fc):none);
   set('ovTopCpkBody',ok?ovTopCpkHtml(fc.lists.rows):none);
   set('ovSuppliersBody',ok?ovSuppliersHtml(currentReport):none);
+  set('ovCpk6Body',ok?ovCpk6Html(fc,figs):none); // D-4d
+  set('ovComingUpBody',ovComingUpHtml()); // D-4d: documents need no fuel, so also in readings-only mode
 }
+// D-4d COST PER KM · LAST 6 MONTHS: the fleet average (fuel) R/km of the
+// month shown and the 5 before it, each beside the same month a year earlier.
+// The month shown = this draw's tile figure; every other month comes through
+// the draw's figures Map (cpkFiguresCached), the one the tiles use.
+function ovCpk6Html(fc,figs){
+  const shown=reportPeriod(state.reports[activeReportIndex]);
+  const[m0,y0]=shown.split('.').map(Number);if(!m0||!y0)return'<div class="fc-tile-v">—</div>';
+  const per=(m,y)=>`${String(m).padStart(2,'0')}.${y}`,avg=p=>{const f=cpkFiguresCached(p,figs);return f&&f.fleetAvg!=null?f.fleetAvg:null;};
+  const groups=[];
+  for(let i=5;i>=0;i--){
+    let m=m0-i,y=y0;while(m<1){m+=12;y--;}
+    const p=per(m,y);
+    groups.push({m,y,ty:p===shown?cpkTileFigures(fc.lists.rows).fleetAvg:avg(p),ly:avg(per(m,y-1))});
+  }
+  const vals=groups.flatMap(g=>[g.ty,g.ly]).filter(v=>v!=null);
+  if(!vals.length)return'<p class="fc-note">No cost per km in these 6 months or a year before.</p>';
+  // axis: R0.50 steps — bottom at or below (lowest − R0.50), never below R0; top at or above the highest
+  let lo=Math.max(0,Math.floor((Math.min(...vals)-0.5)/0.5)*0.5),hi=Math.ceil(Math.max(...vals)/0.5)*0.5;
+  if(!(hi>lo))hi=lo+0.5;
+  const h=v=>((v-lo)/(hi-lo)*100).toFixed(1),ticks=[0,1,2,3].map(k=>lo+(hi-lo)*k/3),R=v=>v!=null?'R'+v.toFixed(2):'—';
+  const axis=ticks.map(t=>`<span style="bottom:${h(t)}%">R${t.toFixed(2)}</span>`).join(''),grid=ticks.map(t=>`<i style="bottom:${h(t)}%"></i>`).join('');
+  const cols=groups.map(g=>{
+    const mon=MONTHS_SHORT[g.m-1],tip=`${mon} ${g.y}: ${g.ty!=null?R(g.ty)+'/km':'—'} · last year ${g.ly!=null?R(g.ly)+'/km':'—'}`;
+    return`<div class="ov-c6-g" role="img" aria-label="${escAttr(tip)}" title="${escAttr(tip)}"><div class="ov-c6-bars">${g.ty!=null?`<span class="ov-c6-b" style="height:${h(g.ty)}%"></span>`:''}${g.ly!=null?`<span class="ov-c6-b ov-c6-ly" style="height:${h(g.ly)}%"></span>`:''}</div><div class="ov-c6-l"><span class="ov-c6-m">${escapeHtml(mon)}</span><span class="ov-c6-sep"> · </span><span class="ov-c6-v cpk-num">${R(g.ty)}</span></div></div>`;
+  }).join('');
+  return`<div class="ov-c6"><div class="ov-c6-axis" aria-hidden="true">${axis}</div><div class="ov-c6-plot"><div class="ov-c6-grid" aria-hidden="true">${grid}</div><div class="ov-c6-groups">${cols}</div></div></div>`;
+}
+// D-4d COMING UP: every vehicle document (licence disc, COF, operating
+// licence) of the Vehicles page's list (never archived) that is overdue or
+// due within the 45-day ladder, soonest first (most overdue on top), first 5.
+// Counted from TODAY (complianceStatus), whatever month is picked. "—" until
+// the vehicle list + compliance have been read (as the Vehicles tile).
+const OV_DOC_WORDS={licence_disc:'Licence disc',cof:'COF',operating_licence:'Operating licence'};
+const OV_DAYS_CLASS={overdue:'drv-exp-red',week:'drv-exp-amber',book:'drv-exp-amber',soon:'fc-by'};
+function ovComingUpItems(){
+  const items=[];
+  getCompliancePlates().forEach(plate=>{
+    const rec=complianceData[plate];
+    COMP_ITEMS.forEach((it,i)=>{const s=itemStatus(rec,it);if(COMP_ALERT_TIERS.includes(s.status))items.push({plate,label:vehicleLabel(plate),key:it.key,i,status:s.status,days:s.days});});
+  });
+  return items.sort((a,b)=>a.days-b.days||a.label.localeCompare(b.label)||a.i-b.i);
+}
+function ovComingUpHtml(){
+  if(!_ovVehReady)return'<div class="fc-tile-v">—</div>';
+  const items=ovComingUpItems(),e=escapeHtml;
+  if(!items.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due in the next 45 days</div>';
+  return items.slice(0,5).map(x=>`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
+    `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('vehicles')">See all on Vehicles →</button></div>`;
+}
+// Coming up alone, when compliance changes after the draw (renderAlertBanner);
+// only once the Overview has drawn it.
+function renderOvComingUp(){const el=document.getElementById('ovComingUpBody');if(el&&el.innerHTML)el.innerHTML=ovComingUpHtml();}
 // D-4c FUEL IN COST PER KM: the share of the month's fuel spend that is in R/km
 // = (S − A) ÷ S, S = Σ spend of the draw's month rows, A = their Fuel without
 // km money (the D-3a "Share of fuel spend" turned round). Bar + the Fuel without
@@ -11127,6 +11217,7 @@ function updateDiscTabBadge(){renderMenu();}
 let _naOther=0; // rows other than Manager changes, for the empty line
 function renderAlertBanner(c){
   if(typeof renderOvVehicles==='function')renderOvVehicles(); // D-4b: the Vehicles tile follows the same compliance changes
+  if(typeof renderOvComingUp==='function')renderOvComingUp(); // D-4d: and the Coming up panel
   const el=document.getElementById('naRows');
   if(!el||!currentReport)return;
   const r=currentReport,rep=state.reports[activeReportIndex];
@@ -11147,8 +11238,7 @@ function renderAlertBanner(c){
   if(highSpend.length>0)row('',highSpend.length,n(highSpend.length,'Vehicle well above the fleet’s average spend','Vehicles well above the fleet’s average spend'),'More than twice the fleet average this month','Review',"goToVehicleCard('spend')");
   if(competitor.length>0)row('',competitor.length,n(competitor.length,'Vehicle used other fuel stations','Vehicles used other fuel stations'),'Fills bought away from your supplier','Review',"goToVehicleCard('competitor')");
   if(cc.week>0)row('',cc.week,n(cc.week,'Document expires this week','Documents expire this week'),'Renew before it lapses','Open',"goToCompliance('week')");
-  if(cc.book>0)row('fc-grey',cc.book,n(cc.book,'Document due within 30 days','Documents due within 30 days'),'Book the renewal now','Open',"goToCompliance('book')");
-  if(cc.soon>0)row('fc-grey',cc.soon,n(cc.soon,'Document expires within 45 days','Documents expire within 45 days'),'Coming up','Open',"goToCompliance('soon')");
+  // D-4d (Greg 25 Oct): the "due within 30 days" and "within 45 days" rows moved to the Coming up panel
   _naOther=rows.length;
   el.innerHTML=rows.join('');
   renderNaMgrRow();
