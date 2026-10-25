@@ -510,8 +510,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
    the markup order is unchanged); Reports shows Reports, then History. */
 .sub-panel { display:block; }
 #tab-vehicles.active { display:flex; flex-direction:column; }
-#sec-discs { order:1; } #sec-blocks { order:2; } #sec-tyres { order:3; }
-#sec-blocks, #sec-tyres, #sec-history { margin-top:40px; padding-top:28px; border-top:1px solid var(--border2); }
+#sec-history { margin-top:40px; padding-top:28px; border-top:1px solid var(--border2); }
 
 .history-section { margin-top: 0; }
 .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
@@ -1139,7 +1138,47 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 
 /* DISC RENEWAL TAB */
 /* Toolbar search box — was an inline style until mobile-layout (2026-09-06); same values */
-#discSearch { border:1.5px solid var(--border); border-radius:var(--radius-sm); padding:6px 12px; font-family:var(--font); font-size:12px; outline:none; width:150px; color:var(--text); background:var(--surface2); }
+#discSearch { border:1.5px solid var(--border); border-radius:var(--radius-sm); padding:8px 12px; font-family:var(--font); font-size:13px; outline:none; width:260px; max-width:100%; color:var(--text); background:var(--surface2); }
+/* D-5a: the Vehicles list — one white sheet, the controls in two rows, the
+   table, the box under an open row with the vehicle's tools in tabs */
+.veh-sheet { padding-top:16px; }
+.veh-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+.veh-bar2 { justify-content:flex-start; }
+.veh-seg.view-toggle .view-btn { white-space:nowrap; }
+.veh-status-wrap, .veh-edit-wrap { position:relative; }
+.veh-status-menu { left:0; right:auto; min-width:300px; }
+.veh-edit-menu { right:0; }
+.veh-st-note { padding:6px 10px 8px; font-size:12px; }
+.veh-st-item { display:flex; align-items:center; gap:8px; width:100%; }
+.veh-st-item.active { color:var(--accent); }
+.veh-st-item:disabled { opacity:0.45; cursor:default; }
+.veh-st-n { margin-left:auto; font-variant-numeric:tabular-nums; }
+.veh-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.veh-alert { background:var(--red-light); border-radius:var(--radius-sm); padding:0 14px; margin-bottom:12px; }
+.veh-alert .na-row { border-bottom:none; }
+.veh-err { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-radius:var(--radius-sm); margin-bottom:12px; }
+.veh-table tr.veh-row { cursor:pointer; }
+.veh-table tr.veh-row:hover td, .veh-table tr.veh-open td { background:var(--surface2); }
+.veh-table tr.veh-hl td { box-shadow:inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.veh-table tr.veh-arch td { color:var(--text3); }
+.veh-table td .cpk-left { white-space:normal; }
+.veh-table th, .veh-table td.veh-c-next, .veh-table td.veh-c-st, .veh-table td.veh-c-odo, .veh-table td.veh-c-odo .cpk-left { white-space:nowrap; } /* one line per cell; the vehicle name column takes the wrap */
+.veh-table tr.veh-box-row > td { padding:0 0 12px; background:var(--surface2); }
+.veh-box { background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm); margin:0 10px; padding:12px; }
+.veh-tabs { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+.veh-pane .disc-card { box-shadow:none; }
+.veh-pane .disc-card:not(.dc-archived) > .disc-card-footer { display:none; } /* "Edit vehicle ⌄" holds Edit details · Archive */
+.veh-pane .vehicles-grid { display:block; }
+.veh-pane .vc > .vc-header { display:none; } /* the row above names the vehicle */
+.veh-pane .vc .vc-body { max-height:none; overflow:visible; }
+.veh-pane[data-tab="fills"] .vc-service-row { display:none; }
+.veh-pane[data-tab="fills"] .vc-service-form { display:none !important; }
+.veh-pane[data-tab="service"] .vc-body > :not(.vc-service-row):not(.vc-service-form) { display:none; }
+.veh-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding-top:12px; font-size:13px; font-weight:600; color:var(--text3); }
+.band-acts { display:flex; gap:10px; flex-wrap:wrap; }
+.band-act { height:42px; padding:0 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.1); color:#fff; font-family:var(--font); font-size:14px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; }
+.band-act.band-act-white { background:#fff; color:var(--text); border-color:#fff; }
+.band-act .icon { width:16px; height:16px; }
 .disc-summary-strip { display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; }
 .disc-summary-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 20px; box-shadow:var(--shadow); flex:1; min-width:140px; position:relative; overflow:hidden; }
 .disc-summary-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:var(--accent); }
@@ -1578,18 +1617,20 @@ input[type=file] { display: none; }
   /* Toolbar rows: .section-actions had no flex-wrap, so the Vehicle Blocks
      (580px) and Disc Renewal (689px) toolbars widened the page. Wrap them. */
   .section-actions { flex-wrap:wrap; }
-  /* Disc Renewal toolbar: search and status dropdown full-width on their own
-     rows, then Bulk Edit | 45-Day CSV over Add Vehicle | Scan Licences in a
-     2x2 grid of equal widths. Icons and labels stay. "Show archived" (only
-     shown when something is archived) takes a full row of its own. */
-  #sec-discs .section-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; margin-left:0; }
-  #sec-discs .section-actions > #discSearch,
-  #sec-discs .section-actions > #discFilter,
-  #sec-discs .section-actions > .disc-show-archived { grid-column:1 / -1; width:100%; }
-  #sec-discs .section-actions > .btn { justify-content:center; width:100%; white-space:nowrap; }
-  /* Block F: the Cards / Bulk Edit segments take a full row and split it. */
-  #sec-discs .section-actions > .view-toggle { grid-column:1 / -1; width:100%; }
-  #sec-discs .section-actions > .view-toggle .view-btn { flex:1; justify-content:center; }
+  /* D-5a: the Vehicles list on a phone (basic; D-5c polishes): the controls
+     wrap, each vehicle = a short block of lines, the box full width */
+  .veh-search, #discSearch { width:100%; }
+  .veh-seg.view-toggle, .veh-tablist { flex-wrap:wrap; }
+  #vehList .veh-table-wrap { overflow-x:visible; border:none; box-shadow:none; }
+  #vehList .veh-table, #vehList .veh-table tbody { display:block; width:100%; }
+  #vehList .veh-table thead { display:none; }
+  #vehList tr.veh-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-areas:"veh veh st" "nx nx nx" "od od od" "km fl ty"; column-gap:10px; row-gap:3px; padding:10px 4px; border-bottom:1px solid var(--border); }
+  #vehList tr.veh-row td, #vehList tr.veh-row td .cpk-left { display:block; padding:0; border:none; min-width:0; overflow-wrap:anywhere; white-space:normal; }
+  #vehList td.veh-c-veh { grid-area:veh; } #vehList td.veh-c-st { grid-area:st; text-align:right; }
+  #vehList td.veh-c-next { grid-area:nx; } #vehList td.veh-c-odo { grid-area:od; }
+  #vehList td.veh-c-km { grid-area:km; } #vehList td.veh-c-fills { grid-area:fl; } #vehList td.veh-c-ty { grid-area:ty; }
+  #vehList tr.veh-row td[data-label]::before { content:attr(data-label) " "; color:var(--text3); font-weight:600; }
+  #vehList tr.veh-box-row, #vehList tr.veh-box-row td { display:block; padding:0; border:none; }
 
   /* Money totals show the rounded "R468 140" form on a phone (the Overview's
      Fuel spend tile, Performance, the vehicle blocks). */
@@ -1819,10 +1860,15 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <div class="band-line" id="bandLine"></div>
         </div>
         <div class="band-controls">
+          <!-- D-5a: the Vehicles page's two write actions on the photo (today's handlers) -->
+          <div class="band-acts hidden" id="bandVehActs">
+            <button type="button" class="band-act" data-role="write" id="discScanBtn" onclick="document.getElementById('discScanInput').click()"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>Scan licences</button>
+            <button type="button" class="band-act band-act-white" data-role="write" onclick="addComplianceVehicle()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add vehicle</button>
+          </div>
           <div class="period-switch hidden" id="periodSwitch"></div>
           <select id="monthPicker" class="band-month hidden" aria-label="Month" onchange="switchReport(+this.value)"></select>
           <div class="band-more-wrap"><button type="button" class="band-more" onclick="toggleBandMenu()" aria-label="More">⋯</button>
-            <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button></div>
+            <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button><button type="button" class="tb-am-item hidden" id="bandPrint" onclick="toggleBandMenu();window.print()"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button></div>
           </div>
         </div>
       </div>
@@ -1975,83 +2021,47 @@ body.role-write [data-role="readonly"] { display: none !important; }
       </div>
     </div>
 
-    <!-- TAB 3: VEHICLES — blocks, tyres and disc/compliance as three sections -->
+    <!-- TAB 3: VEHICLES (design build D-5a): ONE list of vehicles in a white sheet.
+         A row opens a box under it with the vehicle's tools in tabs (Licences ·
+         Fuel fills · Tyres · Service); renderDiscView draws it. -->
     <div class="tab-panel" id="tab-vehicles">
-      <!-- D-1: no sub-tab row — the three sections are stacked (CSS order:
-           Disc & Compliance, Vehicle Blocks, Tyres); switchVehSub scrolls. -->
-      <div class="sub-panel" id="sec-blocks">
-      <div class="section-header">
-        <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-bus"/></svg>Vehicle Blocks</div>
-        <div class="section-count" id="vehicleCount"></div>
-        <div class="section-actions">
-          <button class="btn btn-outline" onclick="exportCSV()" style="font-size:11px;padding:6px 12px;"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>CSV</button>
-          <button class="btn btn-outline" onclick="window.print()" style="font-size:11px;padding:6px 12px;"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button>
-          <!-- D-1: the plate search box moved to the top bar (#searchInput) -->
-          <select id="sortSelect" onchange="filterVehicles()" class="sort-select">
-            <option value="spend">Sort: Highest Spend</option>
-            <option value="litres">Sort: Most Litres</option>
-            <option value="plate">Sort: Plate A–Z</option>
-            <option value="cons">Sort: Best km/L</option>
+      <section class="fc-panel veh-sheet" id="sec-discs">
+        <div id="vehLoadErr"></div>
+        <div id="vehOverdue"></div>
+        <div class="veh-bar">
+          <div class="veh-seg" role="group" aria-label="Which vehicles" id="vehSeg"></div>
+          <input type="search" id="discSearch" class="veh-search" placeholder="Search plate or fleet no." aria-label="Search plate or fleet no." oninput="renderDiscView()">
+        </div>
+        <div class="veh-bar veh-bar2">
+          <div class="veh-status-wrap">
+            <button type="button" class="pa-btn veh-status-btn" id="vehStatusBtn" aria-haspopup="true" aria-expanded="false" onclick="vehToggleStatusMenu()">All statuses ⌄</button>
+            <div class="fc-menu veh-status-menu" id="vehStatusMenu" role="menu"></div>
+          </div>
+          <!-- the status the list is filtered to (goToCompliance sets it) -->
+          <select id="discFilter" class="hidden" aria-hidden="true" tabindex="-1" onchange="renderDiscView()">
+            <option value="all">All statuses</option><option value="overdue">Overdue</option><option value="week">This week</option><option value="unknown">Not set</option><option value="book">Book now</option><option value="soon">Expiring soon</option><option value="not_required">Not required</option><option value="ok">Valid</option>
           </select>
-          <div class="view-toggle">
-            <button class="view-btn active" id="viewGrid" onclick="setView('grid')"><svg class="icon" aria-hidden="true"><use href="#icon-layout-grid"/></svg>Blocks</button>
-            <button class="view-btn" id="viewTable" onclick="setView('table')"><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg>Table</button>
-          </div>
+          <!-- D-5b redoes these two (Edit all dates · Download renewals); today's tools until then -->
+          <button type="button" class="pa-btn" id="discViewBulk" data-role="write" onclick="setDiscBulk(!discBulkMode)">Edit all dates</button>
+          <button type="button" class="hidden" id="discViewCards" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" class="pa-btn" onclick="exportComplianceCSV()">45-Day CSV</button>
+          <input type="file" id="discScanInput" accept="image/*" multiple style="display:none;" onchange="startLicenceScan(event)">
         </div>
-      </div>
-      <div id="vehiclesGrid" class="vehicles-grid"></div>
-      <div id="vehiclesTableWrap" class="vehicles-table-wrap hidden"></div>
-      </div>
-
-      <!-- Tab consolidation block C: former Tyres tab -->
-      <div class="sub-panel" id="sec-tyres">
-        <div class="section-header">
-          <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-wheel"/></svg>Tyre Management</div>
-          <div style="font-size:12px;color:var(--text3);margin-left:8px;">Select a vehicle to view and manage its tyres</div>
-        </div>
-        <div class="tyre-plate-strip" id="tyrePlateStrip"></div>
-        <div id="tyreVehiclePanel"><p class="tyre-empty">Select a vehicle above to view its tyres.</p></div>
-      </div>
-
-      <!-- Tab consolidation block C: former Disc Renewal tab. D-1 shows it
-           first on the Vehicles page (CSS order), above Vehicle Blocks. -->
-      <div class="sub-panel" id="sec-discs">
-        <div class="section-header">
-          <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-certificate"/></svg>Disc &amp; Compliance Renewal</div>
-          <div class="section-actions">
-            <!-- mobile-layout: inline style moved to #discSearch in <style> so the phone rule can make it full-width -->
-            <input type="text" id="discSearch" placeholder="Search plate..." oninput="renderDiscView()">
-            <select id="discFilter" onchange="renderDiscView()" class="sort-select">
-              <option value="all">All statuses</option>
-              <option value="overdue">Overdue</option>
-              <option value="week">This week (≤7 days)</option>
-              <option value="unknown">Not set</option>
-              <option value="book">Book now (≤30 days)</option>
-              <option value="soon">Expiring soon (≤45 days)</option>
-              <option value="not_required">Not required</option>
-              <option value="ok">Valid</option>
-            </select>
-            <!-- Archive build: hidden entirely while nothing is archived (renderDiscView) -->
-            <label class="disc-show-archived hidden" id="discShowArchivedWrap" title="Archived vehicles are out of service; nothing is deleted">
-              <input type="checkbox" id="discShowArchivedCb" onchange="discShowArchived=this.checked;renderDiscView()"> Show archived (<span id="discArchivedCount">0</span>)
-            </label>
-            <div class="view-toggle" role="group" aria-label="Disc view">
-              <button class="view-btn active" id="discViewCards" onclick="setDiscBulk(false)"><svg class="icon" aria-hidden="true"><use href="#icon-layout-grid"/></svg>Cards</button>
-              <button class="view-btn" id="discViewBulk" data-role="write" onclick="setDiscBulk(true)"><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg>Bulk Edit</button>
-            </div>
-            <button class="btn btn-outline" onclick="exportComplianceCSV()" style="font-size:11px;padding:6px 12px;"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>45-Day CSV</button>
-            <button class="btn btn-outline" data-role="write" onclick="addComplianceVehicle()" style="font-size:11px;padding:6px 12px;"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add Vehicle</button>
-            <!-- Compliance photo-scan Stage 1: multi-select, no capture attribute so
-                 desktop gets a file picker and phones still offer the camera. -->
-            <input type="file" id="discScanInput" accept="image/*" multiple style="display:none;" onchange="startLicenceScan(event)">
-            <button class="btn btn-outline" data-role="write" onclick="document.getElementById('discScanInput').click()" id="discScanBtn" style="font-size:11px;padding:6px 12px;"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>Scan Licences</button>
-          </div>
-        </div>
-        <div class="disc-summary-strip" id="discSummaryStrip"></div>
-        <div class="discs-grid" id="discsGrid"></div>
+        <div id="vehList"></div>
         <div class="disc-bulk-wrap hidden" id="discBulkWrap"></div>
         <div class="disc-scan-wrap hidden" id="discScanWrap"></div>
+        <div class="veh-foot" id="vehFoot"></div>
+      </section>
+      <!-- Today's vehicle tools, kept alive here and moved into the open box:
+           the fuel blocks (filterVehicles draws every vehicle's block; its
+           listeners live on #vehiclesGrid) and the tyre panel. -->
+      <div class="hidden" id="vehStore">
+        <div id="vehiclesGrid" class="vehicles-grid"></div>
+        <div id="vehiclesTableWrap" class="vehicles-table-wrap hidden"></div>
+        <div class="tyre-plate-strip" id="tyrePlateStrip"></div>
+        <div id="tyreVehiclePanel"></div>
       </div>
+
     </div>
 
     <!-- TAB: DRIVERS (Stage 1 — admin registry; driver page integration is Stage 2) -->
@@ -2597,7 +2607,7 @@ async function showDashboard(){
   syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
   fetchSubmissions().then(()=>startRealtimeListener());
-  fetchCompliance().then(()=>{_ovVehReady=true;updateDiscTabBadge();renderAlertBanner();}); // D-4b: the Vehicles tile counts from now on
+  vehReadCompliance().then(()=>{_ovVehReady=true;updateDiscTabBadge();renderAlertBanner();renderBand();}); // D-4b: the Vehicles tile counts from now on; D-5a: a failed read is remembered (_compFailed)
   // B6: plate matching for statement uploads; once the aliases are in, the
   // screens are drawn again so old plates join their vehicle (6-11).
   fetchPlateAliases().then(ok=>{if(ok&&plateAliases.length&&state.reports.length)renderDashboard();});
@@ -3426,16 +3436,17 @@ let currentVehSub=null,currentRepSub=null;
 
 function switchVehSub(sub,force){
   currentVehSub=sub;
+  // D-5a: one list now. 'discs' (goToCompliance) shows the whole list with the
+  // status it picks; 'blocks' (the jumps to a vehicle's fuel block) — the block
+  // its caller opens right after this is the vehicle to land on (vehLandFromBlocks).
+  if(sub==='discs')_veh.seg='all';
+  if(sub==='blocks'){
+    document.querySelectorAll('#vehiclesGrid > .vc.open').forEach(el=>el.classList.remove('open'));
+    _veh.landWait=true;queueMicrotask(vehLandFromBlocks);
+  }
   if(!force)document.getElementById('sec-'+sub)?.scrollIntoView({behavior:'smooth',block:'start'});
 }
-
-// Opening Vehicles draws all three sections (Vehicle Blocks is drawn by
-// renderDashboard); the compliance and tyre fetches both run.
-function openVehiclesTab(){
-  currentVehSub='blocks';
-  renderDiscsTab();
-  renderTyresTab();
-}
+// (D-5a: openVehiclesTab lives with the Vehicles list — both reads, then one draw.)
 
 function switchRepSub(sub,force){
   currentRepSub=sub;
@@ -3493,7 +3504,7 @@ function renderBand(){
   // with (no numbers); Cost per km's All time keeps "all periods"; readings-only
   // mode keeps its own line (_bandLine).
   const vsLine=hasRep&&rep?bandVsLine(reportPeriod(rep)):'';
-  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:'How the fleet did this period',vehicles:'Disc & Compliance · Vehicle Blocks · Tyres',drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
+  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:'How the fleet did this period',vehicles:vehBandLine(),drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
     fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`};
   set('bandLine',lines[t]||'');
   // Period switch (decision 2): Month and All time live, the other two "later".
@@ -3505,6 +3516,8 @@ function renderBand(){
     sw.classList.toggle('hidden',!hasRep||t==='reports'||t==='fuelchecks'); // D-2: the page follows the month picker only
     sw.classList.toggle('ps-cpk',t==='cpk'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time)
   }
+  document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
+  document.getElementById('bandPrint')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: the old Vehicle Blocks "Print" button, now in the band ⋯ menu
   const mp=document.getElementById('monthPicker');
   if(mp){
     if(hasRep&&t!=='reports'){
@@ -3512,6 +3525,15 @@ function renderBand(){
       mp.classList.remove('hidden');
     }else mp.classList.add('hidden');
   }
+}
+// D-5a: the Vehicles band's quiet line — the Overview tile's counts and the
+// month the fuel columns show. Empty until the vehicle list has been read.
+function vehBandLine(){
+  if(typeof _ovVehReady==='undefined'||!_ovVehReady)return'';
+  const rep=state.reports[activeReportIndex],fuel=rep&&state.reports.length?` · fuel columns show ${monthLabel(reportPeriod(rep))}`:'';
+  if(_compFailed)return`Couldn’t load documents${fuel}`; // D-5a (decision 5): no counts from a failed read
+  const{active,archived}=ovVehicleCounts();
+  return`${active+archived} vehicle${active+archived===1?'':'s'} · ${active} active, ${archived} archived${fuel}`;
 }
 // D-4a: "vs November 2027 (last month) · vs December 2026 (last year)" — the
 // calendar previous month and the same month a year earlier, by period.
@@ -6917,15 +6939,20 @@ function monthFuelSpend(period){
   return r?(reportView(r).vehicles||[]).reduce((s,v)=>s+v.totalAmount,0):null;
 }
 let _ovVehReady=false; // D-4b: the vehicle list + compliance have been read once (showDashboard)
-function ovVehiclesTile(){
-  if(!_ovVehReady)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],null,'vehicles','Vehicles');
-  // D-4c (Greg 24 Oct): Archived = every plate on the vehicle list or with a
-  // compliance row that is NOT on the Vehicles page's list (switched off in the
-  // vehicle list, or compliance-archived), each plate counted once. The page's
-  // own "Show archived (n)" keeps its meaning until D-5.
+// D-4c (Greg 24 Oct): Archived = every plate on the vehicle list or with a
+// compliance row that is NOT on the Vehicles page's list (switched off in the
+// vehicle list, or compliance-archived), each plate counted once. D-5a: one
+// helper for the tile, the Vehicles band and the list's Archived filter.
+function ovVehicleCounts(){
   const list=getCompliancePlates(),on=new Set(list.map(normalisePlate)),off=new Set();
   [...fleetVehicles.map(v=>v.plate),...Object.keys(complianceData)].forEach(p=>{const k=normalisePlate(p);if(k&&!on.has(k))off.add(k);});
-  const active=list.length,archived=off.size,od=getComplianceAlertCounts().overdue;
+  return{active:list.length,archived:off.size};
+}
+function ovVehiclesTile(){
+  if(!_ovVehReady)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],null,'vehicles','Vehicles');
+  // D-5a (decision 5): a failed documents read is said, never shown as zeros
+  if(_compFailed)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],{cls:'scan-status-warn',text:'Couldn’t load documents · Try again'},'vehicles','Vehicles');
+  const{active,archived}=ovVehicleCounts(),od=getComplianceAlertCounts().overdue;
   return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles');
 }
 function ovDriversTile(){
@@ -7010,6 +7037,7 @@ function ovComingUpItems(){
 }
 function ovComingUpHtml(){
   if(!_ovVehReady)return'<div class="fc-tile-v">—</div>';
+  if(_compFailed)return'<div class="vc-note note-warn veh-err"><span>Couldn’t load documents</span><button type="button" class="pa-btn" onclick="vehRetry()">Try again</button></div>'; // D-5a (decision 5)
   const items=ovComingUpItems(),e=escapeHtml;
   if(!items.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due in the next 45 days</div>';
   return items.slice(0,5).map(x=>`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
@@ -7157,8 +7185,7 @@ function renderDashboard(){
   renderTrendChart('trendChart',state.reports.map(rep=>({label:fmtPeriod(rep.scheduleDate),value:rep.vehicles.reduce((s,v)=>s+v.totalAmount,0)})),'R','blue');
   renderTrendChart('trendLitres',state.reports.map(rep=>({label:fmtPeriod(rep.scheduleDate),value:rep.vehicles.reduce((s,v)=>s+v.totalLitres,0)})),'L','green');
 
-  document.getElementById('vehicleCount').textContent=`${r.vehicles.length} vehicles`;
-  filterVehicles();
+  filterVehicles(); // D-5a: the old "N vehicles" count went with the Vehicle Blocks header
   renderHistory();
   renderComparison();
   // cpk-tab: lazy tab, but it must track period switches while it is open
@@ -7203,14 +7230,10 @@ function filterVehicles(){
     document.getElementById('vehiclesTableWrap').classList.remove('hidden');
     document.getElementById('vehiclesTableWrap').innerHTML=renderVehicleTable(vehicles,noRate);
   }
+  vehBoxSync(); // D-5a: the blocks were redrawn — show only the open vehicle's (when its box is on its Fuel fills / Service tab)
 }
-
-function setView(v){
-  currentView=v;
-  document.getElementById('viewGrid').classList.toggle('active',v==='grid');
-  document.getElementById('viewTable').classList.toggle('active',v==='table');
-  filterVehicles();
-}
+// D-5a: the Blocks / Table switch went with the old Vehicle Blocks header (the
+// list itself is the table now); currentView stays 'grid'.
 function toggleVehicleCard(btn){ btn.closest('.vc').classList.toggle('open'); }
 
 // Avg km/L text on cards / table rows: the CPK label ("Low data" / "Fuel
@@ -10841,8 +10864,6 @@ const COMP_TIER_LABEL={overdue:'Overdue',week:'This week',book:'Book now',soon:'
 let complianceData={};   // by plate
 let discBulkMode=false;
 let discScanMode=false;  // licence-scan approval table open (see LICENCE SCAN below)
-let discShowArchived=false; // "Show archived" tick on Disc Renewal (archive build); read once in renderDiscView
-const discExpanded=new Set(); // plates whose collapsed "all valid" row is open; memory only, cleared on reload
 
 // Inline SVG icon from the sprite at the top of <body> (Tabler Icons outline,
 // MIT). Change 5 (disc-visual-polish): one <use> per icon, paths live in the
@@ -11358,104 +11379,279 @@ function exportComplianceCSV(){
 }
 
 async function renderDiscsTab(){
-  await fetchCompliance();
+  await vehReadCompliance();
   renderDiscView();
   updateDiscTabBadge();
   renderAlertBanner();
 }
 
-// Every exit of the render below is followed by syncDiscValidBox, which can
-// only decide the "All Valid" box's affordance once the cards are drawn.
+// D-5a: every redraw of the Vehicles list goes through here (the compliance
+// edits, the scan, the bulk table and the search all call it).
 function renderDiscView(){
   renderDiscViewBody();
-  syncDiscValidBox();
 }
 
-// "All Valid" box: the arrow, "· view", pointer, tooltip and keyboard role
-// exist only while the divider they scroll to is actually on screen — card
-// view with at least one all-valid vehicle after search / filter. Otherwise
-// the box is a plain stat (no role, no tabindex, no hover).
-function syncDiscValidBox(){
-  const box=document.getElementById('discAllValidBox');
-  if(!box)return;
-  const head=document.getElementById('discValidHead');
-  const live=!!(head&&!head.closest('.hidden'));
-  box.classList.toggle('ds-link',live);
-  if(live){box.setAttribute('role','button');box.setAttribute('tabindex','0');box.title='Show the all-valid vehicles';}
-  else{box.removeAttribute('role');box.removeAttribute('tabindex');box.removeAttribute('title');}
-  const sub=box.querySelector('.disc-summary-sub');
-  if(sub)sub.textContent=live?'vehicles · view':'vehicles';
-  const arrow=box.querySelector('.ds-link-arrow');
-  if(arrow)arrow.classList.toggle('hidden',!live);
+// ── VEHICLES LIST (design build D-5a) ───────────────────────────────────────
+// One row per vehicle (grouped by normalisePlate):
+//   'live'     the Vehicles page's list (active vehicles + compliance rows that
+//              are not archived — getCompliancePlates);
+//   'fuel'     a plate with fills in the month shown that is not on that list;
+//   'archived' switched off in the vehicle list or compliance-archived (the
+//              Overview tile's Archived), read-only.
+// A row opens a box under it with today's tools for that vehicle in tabs. The
+// fuel blocks (#vehiclesGrid, drawn by filterVehicles) and the tyre panel
+// (#tyreVehiclePanel) are kept alive in #vehStore and MOVED into the box, so
+// their listeners, ids and every flow that finds "vc-<plate>" keep working.
+let _veh={seg:'all',open:'',tab:'licences',loading:false,gen:0,land:null,landWait:false};
+let _compFailed=false; // the last compliance read did not replace complianceData (a failed read)
+const VEH_TABS=[['licences','Licences'],['fills','Fuel fills'],['tyres','Tyres'],['service','Service']];
+const VEH_STATUS=[['all','All statuses',''],['overdue','Overdue','var(--red)'],['week','This week (7 days or less)','var(--red)'],['unknown','Not set','var(--text3)'],['book','Book now (30 days or less)','var(--amber)'],['soon','Expiring soon (45 days or less)','var(--amber)'],['not_required','Not required','var(--border2)'],['ok','Valid','var(--green)']];
+// A compliance read that can tell a failed read from an empty one, without
+// touching fetchCompliance: a good read always replaces complianceData with a
+// new object, a failed one leaves the old one in place.
+async function vehReadCompliance(){
+  const before=complianceData;
+  await fetchCompliance();
+  _compFailed=complianceData===before;
+  return!_compFailed;
 }
-
+// "Try again" (Vehicles list, the Overview tile, Coming up).
+async function vehRetry(){
+  _veh.loading=true;renderDiscView();
+  await vehReadCompliance();
+  _ovVehReady=true;_veh.loading=false;
+  renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand();
+}
+// The Vehicles page opens: both reads, then ONE draw (a "Loading…" line until then).
+async function openVehiclesTab(){
+  currentVehSub='blocks';
+  const gen=++_veh.gen;
+  _veh.loading=true;renderDiscView();
+  await Promise.all([vehReadCompliance(),fetchTyres()]);
+  if(gen!==_veh.gen)return;
+  _ovVehReady=true;_veh.loading=false;
+  if(_veh.land)vehApplyLand();else renderDiscView();
+  updateDiscTabBadge();renderAlertBanner();renderBand();
+}
+// The vehicle's latest known odometer (vehicleOdoHistory: saved fills + approved
+// driver readings, any month) and where it came from.
+function vehLastOdo(plate){
+  let best=null;
+  vehicleOdoHistory(plate).forEach(x=>{const d=parseDateStr(x.date);if(isNaN(d))return;if(!best||d>best.d||(+d===+best.d&&x.odometer>best.x.odometer))best={x,d};});
+  if(!best)return null;
+  const x=best.x;let where='driver photo';
+  if(!x.createdAt){
+    const k=plateKey(canonPlate(plate));let src=null;
+    (state.reports||[]).some(r=>(r.vehicles||[]).some(v=>plateKey(canonPlate(v.plate))===k&&(v.transactions||[]).some(t=>{if(!t.driverSubmission&&t.date===x.date&&Number(t.odometer)===x.odometer){src=t.source;return true;}return false;})));
+    where=['Engen','Trojan','Freight'].includes(src)?src+' fill':'fuel fill';
+  }
+  return{odometer:x.odometer,date:x.date,where};
+}
+// Every row of the list (all three kinds), with what its cells show.
+function vehRows(){
+  const compKey={};Object.keys(complianceData).forEach(k=>{const n=normalisePlate(k);if(n&&!(n in compKey))compKey[n]=k;});
+  const fuel=vehiclesWithDriverSubmissions(),fuelBy=new Map();
+  fuel.forEach(v=>{const n=normalisePlate(v.plate);if(n&&!fuelBy.has(n))fuelBy.set(n,v);});
+  const noRate=cpkNoRateByPlate(fuel);
+  const rows=new Map();
+  const mk=(k,kind,plate,compPlate)=>{
+    const rec=compKey[k]?complianceData[compKey[k]]:null,v=fuelBy.get(k)||null;
+    const docs=COMP_ITEMS.map((it,i)=>({it,i,s:itemStatus(rec,it),exp:rec&&!rec[it.nrField]?rec[it.expiryField]||null:null}));
+    const worst=worstComplianceStatus(rec);
+    let next=null;docs.forEach(d=>{if(d.exp&&d.s.status!=='not_required'&&(!next||d.exp<next.exp))next=d;});
+    const tierDocs=docs.filter(d=>d.s.status===worst&&d.s.days!=null).sort((a,b)=>a.s.days-b.s.days);
+    const km=v?String(cardKmlText(v,noRate.get(v.plate))).replace('Low data','Too few readings'):'—';
+    return{key:k,kind,plate,compPlate,rec,v,docs,worst,next,
+      days:tierDocs.length?tierDocs[0].s.days:null,
+      fills:v?(v.transactions||[]).filter(t=>!t.driverSubmission).length:0,
+      km,odo:vehLastOdo(plate),
+      tyres:(tyresData||[]).filter(t=>samePlateCanon(t.plate,plate)).length,
+      label:vehicleLabel(plate),
+      fleetNo:((fleetVehicles||[]).find(x=>normalisePlate(x.plate)===k)||{}).fleet_no||'',
+      archivedAt:rec&&rec.archived_at||null};
+  };
+  getCompliancePlates().forEach(p=>{const k=normalisePlate(p);if(!k||rows.has(k))return;rows.set(k,mk(k,'live',fleetPlateRaw[k]||compKey[k]||p,compKey[k]||p));});
+  [...(fleetVehicles||[]).map(v=>v.plate),...Object.keys(complianceData)].forEach(p=>{const k=normalisePlate(p);if(!k||rows.has(k))return;rows.set(k,mk(k,'archived',fleetPlateRaw[k]||compKey[k]||p,compKey[k]||p));});
+  fuelBy.forEach((v,k)=>{if(!rows.has(k))rows.set(k,mk(k,'fuel',v.plate,v.plate));});
+  return[...rows.values()];
+}
+// Document counts per status over the vehicles on the list (archived and
+// fuel-only plates have none) — the old summary strip's maths, one row per vehicle.
+function vehDocCounts(rows){
+  const c={all:0,overdue:0,week:0,book:0,soon:0,ok:0,unknown:0,not_required:0};
+  rows.filter(r=>r.kind==='live').forEach(r=>r.docs.forEach(d=>{c[d.s.status]++;c.all++;}));
+  return c;
+}
+function vehStatusText(r){
+  if(r.kind==='fuel')return{t:'—',cls:'fc-by'};
+  if(r.kind==='archived')return{t:r.archivedAt?`Archived ${fmtDayMonYear(r.archivedAt)}`:'Switched off in the vehicle list',cls:'fc-by'};
+  if(_compFailed)return{t:'—',cls:'fc-by'};
+  if(COMP_ALERT_TIERS.includes(r.worst))return{t:fmtDaysLeft(r.days),cls:{overdue:'drv-exp-red',week:'drv-exp-amber',book:'drv-exp-amber',soon:'fc-by'}[r.worst]};
+  return{t:r.worst==='unknown'?'Not set':'All valid',cls:'fc-by'};
+}
+// Today's tools, parked while no box shows them.
+function vehPark(){
+  const st=document.getElementById('vehStore');if(!st)return;
+  ['vehiclesGrid','tyreVehiclePanel'].forEach(id=>{const el=document.getElementById(id);if(el&&el.parentNode!==st)st.appendChild(el);});
+}
+// The fuel blocks: only the open vehicle's, expanded, while its box shows them.
+function vehBoxSync(){
+  const grid=document.getElementById('vehiclesGrid');if(!grid)return;
+  const inBox=!!grid.closest('.veh-pane'),want=inBox?_veh.vcId||'':'';
+  let shown=false;
+  grid.querySelectorAll(':scope > .vc').forEach(el=>{const on=inBox&&el.id===want;el.classList.toggle('hidden',inBox&&!on);if(on){el.classList.add('open');shown=true;}});
+  if(!inBox)grid.querySelectorAll(':scope > .vc.hidden').forEach(el=>el.classList.remove('hidden'));
+  const none=document.getElementById('vehNoBlock');if(none)none.classList.toggle('hidden',shown);
+}
+function vehToggle(key){
+  if(_veh.open===key){_veh.open='';}else{_veh.open=key;_veh.tab='licences';}
+  _veh.hl=''; // a landing's highlight lasts until the next row click
+  renderDiscView();
+}
+function vehTab(t){_veh.tab=t;renderDiscView();}
+function vehSetSeg(s){
+  _veh.seg=s;
+  if(s==='archived'){const sel=document.getElementById('discFilter');if(sel)sel.value='all';} // archived rows have no live documents to pick by
+  renderDiscView();
+}
+function vehShowStatus(st){
+  const sel=document.getElementById('discFilter');if(sel)sel.value=st;
+  _veh.seg='all';vehCloseMenus();renderDiscView();
+}
+function vehShowAll(){
+  const s=document.getElementById('discSearch');if(s)s.value='';
+  const sel=document.getElementById('discFilter');if(sel)sel.value='all';
+  _veh.seg='all';renderDiscView();
+}
+function vehToggleStatusMenu(){
+  const m=document.getElementById('vehStatusMenu'),b=document.getElementById('vehStatusBtn');if(!m)return;
+  const open=!m.classList.contains('open');vehCloseMenus();m.classList.toggle('open',open);if(b)b.setAttribute('aria-expanded',open?'true':'false');
+}
+function vehToggleEditMenu(){const m=document.getElementById('vehEditMenu');if(!m)return;const open=!m.classList.contains('open');vehCloseMenus();m.classList.toggle('open',open);}
+function vehCloseMenus(){
+  document.querySelectorAll('#vehStatusMenu.open,#vehEditMenu.open').forEach(m=>m.classList.remove('open'));
+  document.getElementById('vehStatusBtn')?.setAttribute('aria-expanded','false');
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.veh-status-wrap')&&!e.target.closest('.veh-edit-wrap'))vehCloseMenus();});
+// "Edit vehicle ⌄" → Edit details: the Licences tab with the card's edit form open.
+function vehEditDetails(plate){
+  vehCloseMenus();_veh.tab='licences';renderDiscView();
+  toggleComplianceEdit(plate);
+  document.getElementById('cef-'+plateDomId(plate))?.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+// The Needs attention / Pending review / Fuel checks jumps (goToVehicleCard,
+// goToFill, fcOpenFill) call switchVehSub('blocks') and then open the vehicle's
+// block "vc-<plate>"; the block that is open afterwards is the one they meant.
+function vehLandFromBlocks(){
+  if(!_veh.landWait)return;_veh.landWait=false;
+  const el=document.querySelector('#vehiclesGrid > .vc.open');if(!el)return;
+  const v=vehiclesWithDriverSubmissions().find(x=>'vc-'+plateDomId(x.plate)===el.id);if(!v)return;
+  _veh.land={key:normalisePlate(v.plate)};
+  if(!_veh.loading)vehApplyLand();
+}
+function vehApplyLand(){
+  const L=_veh.land;_veh.land=null;if(!L)return;
+  const r=vehRows().find(x=>x.key===L.key);
+  if(r){
+    const s=document.getElementById('discSearch');if(s)s.value=r.plate;
+    const sel=document.getElementById('discFilter');if(sel)sel.value='all';
+    _veh.seg=r.kind==='archived'?'archived':'all';_veh.open=r.key;_veh.tab='fills';_veh.hl=r.key;
+  }
+  renderDiscView();
+  const grid=document.getElementById('vehiclesGrid');
+  const target=(grid&&(grid.querySelector('tr.tx-hl')||grid.querySelector('[data-fxinput]')))||document.getElementById('vehBox')||document.getElementById('vehList');
+  target?.scrollIntoView({block:'center'});
+}
 function renderDiscViewBody(){
-  // "Show archived (n)": live count; hidden and forced off when nothing is archived
-  const archivedN=Object.values(complianceData).filter(r=>r.archived_at).length;
-  const saWrap=document.getElementById('discShowArchivedWrap'),saCb=document.getElementById('discShowArchivedCb');
-  if(archivedN===0){discShowArchived=false;if(saCb)saCb.checked=false;}
-  if(saWrap)saWrap.classList.toggle('hidden',archivedN===0);
-  const saCount=document.getElementById('discArchivedCount');
-  if(saCount)saCount.textContent=archivedN;
-  // Read the "Show archived" state once. `plates` feeds the cards; `livePlates`
-  // (archived removed) feeds the summary strip and the bulk table, so archived
-  // rows never inflate the counts and never become editable in bulk.
-  const plates=getCompliancePlates({includeArchived:discShowArchived});
-  const livePlates=discShowArchived?plates.filter(p=>!isArchivedPlate(p)):plates;
-  const grid=document.getElementById('discsGrid');
-  const bulkWrap=document.getElementById('discBulkWrap');
-  const scanWrap=document.getElementById('discScanWrap');
+  const list=document.getElementById('vehList'),foot=document.getElementById('vehFoot');
+  const bulkWrap=document.getElementById('discBulkWrap'),scanWrap=document.getElementById('discScanWrap');
+  if(!list)return;
+  vehPark();
   syncDiscViewToggle();
-
-  // Licence-scan approval table replaces the cards while open — also with an
-  // empty fleet, since scanning is a valid way to add the first vehicles.
-  if(discScanMode){
-    grid.classList.add('hidden');
-    bulkWrap.classList.add('hidden');
-    scanWrap.classList.remove('hidden');
-    if(plates.length===0)document.getElementById('discSummaryStrip').innerHTML='';
-    renderScanTable();
-    return;
+  const bulkBtn=document.getElementById('discViewBulk');if(bulkBtn){bulkBtn.textContent=discBulkMode?'Back to the list':'Edit all dates';bulkBtn.disabled=_compFailed&&!discBulkMode;} // a failed read would open the table with blank dates — Save All would write them over the real ones
+  const err=document.getElementById('vehLoadErr'),od=document.getElementById('vehOverdue'),seg=document.getElementById('vehSeg'),sbtn=document.getElementById('vehStatusBtn'),menu=document.getElementById('vehStatusMenu');
+  const e=escapeHtml;
+  err.innerHTML=_compFailed&&!_veh.loading?`<div class="vc-note note-warn veh-err"><span><strong>Couldn’t load the document dates.</strong><br>Check your connection, then try again.</span><button type="button" class="pa-btn" onclick="vehRetry()">Try again</button></div>`:'';
+  if(_veh.loading){
+    od.innerHTML='';seg.innerHTML='';list.innerHTML='<p class="fc-note veh-loading">Loading…</p>';foot.innerHTML='';
+    bulkWrap.classList.add('hidden');scanWrap.classList.add('hidden');return;
   }
+  // The licence-scan approval table and the bulk date table replace the list while open.
+  if(discScanMode){list.innerHTML='';foot.innerHTML='';bulkWrap.classList.add('hidden');scanWrap.classList.remove('hidden');renderScanTable();return;}
   scanWrap.classList.add('hidden');
-
-  if(plates.length===0){
-    document.getElementById('discSummaryStrip').innerHTML='';
-    grid.classList.remove('hidden');
-    grid.innerHTML='<p class="tyre-empty">Upload a fuel report, scan licence documents, or click "Add Vehicle" to start tracking compliance.</p>';
-    bulkWrap.classList.add('hidden');
-    return;
-  }
-
-  // Summary counts across all 3 items per vehicle — ladder tiers (Stage 2).
-  // Vehicles that exist only in fuel reports (no compliance row) count as Not set.
-  const c={overdue:0,week:0,book:0,soon:0,ok:0,unknown:0,not_required:0};
-  livePlates.forEach(p=>{
-    const rec=complianceData[p]||{};
-    COMP_ITEMS.forEach(it=>{c[itemStatus(rec,it).status]++;});
-  });
-  // "All Valid" box counts VEHICLES by the collapse rule (every item Valid or
-  // Not required), not valid items — so it matches the slim-row list below.
-  const allValidN=livePlates.filter(p=>discVehicleView(p).quiet).length;
-  document.getElementById('discSummaryStrip').innerHTML=`
-    <div class="disc-summary-card ds-red"><div class="disc-summary-label">Overdue</div><div class="disc-summary-val">${c.overdue}</div></div>
-    <div class="disc-summary-card ds-red"><div class="disc-summary-label">This Week</div><div class="disc-summary-val">${c.week}</div></div>
-    <div class="disc-summary-card"><div class="disc-summary-label">Not Set</div><div class="disc-summary-val" style="color:var(--text3);">${c.unknown}</div></div>
-    <div class="disc-summary-card ds-orange"><div class="disc-summary-label">Book Now (≤30 Days)</div><div class="disc-summary-val">${c.book}</div></div>
-    <div class="disc-summary-card ds-amber"><div class="disc-summary-label">Expiring Soon (≤45 Days)</div><div class="disc-summary-val">${c.soon}</div></div>
-    <div class="disc-summary-card ds-green" id="discAllValidBox" onclick="scrollToDiscValid()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();scrollToDiscValid();}"><div class="disc-summary-label">All Valid</div><div class="disc-summary-val">${allValidN}${svgIcon('chevron-down','ds-link-arrow hidden')}</div><div class="disc-summary-sub">vehicles</div></div>
-    <div class="disc-summary-card"><div class="disc-summary-label">Vehicles</div><div class="disc-summary-val">${livePlates.length}</div>${discShowArchived?`<div style="font-size:10px;color:var(--text3);">+${plates.length-livePlates.length} archived</div>`:''}</div>
-  `;
-
-  if(discBulkMode){
-    grid.classList.add('hidden');
-    bulkWrap.classList.remove('hidden');
-    renderDiscBulk(livePlates); // archived rows are read-only, never in the bulk editor
-    return;
-  }
-  grid.classList.remove('hidden');
+  if(discBulkMode){list.innerHTML='';foot.innerHTML='';bulkWrap.classList.remove('hidden');renderDiscBulk(getCompliancePlates());return;} // archived rows are read-only, never in the bulk editor
   bulkWrap.classList.add('hidden');
-  renderDiscCards(plates);
+
+  const rows=vehRows(),c=vehDocCounts(rows);
+  const cc=getComplianceAlertCounts();
+  od.innerHTML=!_compFailed&&cc.overdue>0?`<div class="veh-alert">${naRowHtml('fc-red',cc.overdue,'Documents are overdue','Those vehicles are not road-legal until renewed','Show them',"vehShowStatus('overdue')")}</div>`:'';
+  // the three groups
+  const inAll=r=>r.kind!=='archived',segRows={all:rows.filter(inAll),nofills:rows.filter(r=>r.kind==='live'&&!r.fills),archived:rows.filter(r=>r.kind==='archived')};
+  seg.innerHTML=[['all','All'],['nofills','No fills this month'],['archived','Archived']].map(([k,l])=>`<button type="button" class="view-btn${_veh.seg===k?' active':''}" aria-pressed="${_veh.seg===k}" onclick="vehSetSeg('${k}')">${l} · ${segRows[k].length}</button>`).join('');
+  // the status choice (documents)
+  const sel=document.getElementById('discFilter'),status=sel?sel.value:'all';
+  sbtn.textContent=`${(VEH_STATUS.find(s=>s[0]===status)||VEH_STATUS[0])[1].replace(/ \(.*\)$/,'')} ⌄`;
+  sbtn.disabled=_compFailed||_veh.seg==='archived';
+  menu.innerHTML=`<div class="fc-note veh-st-note">Counts are documents (licence disc, COF, operating licence)</div>`+VEH_STATUS.map(([k,l,col])=>`<button type="button" class="pa-btn veh-st-item${status===k?' active':''}" role="menuitemradio" aria-checked="${status===k}"${k!=='all'&&!c[k]?' disabled':''} onclick="vehShowStatus('${k}')">${col?`<span class="veh-dot" style="background:${col}"></span>`:''}<span>${e(l)}</span><span class="veh-st-n">${c[k]}</span></button>`).join('');
+  // the rows shown
+  const q=(document.getElementById('discSearch')?.value||'').trim().toLowerCase();
+  let shown=segRows[_veh.seg]||segRows.all;
+  if(status!=='all'&&_veh.seg!=='archived')shown=shown.filter(r=>r.kind==='live'&&r.docs.some(d=>d.s.status===status));
+  if(q)shown=shown.filter(r=>[r.plate,r.compPlate,r.label,r.fleetNo].some(x=>String(x||'').toLowerCase().includes(q)));
+  const rank=r=>r.kind==='live'?COMP_SORT_ORDER[r.worst]:r.kind==='fuel'?50:60;
+  shown.sort((a,b)=>rank(a)-rank(b)||a.label.localeCompare(b.label));
+  if(_veh.open&&!shown.some(r=>r.key===_veh.open))_veh.open='';
+  const total=segRows[_veh.seg]||segRows.all,narrowed=q||status!=='all';
+  const mon=currentReport&&!currentReport.virtual?MONTHS_SHORT[+reportPeriod(currentReport).split('.')[0]-1]:'';
+  const head=`<thead><tr><th>Vehicle</th><th>Next renewal</th><th>Status</th><th>Last odometer</th><th>km/L</th><th>Fills${mon?' · '+e(mon):''}</th><th>Tyres</th></tr></thead>`;
+  const body=shown.map(r=>vehRowHtml(r)+(r.key===_veh.open?vehBoxHtml(r):'')).join('');
+  list.innerHTML=shown.length
+    ?`<div class="vehicles-table-wrap veh-table-wrap"><table class="vehicles-table veh-table">${head}<tbody>${body}</tbody></table></div>`
+    :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'}</p>`;
+  foot.innerHTML=total.length?`<span>Showing ${shown.length} of ${total.length} · click a vehicle to open its tools</span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
+  vehFillBox(shown.find(r=>r.key===_veh.open)||null);
+}
+function vehRowHtml(r){
+  const e=escapeHtml,k=escAttr(JSON.stringify(r.key)),st=vehStatusText(r),open=r.key===_veh.open;
+  const sub=[r.fleetNo?`Fleet no. ${r.fleetNo}`:'',r.rec&&r.rec.make_model?r.rec.make_model:''].filter(Boolean).join(' · ');
+  const tag=r.kind==='fuel'?'<span class="badge badge-comp">Not in the vehicle list</span>':'';
+  const next=r.kind==='live'&&!_compFailed&&r.next?`${OV_DOC_WORDS[r.next.it.key]} · ${fmtDayMonYear(r.next.exp)}`:'—';
+  const odo=r.odo?`${r.odo.odometer.toLocaleString('en-US')} km<div class="cpk-left">${e(fmtTxDate(r.odo.date))} · ${e(r.odo.where)}</div>`:'—';
+  const restore=r.kind==='archived'&&r.archivedAt?` <button type="button" class="pa-btn" data-role="write" onclick="event.stopPropagation();restoreComplianceVehicle(${escAttr(JSON.stringify(r.compPlate))},this)">Restore</button>`:'';
+  return`<tr class="veh-row${open?' veh-open':''}${r.kind==='archived'?' veh-arch':''}${_veh.hl===r.key?' veh-hl':''}" id="vr-${plateDomId(r.key)}" tabindex="0" role="button" aria-expanded="${open}" onclick="vehToggle(${k})" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();vehToggle(${k});}">`+
+    `<td class="veh-c-veh"><strong>${e(r.plate)}</strong>${sub?`<div class="cpk-left">${e(sub)}</div>`:''}${tag}</td>`+
+    `<td class="veh-c-next" data-label="Next renewal">${e(next)}</td>`+
+    `<td class="veh-c-st"><span class="${st.cls}">${e(st.t)}</span>${restore}</td>`+
+    `<td class="veh-c-odo cpk-num" data-label="Last odometer">${odo}</td>`+
+    `<td class="veh-c-km cpk-num" data-label="km/L">${e(r.km)}</td>`+
+    `<td class="veh-c-fills cpk-num" data-label="Fills">${r.fills}</td>`+
+    `<td class="veh-c-ty cpk-num" data-label="Tyres">${r.tyres}</td></tr>`;
+}
+// The box under an open row: the tabs + one pane (the tools are filled in by vehFillBox).
+function vehBoxHtml(r){
+  const e=escapeHtml,pj=escAttr(JSON.stringify(r.compPlate));
+  const n={fills:r.fills,tyres:r.tyres};
+  const tabs=VEH_TABS.map(([k,l])=>`<button type="button" class="view-btn${_veh.tab===k?' active':''}" role="tab" aria-selected="${_veh.tab===k}" onclick="vehTab('${k}')">${l}${k in n?' · '+n[k]:''}</button>`).join('');
+  const edit=r.kind==='live'?`<div class="veh-edit-wrap" data-role="write"><button type="button" class="pa-btn" aria-haspopup="true" onclick="vehToggleEditMenu()">Edit vehicle ⌄</button><div class="fc-menu veh-edit-menu" id="vehEditMenu" role="menu"><button type="button" class="pa-btn" onclick="vehEditDetails(${pj})">Edit details</button><button type="button" class="pa-btn" onclick="vehCloseMenus();archiveComplianceVehicle(${pj},this)">Archive</button></div></div>`:'';
+  let pane='';
+  if(_veh.tab==='licences'){
+    if(r.kind==='live')pane=discCardHtml(discVehicleView(r.compPlate),0);
+    else if(r.kind==='archived'&&r.rec)pane=discArchivedCardHtml(discVehicleView(r.compPlate),0);
+    else if(r.kind==='archived')pane='<p class="fc-note">Switched off in the vehicle list. No document dates are kept for it.</p>';
+    else pane='<p class="fc-note">Not in the vehicle list. Add it with “Add vehicle” to track its documents.</p>';
+  }else if(_veh.tab==='fills'||_veh.tab==='service'){
+    pane=`<p class="fc-note hidden" id="vehNoBlock">${_veh.tab==='fills'?`No fills or driver readings in ${e(currentReport&&!currentReport.virtual?monthLabel(reportPeriod(currentReport)):'this month')}.`:'Service set-up is on the vehicle’s fuel card — pick a month in which this vehicle has fills.'}</p><div id="vehGridSlot"></div>`;
+  }else pane='<div id="vehTyreSlot"></div>';
+  return`<tr class="veh-box-row"><td colspan="7"><div class="veh-box" id="vehBox"><div class="veh-tabs"><div class="view-toggle veh-tablist" role="tablist">${tabs}</div>${edit}</div><div class="veh-pane" data-tab="${_veh.tab}">${pane}</div></div></td></tr>`;
+}
+// Moves today's live tools into the open box: the fuel blocks or the tyre panel.
+function vehFillBox(r){
+  _veh.vcId=r&&r.v?'vc-'+plateDomId(r.v.plate):'';
+  const gs=document.getElementById('vehGridSlot'),grid=document.getElementById('vehiclesGrid');
+  if(gs&&grid)gs.appendChild(grid);
+  const ts=document.getElementById('vehTyreSlot'),tp=document.getElementById('tyreVehiclePanel');
+  if(ts&&tp&&r){ts.appendChild(tp);selectedTyrePlate=r.plate;tyreInvoiceFile=null;renderTyreVehiclePanel();}
+  vehBoxSync();
 }
 
 // Per-vehicle view model for the cards (disc-visual-polish, 2026-09-04).
@@ -11477,79 +11673,12 @@ function discVehicleView(plate){
     next};
 }
 
-function renderDiscCards(plates){
-  const search=(document.getElementById('discSearch')?.value||'').toLowerCase();
-  const filter=document.getElementById('discFilter')?.value||'all';
-  let list=plates.map(discVehicleView);
-  if(search)list=list.filter(v=>v.plate.toLowerCase().includes(search));
-  // Archived cards have no ladder status, so any status filter hides them
-  if(filter!=='all')list=list.filter(v=>!v.archived&&COMP_ITEMS.some(it=>itemStatus(v.rec,it).status===filter));
-  // Archived last; before them the collapsed all-valid rows; action cards
-  // first, worst-first; plate within each band
-  list.sort((a,b)=>(a.archived-b.archived)||(a.quiet-b.quiet)||COMP_SORT_ORDER[a.worst]-COMP_SORT_ORDER[b.worst]||a.plate.localeCompare(b.plate));
-
-  if(list.length===0){
-    document.getElementById('discsGrid').innerHTML='<p class="tyre-empty">No vehicles match this search / filter.</p>';
-    return;
-  }
-
-  // Three bands in DOM order: action cards (grid cells), ONE full-width list
-  // holding the all-valid rows (or their opened cards), archived cards.
-  const action=list.filter(v=>!v.archived&&!v.quiet),quiet=list.filter(v=>v.quiet),archived=list.filter(v=>v.archived);
-  let vi=0;
-  document.getElementById('discsGrid').innerHTML=
-    action.map(v=>discCardHtml(v,vi++)).join('')+
-    (quiet.length?`<div class="disc-valid-list">
-      <div class="disc-valid-head" id="discValidHead" tabindex="-1">All valid — ${quiet.length} vehicle${quiet.length===1?'':'s'}</div>
-      ${quiet.map(v=>discExpanded.has(v.plate)?discCardHtml(v,vi++):discSlimHtml(v,vi++)).join('')}
-    </div>`:'')+
-    archived.map(v=>discArchivedCardHtml(v,vi++)).join('');
-}
-
-// "All Valid" summary box → scroll to the divider above the slim rows. The
-// divider only exists in card view with at least one all-valid vehicle shown
-// (search / filter respected), so with nothing to jump to this is a no-op.
-function scrollToDiscValid(){
-  const head=document.getElementById('discValidHead');
-  if(!head||head.closest('.hidden'))return;
-  head.scrollIntoView({behavior:'smooth',block:'start'});
-  head.focus({preventScroll:true});
-}
-
-// Open / close one collapsed row in place — no full re-render, so nothing
-// else on the page moves or re-animates. Focus follows the toggle so keyboard
-// users land on the Collapse button (open) or back on the row (close).
-function toggleDiscExpand(plate){
-  const open=!discExpanded.has(plate);
-  if(open)discExpanded.add(plate);else discExpanded.delete(plate);
-  const domId='dcw-'+plateDomId(plate);
-  const el=document.getElementById(domId);
-  const v=discVehicleView(plate);
-  if(!el||!v.quiet){renderDiscView();return;}
-  el.outerHTML=open?discCardHtml(v,0):discSlimHtml(v,0);
-  const next=document.getElementById(domId);
-  if(next)(open?next.querySelector('.disc-collapse-btn'):next)?.focus();
-}
-
 // Driver-app out-of-sync strip — invisible unless vehicles.active disagrees
 // with archived_at (a failed PATCH). Either direction can fail, so it sits
 // on normal and archived cards alike.
 function discSyncStripHtml(plate,pj){
   const sync=driverAppMismatch(plate);
   return sync?`<div class="disc-sync-strip"><span>${svgIcon('alert-triangle')}${sync==='visible'?'Drivers can still see this vehicle in the driver app.':'Drivers cannot see this vehicle in the driver app yet.'}</span><button class="disc-edit-btn" data-role="write" onclick="retryDriverAppSync(${pj},this)">${svgIcon('refresh')}Retry</button></div>`:'';
-}
-
-// Collapsed all-valid row: tick, plate, one line of text, chevron. A real
-// button for keyboard and screen-reader users (Enter / Space open it).
-function discSlimHtml(v,vi){
-  const pj=escAttr(JSON.stringify(v.plate));
-  const text=v.next?`All valid · ${escapeHtml(v.next.label)} due in ${v.next.days} day${v.next.days===1?'':'s'}`:'Nothing required';
-  return`<div class="disc-slim" id="dcw-${plateDomId(v.plate)}" role="button" tabindex="0" aria-expanded="false" title="Show details" style="animation-delay:${Math.min(vi,20)*0.03}s" onclick="toggleDiscExpand(${pj})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleDiscExpand(${pj});}">
-    ${svgIcon('circle-check','disc-slim-tick')}
-    <span class="disc-slim-plate">${escapeHtml(v.plate)}</span>
-    <span class="disc-slim-text">${text}</span>
-    ${svgIcon('chevron-down','disc-slim-chev')}
-  </div>`;
 }
 
 function discArchivedCardHtml(v,vi){
@@ -11589,7 +11718,7 @@ function discCardHtml(v,vi){
     const badgeClass={overdue:'dcb-expired',week:'dcb-expired',book:'dcb-book',soon:'dcb-warn',ok:'dcb-ok',unknown:'dcb-nr',not_required:'dcb-nr'}[worst]||'';
     const badgeText=worst==='ok'?'All valid':COMP_TIER_LABEL[worst];
     const badge=`<span class="disc-card-badge ${badgeClass}">${badgeText}</span>`;
-    const headerRight=v.quiet?`<span class="disc-card-header-right">${badge}<button class="disc-collapse-btn" onclick="toggleDiscExpand(${pj})" aria-label="Collapse" title="Collapse">${svgIcon('chevron-down','icon-flip')}</button></span>`:badge;
+    const headerRight=badge; // D-5a: no slim rows any more, so no Collapse button
 
     const rowsHtml=COMP_ITEMS.map(it=>{
       const st=itemStatus(rec,it);
@@ -11602,7 +11731,7 @@ function discCardHtml(v,vi){
       const needs=COMP_ALERT_TIERS.includes(st.status)||st.status==='unknown';
       const actions=needs
         ?`<button class="comp-icon-btn cib-renew" data-role="write" onclick="openRenewForm(${pj},'${it.key}')" aria-label="Mark renewed" title="Mark renewed">${svgIcon('check')}</button><button class="comp-icon-btn cib-nr" data-role="write" onclick="setNotRequired(${pj},'${it.key}',true)" aria-label="Mark not required" title="Mark not required">${svgIcon('minus')}</button>`
-        :nr?`<button class="comp-nr-link" onclick="setNotRequired(${pj},'${it.key}',false)" title="Mark this item as required for this vehicle">Mark required</button>`:'';
+        :nr?`<button class="comp-nr-link" data-role="write" onclick="setNotRequired(${pj},'${it.key}',false)" title="Mark this item as required for this vehicle">Mark required</button>`:''; // D-5a: data-role — viewers no longer see it
       const illegal=st.status==='overdue'?`<div class="comp-illegal">${svgIcon('ban')}Not road-legal — this vehicle may not legally be operated until the ${escapeHtml(it.label.toLowerCase())} is renewed.</div>`:'';
       return`<div class="comp-row">
         <span class="comp-item-label">${it.label}</span>
@@ -12443,6 +12572,9 @@ async function renderTyresTab(){
   if(selectedTyrePlate&&!plates.includes(selectedTyrePlate))selectedTyrePlate=null;
   renderTyrePlateStrip(plates);
   renderTyreVehiclePanel();
+  // D-5a: a tyre was added / removed from a vehicle's box — the list's Tyres
+  // counts and the box's "Tyres · N" follow (the box stays open on its tab).
+  if(currentDashTab==='vehicles'&&!_veh.loading&&document.getElementById('vehTyreSlot'))renderDiscView();
 }
 
 function renderTyrePlateStrip(plates){
