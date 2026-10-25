@@ -881,6 +881,35 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fc-tile-v.ok { color:var(--green); }
 .fc-tile-s { font-size:13px; font-weight:600; color:var(--text3); }
 #ovTiles .ov-open { margin-top:auto; } /* D-4b: "Open …" at the foot of each Overview tile, level across the row */
+/* D-4c: the Overview rows (board "Overview — FINAL"): A = Needs attention | Fuel in
+   cost per km, C = Highest cost per km | Fuel by supplier; the tile gap between columns */
+.ov-row { display:grid; column-gap:14px; }
+.ov-row-a { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); align-items:start; } /* the Fuel panel keeps its own height beside a long list */
+.ov-row-c { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+.ov-fk { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; padding-top:6px; }
+.ov-bar { height:14px; border-radius:7px; background:var(--strip-bg); overflow:hidden; margin:12px 0 6px; }
+.ov-bar > span { display:block; height:100%; border-radius:7px; background:var(--accent); }
+.ov-hi { display:grid; grid-template-columns:20px minmax(0,1.3fr) minmax(60px,1fr) auto; align-items:center; column-gap:12px; padding:10px 0; border-bottom:1px solid #EEF2F7; font-size:13px; }
+.ov-hi-n { font-weight:800; color:var(--text3); }
+.ov-hi-v { font-weight:700; color:var(--text); min-width:0; overflow-wrap:break-word; }
+.ov-hi-r { font-weight:800; text-align:right; }
+.ov-hbar { position:relative; height:10px; border-radius:5px; background:var(--surface2); }
+.ov-hfill { display:block; height:100%; border-radius:5px; background:var(--strip-border); }
+.ov-hfill.ov-above { background:var(--accent); }
+.ov-avg { position:absolute; top:-3px; bottom:-3px; width:2px; margin-left:-1px; background:var(--text); }
+.ov-foot { padding-top:12px; font-size:13px; }
+.ov-sup { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:18px; padding-top:6px; }
+.ov-ring { flex:0 0 150px; }
+.ov-ring-l { font-family:var(--font); font-size:12px; font-weight:600; fill:var(--text3); }
+.ov-ring-v { font-family:var(--font); font-size:15px; font-weight:800; fill:var(--text); }
+.ov-sup-rows { flex:1 1 220px; min-width:0; }
+.ov-sup-row { display:flex; align-items:flex-start; gap:10px; padding:8px 0; border-bottom:1px solid #EEF2F7; }
+.ov-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; margin-top:5px; }
+.ov-sup-t { flex:1; min-width:0; }
+.ov-sup-h { display:flex; justify-content:space-between; gap:10px; }
+.ov-sup-h .pa-main { font-size:14px; font-weight:800; color:var(--text); }
+.ov-sup-row .pa-sub, .ov-sup-total { font-size:12px; font-weight:600; color:var(--text2); overflow-wrap:break-word; }
+.ov-sup-total { padding-top:8px; font-weight:700; color:var(--text); }
 .fc-panel { background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:0 22px 14px; margin-bottom:18px; }
 .fc-head { display:flex; align-items:baseline; justify-content:space-between; gap:20px; padding:18px 0 6px; flex-wrap:wrap; }
 .fc-title { font-size:18px; font-weight:800; color:var(--text); }
@@ -1460,6 +1489,10 @@ input[type=file] { display: none; }
   .fc-tile { padding:12px; gap:4px; }
   .fc-tile-v { font-size:20px; }
   #ovTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-4b: an Overview tile = label · number · ONE line (status, else the first row) */
+  /* D-4c: one column on a phone, same order; a Highest cost per km row = rank · vehicle · rate, the bar under it */
+  .ov-row-a, .ov-row-c { grid-template-columns:minmax(0,1fr); }
+  .ov-hi { grid-template-columns:20px minmax(0,1fr) auto; grid-template-areas:"n v r" "n b b"; row-gap:6px; }
+  .ov-hi-n { grid-area:n; } .ov-hi-v { grid-area:v; } .ov-hbar { grid-area:b; } .ov-hi-r { grid-area:r; }
   .fc-panel { padding:0 14px 12px; }
   .fc-row { flex-direction:row; flex-wrap:wrap; gap:10px; padding:12px 0; } /* the modal-era .pa-row column rule above does not apply to page rows */
   .fc-row > div { flex:1 1 60%; }
@@ -1800,19 +1833,38 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
     <!-- TAB 1: OVERVIEW -->
     <div class="tab-panel active" id="tab-overview">
-      <!-- D-4a: Needs attention — one to-do list in place of the red Attention
-           banner and the grey line to Fuel checks. renderAlertBanner() draws it
-           (the name kept for its callers). The owner's Manager changes row sits
-           first; its card (renderManagerActivity, unchanged) opens in the box
-           under that row. -->
-      <section class="fc-panel" id="needsAttention">
-        <div class="fc-head"><span class="fc-title">Needs attention</span></div>
-        <div id="naMgr" data-role="owner"><div id="naMgrRow"></div><div class="na-box hidden" id="naMgrBox"><div id="mgrActivity" class="ma-card hidden" data-role="owner"></div></div></div>
-        <div id="naRows"></div>
-      </section>
       <!-- D-4b: four doorway tiles (the Fuel checks tile style), each opening its
-           page: Cost per km · Fuel spend · Vehicles · Drivers. renderOvTiles(). -->
+           page: Cost per km · Fuel spend · Vehicles · Drivers. renderOvTiles().
+           D-4c: on top (board "Overview — FINAL"). -->
       <div class="fc-tiles" id="ovTiles"></div>
+      <!-- D-4c row A: Needs attention | Fuel in cost per km -->
+      <div class="ov-row ov-row-a">
+        <!-- D-4a: Needs attention — one to-do list in place of the red Attention
+             banner and the grey line to Fuel checks. renderAlertBanner() draws it
+             (the name kept for its callers). The owner's Manager changes row sits
+             first; its card (renderManagerActivity, unchanged) opens in the box
+             under that row. -->
+        <section class="fc-panel" id="needsAttention">
+          <div class="fc-head"><span class="fc-title">Needs attention</span></div>
+          <div id="naMgr" data-role="owner"><div id="naMgrRow"></div><div class="na-box hidden" id="naMgrBox"><div id="mgrActivity" class="ma-card hidden" data-role="owner"></div></div></div>
+          <div id="naRows"></div>
+        </section>
+        <section class="fc-panel" id="ovFuelKm">
+          <div class="fc-head"><span class="fc-title">Fuel in cost per km</span></div>
+          <div id="ovFuelKmBody"></div>
+        </section>
+      </div>
+      <!-- D-4c row C: Highest cost per km | Fuel by supplier (row B comes in D-4d) -->
+      <div class="ov-row ov-row-c">
+        <section class="fc-panel" id="ovTopCpk">
+          <div class="fc-head"><span class="fc-title">Highest cost per km</span></div>
+          <div id="ovTopCpkBody"></div>
+        </section>
+        <section class="fc-panel" id="ovSuppliers">
+          <div class="fc-head"><span class="fc-title">Fuel by supplier</span></div>
+          <div id="ovSuppliersBody"></div>
+        </section>
+      </div>
     </div>
 
     <!-- TAB 2: COST PER KM (design build D-3a): the band carries the title and the
@@ -3322,7 +3374,8 @@ function switchDashTab(tab){
   menuSetActive(menuTabOf(tab));renderBand(); // D-1: the left menu and the band follow the page
   if(tab==='fuelchecks'){renderFuelChecks();if(location.hash!=='#fuelchecks')location.hash='fuelchecks';}
   else if(location.hash==='#fuelchecks')history.replaceState(null,'',location.pathname+location.search);
-  if(tab==='overview'){fetchManagerActivity().then(renderNaMgrRow);fetchDriverCounts();} // D-4a: the card's row in Needs attention; D-4b: the Drivers tile's counts
+  if(tab==='overview'){fetchManagerActivity().then(renderNaMgrRow);fetchDriverCounts(); // D-4a: the card's row in Needs attention; D-4b: the Drivers tile's counts
+    renderOverview(fcCounts(),new Map(),state.reports.length===0&&hasApprovedReadings());} // D-4c: drawn when opened (a fresh count + figures Map, as the Cost per km page does)
   if(tab==='cpk')renderCpkTab();
   if(tab==='drivers')renderDriversTab();
   if(tab==='vehicles')openVehiclesTab();
@@ -6830,7 +6883,13 @@ function monthFuelSpend(period){
 let _ovVehReady=false; // D-4b: the vehicle list + compliance have been read once (showDashboard)
 function ovVehiclesTile(){
   if(!_ovVehReady)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],null,'vehicles','Vehicles');
-  const active=getCompliancePlates().length,archived=Object.values(complianceData).filter(x=>x.archived_at).length,od=getComplianceAlertCounts().overdue;
+  // D-4c (Greg 24 Oct): Archived = every plate on the vehicle list or with a
+  // compliance row that is NOT on the Vehicles page's list (switched off in the
+  // vehicle list, or compliance-archived), each plate counted once. The page's
+  // own "Show archived (n)" keeps its meaning until D-5.
+  const list=getCompliancePlates(),on=new Set(list.map(normalisePlate)),off=new Set();
+  [...fleetVehicles.map(v=>v.plate),...Object.keys(complianceData)].forEach(p=>{const k=normalisePlate(p);if(k&&!on.has(k))off.add(k);});
+  const active=list.length,archived=off.size,od=getComplianceAlertCounts().overdue;
   return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles');
 }
 function ovDriversTile(){
@@ -6854,6 +6913,92 @@ function renderOvTiles(fc,figs,readingsOnly){
     spend=ovTile('ovTileSpend','Fuel spend',fmtTotalR(total),monthCompareRows(month,total,monthFuelSpend),null,'performance','Performance');
   }
   el.innerHTML=cpk+spend+ovVehiclesTile()+ovDriversTile();
+}
+// D-4c: the Overview (tiles + the three panels) for one draw. fc = that draw's
+// fcCounts() (the month shown, whatever the Cost per km page's scope); figs =
+// that draw's figures Map. Drawn only while the Overview is the page shown
+// (renderDashboard, switchDashTab).
+function renderOverview(fc,figs,readingsOnly){
+  if(!currentReport)return;
+  renderOvTiles(fc,figs,readingsOnly);
+  const ok=!readingsOnly&&!!state.reports[activeReportIndex]&&!!fc&&!!fc.lists&&Array.isArray(fc.lists.rows);
+  const set=(id,h)=>{const el=document.getElementById(id);if(el)el.innerHTML=h;};
+  const none='<div class="fc-tile-v">—</div>';
+  set('ovFuelKmBody',ok?ovFuelKmHtml(fc):none);
+  set('ovTopCpkBody',ok?ovTopCpkHtml(fc.lists.rows):none);
+  set('ovSuppliersBody',ok?ovSuppliersHtml(currentReport):none);
+}
+// D-4c FUEL IN COST PER KM: the share of the month's fuel spend that is in R/km
+// = (S − A) ÷ S, S = Σ spend of the draw's month rows, A = their Fuel without
+// km money (the D-3a "Share of fuel spend" turned round). Bar + the Fuel without
+// km to-do line (the row Needs attention gave up).
+function ovFuelKmHtml(fc){
+  const S=fc.lists.rows.reduce((s,r)=>s+r.spend,0),A=fc.lists.card.amount,n=fc.lists.card.n;
+  const month=monthLabel(reportPeriod(state.reports[activeReportIndex])).split(' ')[0];
+  if(!fc.lists.rows.length||!(S>0))return'<div class="fc-tile-v">—</div>';
+  const pct=(S-A)/S*100,w=Math.max(0,Math.min(100,pct));
+  return`<div class="ov-fk"><span class="fc-tile-v cpk-num">${pct.toFixed(1)}%</span><span class="fc-note">of ${escapeHtml(month)}’s fuel is checked against km</span></div>`+
+    `<div class="ov-bar" role="img" aria-label="${escAttr(pct.toFixed(1)+'% of the fuel is checked against km')}"><span style="width:${w.toFixed(1)}%"></span></div>`+
+    (n>0?naRowHtml('fc-grey',n,`${n===1?'Fill':'Fills'} without km · ${fmtRand(A)}`,'Still counted in fuel spend','See why',"menuGo('cpk')"):'');
+}
+// D-4c HIGHEST COST PER KM: the draw's month rows with a rate, highest first
+// (the Cost per km table's order), top 5 — the vehicle as that table writes
+// it, a bar against the highest shown, a mark at the fleet average.
+function ovTopCpkHtml(rows){
+  const top=rows.filter(r=>r.rkm!=null).sort((a,b)=>b.rkm-a.rkm).slice(0,5);
+  if(!top.length)return'<p class="fc-note">No vehicle has a cost per km this month yet.</p>';
+  const{fleetAvg}=cpkTileFigures(rows),max=top[0].rkm,pc=x=>Math.max(0,Math.min(100,max>0?x/max*100:0)).toFixed(1);
+  const avg=fleetAvg!=null&&max>0?`<i class="ov-avg" style="left:${pc(fleetAvg)}%" title="${escAttr('Fleet average R'+fleetAvg.toFixed(2))}"></i>`:'';
+  return top.map((r,i)=>`<div class="ov-hi"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v">${escapeHtml(vehicleLabel(r.plate))}</span><span class="ov-hbar"><span class="ov-hfill${fleetAvg!=null&&r.rkm>fleetAvg?' ov-above':''}" style="width:${pc(r.rkm)}%"></span>${avg}</span><span class="ov-hi-r cpk-num">R${r.rkm.toFixed(2)}</span></div>`).join('')+
+    `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('cpk')">All vehicles →</button></div>`;
+}
+// D-4c FUEL BY SUPPLIER (Greg 25 Oct, rounding option A): per vehicle of the
+// display copy the Fuel spend tile sums, its fills grouped by tx.source
+// (Engen / Trojan / Freight, anything else "Other"; driver readings are not
+// fuel), each part in whole cents. The vehicle's parts must add up to its own
+// v.totalAmount (cents) — any difference goes to its largest part (ties:
+// Engen, Trojan, Freight, Other); litres the same against v.totalLitres. The
+// rows are the sums of those parts, so they add up to the tile to the cent.
+const OV_SUPPLIERS=['Engen','Trojan','Freight','Other'];
+function ovSupplierGroups(r){
+  const tot={};OV_SUPPLIERS.forEach(k=>{tot[k]={name:k,cents:0,hund:0,n:0};});
+  const fit=(parts,target)=>{
+    const keys=OV_SUPPLIERS.filter(k=>k in parts);
+    if(!keys.length){if(target)parts.Other=target;return parts;}
+    const diff=target-keys.reduce((s,k)=>s+parts[k],0);
+    if(diff){let big=keys[0];keys.forEach(k=>{if(parts[k]>parts[big])big=k;});parts[big]+=diff;}
+    return parts;
+  };
+  (r.vehicles||[]).forEach(v=>{
+    const amt={},lit={};
+    (v.transactions||[]).forEach(t=>{
+      if(t.driverSubmission)return;
+      const k=OV_SUPPLIERS.includes(t.source)&&t.source!=='Other'?t.source:'Other';
+      amt[k]=(amt[k]||0)+(Number(t.amount)||0);lit[k]=(lit[k]||0)+(Number(t.litres)||0);tot[k].n++;
+    });
+    const c={},h={};Object.keys(amt).forEach(k=>{c[k]=Math.round(amt[k]*100);h[k]=Math.round(lit[k]*100);});
+    fit(c,Math.round((Number(v.totalAmount)||0)*100));fit(h,Math.round((Number(v.totalLitres)||0)*100));
+    Object.keys(c).forEach(k=>{tot[k].cents+=c[k];});Object.keys(h).forEach(k=>{tot[k].hund+=h[k];});
+  });
+  return OV_SUPPLIERS.map(k=>tot[k]).filter(x=>x.name==='Other'?x.cents!==0||x.hund!==0:x.n>0||x.cents!==0)
+    .map(x=>({name:x.name,amount:x.cents/100,litres:x.hund/100,n:x.n,cents:x.cents}))
+    .sort((a,b)=>b.cents-a.cents||OV_SUPPLIERS.indexOf(a.name)-OV_SUPPLIERS.indexOf(b.name));
+}
+// Litres / R per litre as the removed Total Litres and Avg Cost / Litre tiles wrote them.
+function ovLitres(x){return`<span class="sv-desk">${Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} L</span><span class="sv-phone">${_grp(x)} L</span>`;}
+function ovPerLitre(amount,litres){return litres>0?`R${(amount/litres).toFixed(2)}/L`:'—';}
+const OV_SUP_COLOURS=['var(--accent)','var(--strip-border)','var(--strip-bg)','var(--border2)'];
+function ovSuppliersHtml(r){
+  const rows=ovSupplierGroups(r),total=r.vehicles.reduce((s,v)=>s+v.totalAmount,0),litres=r.vehicles.reduce((s,v)=>s+v.totalLitres,0),e=escapeHtml;
+  if(!rows.length)return'<p class="fc-note">No fuel fills this month.</p>';
+  const share=x=>total>0?(x.amount/total*100).toFixed(1)+'%':'—';
+  // the ring: one arc per supplier in row order (r 60, stroke 18, from 12 o'clock)
+  const C=2*Math.PI*60;let at=0;
+  const arcs=total>0?rows.map((x,i)=>{const f=Math.max(0,x.amount/total),seg=`<circle cx="75" cy="75" r="60" fill="none" stroke-width="18" style="stroke:${OV_SUP_COLOURS[i%4]}" stroke-dasharray="${(f*C).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at*C).toFixed(2)}" transform="rotate(-90 75 75)"></circle>`;at+=f;return seg;}).join(''):'';
+  const label='Fuel by supplier: '+rows.map(x=>`${x.name} ${share(x)}`).join(', ');
+  const ring=`<svg class="ov-ring" viewBox="0 0 150 150" width="150" height="150" role="img" aria-label="${escAttr(label)}"><circle cx="75" cy="75" r="60" fill="none" stroke-width="18" style="stroke:var(--surface2)"></circle>${arcs}<text x="75" y="70" text-anchor="middle" class="ov-ring-l">Total</text><text x="75" y="90" text-anchor="middle" class="ov-ring-v">R${e(_grp(total))}</text></svg>`;
+  const list=rows.map((x,i)=>`<div class="ov-sup-row"><span class="ov-dot" style="background:${OV_SUP_COLOURS[i%4]}"></span><div class="ov-sup-t"><div class="ov-sup-h"><span class="pa-main">${e(x.name)}</span><span class="pa-main cpk-num">${share(x)}</span></div><div class="pa-sub cpk-num">${e(fmtRand(x.amount))} · ${ovLitres(x.litres)} · ${ovPerLitre(x.amount,x.litres)}</div></div></div>`).join('');
+  return`<div class="ov-sup">${ring}<div class="ov-sup-rows">${list}<div class="ov-sup-total pa-sub cpk-num">Total · ${e(fmtRand(total))} · ${ovLitres(litres)} · ${ovPerLitre(total,litres)}</div></div></div>`;
 }
 
 function renderDashboard(){
@@ -6888,8 +7033,10 @@ function renderDashboard(){
   const _fc=fcCounts();renderAlertBanner(_fc);renderFuelChecks(_fc);
   // D-4b: the four doorway tiles; _figs = this draw's cache of other months'
   // Cost per km figures, shared with the Cost per km page below (nothing is awaited in between).
+  // D-4c: the Overview (tiles + panels) is drawn only while it is the page shown;
+  // switchDashTab draws it when the Overview is opened.
   const _figs=new Map();
-  renderOvTiles(_fc,_figs,readingsOnlyMode);
+  if(currentDashTab==='overview')renderOverview(_fc,_figs,readingsOnlyMode);
 
   const top3=[...r.vehicles].sort((a,b)=>b.totalAmount-a.totalAmount).slice(0,3);
   document.getElementById('topVehicles').innerHTML=top3.map((v,i)=>`
@@ -10990,14 +11137,13 @@ function renderAlertBanner(c){
   const cc=getComplianceAlertCounts();
   const drv=driverReadingsToCheck();
   const highSpend=r.vehicles.filter(v=>v.isHighSpend),competitor=r.vehicles.filter(v=>v.hasCompetitor);
-  const open=rep?ncOpenEntries(rep):[],ncText=rep?notCountedLineText(rep):'',card=c.lists.card;
+  const open=rep?ncOpenEntries(rep):[],ncText=rep?notCountedLineText(rep):''; // D-4c: the Fills without km row moved to the Fuel in cost per km panel
   const mgr=PROFILE.role==='manager';
   if(cc.overdue>0)row('fc-red',cc.overdue,n(cc.overdue,'Document overdue','Documents overdue'),'Not road-legal until renewed','Open',"goToCompliance('overdue')");
   if(c.pending>0)row('',c.pending,'Pending review',mgr?'Waiting for the owner':'Decisions waiting to be confirmed','Review','goToPendingReview()');
   if(c.toCheck>0)row('',c.toCheck,n(c.toCheck,'Fuel reading to check','Fuel readings to check'),'Doesn’t fit the other readings · no km until decided','Check','cpkScrollLists()');
   if(drv.length>0)row('',drv.length,n(drv.length,'Driver reading to check','Driver readings to check'),'Approved readings that don’t fit the vehicle’s history','Check','openDriverChecks()');
   if(open.length>0)row('',open.length,'Not counted',ncText.replace(/ not counted/,''),'Open','openNotCounted()');
-  if(card.n>0)row('fc-grey',card.n,n(card.n,'Fill without km','Fills without km'),`${fmtRand(card.amount)} · still counted in fuel spend`,'See why',"menuGo('cpk')");
   if(highSpend.length>0)row('',highSpend.length,n(highSpend.length,'Vehicle well above the fleet’s average spend','Vehicles well above the fleet’s average spend'),'More than twice the fleet average this month','Review',"goToVehicleCard('spend')");
   if(competitor.length>0)row('',competitor.length,n(competitor.length,'Vehicle used other fuel stations','Vehicles used other fuel stations'),'Fills bought away from your supplier','Review',"goToVehicleCard('competitor')");
   if(cc.week>0)row('',cc.week,n(cc.week,'Document expires this week','Documents expire this week'),'Renew before it lapses','Open',"goToCompliance('week')");
