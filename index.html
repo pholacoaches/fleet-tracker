@@ -1179,6 +1179,9 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .band-act { height:42px; padding:0 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.1); color:#fff; font-family:var(--font); font-size:14px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; }
 .band-act.band-act-white { background:#fff; color:var(--text); border-color:#fff; }
 .band-act .icon { width:16px; height:16px; }
+.band-act:disabled, .tb-am-item:disabled { opacity:0.6; cursor:not-allowed; } /* D-5b: off while the documents failed to load (the .pa-btn:disabled look) */
+.tb-am-item:disabled:hover { background:none; }
+.veh-bulk-back { margin-bottom:10px; }
 .disc-summary-strip { display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; }
 .disc-summary-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 20px; box-shadow:var(--shadow); flex:1; min-width:140px; position:relative; overflow:hidden; }
 .disc-summary-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:var(--accent); }
@@ -1531,6 +1534,9 @@ input[type=file] { display: none; }
   .band-period { font-size:16px; }
   .band-line { font-size:12px; }
   .band-controls { justify-content:flex-start; }
+  /* D-5b: the band clips what hangs below it (overflow:hidden for the photo) and on a phone
+     the ⋯ sits at its bottom-left — the menu opens upward and to the right, inside the band */
+  .band-more-menu { top:auto; bottom:48px; right:auto; left:0; }
   .period-switch { display:none; }
   /* D-3a: Cost per km keeps its switch on a phone — the two live pills only */
   .period-switch.ps-cpk { display:flex; align-self:flex-start; }
@@ -1863,12 +1869,12 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <!-- D-5a: the Vehicles page's two write actions on the photo (today's handlers) -->
           <div class="band-acts hidden" id="bandVehActs">
             <button type="button" class="band-act" data-role="write" id="discScanBtn" onclick="document.getElementById('discScanInput').click()"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>Scan licences</button>
-            <button type="button" class="band-act band-act-white" data-role="write" onclick="addComplianceVehicle()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add vehicle</button>
+            <button type="button" class="band-act band-act-white" data-role="write" id="vehAddBtn" onclick="addComplianceVehicle()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add vehicle</button>
           </div>
           <div class="period-switch hidden" id="periodSwitch"></div>
           <select id="monthPicker" class="band-month hidden" aria-label="Month" onchange="switchReport(+this.value)"></select>
           <div class="band-more-wrap"><button type="button" class="band-more" onclick="toggleBandMenu()" aria-label="More">⋯</button>
-            <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button><button type="button" class="tb-am-item hidden" id="bandPrint" onclick="toggleBandMenu();window.print()"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button></div>
+            <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item hidden" id="bandBulk" data-role="write" onclick="toggleBandMenu();setDiscBulk(true)"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>Edit all dates</button><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button><button type="button" class="tb-am-item hidden" id="bandPrint" onclick="toggleBandMenu();window.print()"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button></div>
           </div>
         </div>
       </div>
@@ -2041,13 +2047,12 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <select id="discFilter" class="hidden" aria-hidden="true" tabindex="-1" onchange="renderDiscView()">
             <option value="all">All statuses</option><option value="overdue">Overdue</option><option value="week">This week</option><option value="unknown">Not set</option><option value="book">Book now</option><option value="soon">Expiring soon</option><option value="not_required">Not required</option><option value="ok">Valid</option>
           </select>
-          <!-- D-5b redoes these two (Edit all dates · Download renewals); today's tools until then -->
-          <button type="button" class="pa-btn" id="discViewBulk" data-role="write" onclick="setDiscBulk(!discBulkMode)">Edit all dates</button>
-          <button type="button" class="hidden" id="discViewCards" tabindex="-1" aria-hidden="true"></button>
-          <button type="button" class="pa-btn" onclick="exportComplianceCSV()">45-Day CSV</button>
+          <!-- D-5b: Edit all dates is in the band ⋯ menu; the 45-Day CSV became the Excel renewals file -->
+          <button type="button" class="pa-btn" id="vehRenewBtn" onclick="downloadRenewals()">Download renewals (Excel)</button>
           <input type="file" id="discScanInput" accept="image/*" multiple style="display:none;" onchange="startLicenceScan(event)">
         </div>
         <div id="vehList"></div>
+        <div class="veh-bulk-back hidden" id="vehBulkBack"><button type="button" class="pa-btn" onclick="setDiscBulk(false)">Back to the list</button></div>
         <div class="disc-bulk-wrap hidden" id="discBulkWrap"></div>
         <div class="disc-scan-wrap hidden" id="discScanWrap"></div>
         <div class="veh-foot" id="vehFoot"></div>
@@ -3518,6 +3523,7 @@ function renderBand(){
   }
   document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
   document.getElementById('bandPrint')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: the old Vehicle Blocks "Print" button, now in the band ⋯ menu
+  document.getElementById('bandBulk')?.classList.toggle('hidden',t!=='vehicles'); // D-5b: Edit all dates (write roles; off while the documents failed to load — renderDiscViewBody)
   const mp=document.getElementById('monthPicker');
   if(mp){
     if(hasRep&&t!=='reports'){
@@ -3526,13 +3532,13 @@ function renderBand(){
     }else mp.classList.add('hidden');
   }
 }
-// D-5a: the Vehicles band's quiet line — the Overview tile's counts and the
-// month the fuel columns show. Empty until the vehicle list has been read.
+// D-5a: the Vehicles band's quiet line — the vehicle counts and the month the
+// fuel columns show. Empty until the vehicle list has been read.
 function vehBandLine(){
   if(typeof _ovVehReady==='undefined'||!_ovVehReady)return'';
   const rep=state.reports[activeReportIndex],fuel=rep&&state.reports.length?` · fuel columns show ${monthLabel(reportPeriod(rep))}`:'';
   if(_compFailed)return`Couldn’t load documents${fuel}`; // D-5a (decision 5): no counts from a failed read
-  const{active,archived}=ovVehicleCounts();
+  const{active,archived}=vehCounts(); // D-5b: the one count rule (vehKinds), the same as the tile and the list
   return`${active+archived} vehicle${active+archived===1?'':'s'} · ${active} active, ${archived} archived${fuel}`;
 }
 // D-4a: "vs November 2027 (last month) · vs December 2026 (last year)" — the
@@ -6941,13 +6947,10 @@ function monthFuelSpend(period){
 let _ovVehReady=false; // D-4b: the vehicle list + compliance have been read once (showDashboard)
 // D-4c (Greg 24 Oct): Archived = every plate on the vehicle list or with a
 // compliance row that is NOT on the Vehicles page's list (switched off in the
-// vehicle list, or compliance-archived), each plate counted once. D-5a: one
-// helper for the tile, the Vehicles band and the list's Archived filter.
-function ovVehicleCounts(){
-  const list=getCompliancePlates(),on=new Set(list.map(normalisePlate)),off=new Set();
-  [...fleetVehicles.map(v=>v.plate),...Object.keys(complianceData)].forEach(p=>{const k=normalisePlate(p);if(k&&!on.has(k))off.add(k);});
-  return{active:list.length,archived:off.size};
-}
+// vehicle list, or compliance-archived), each plate counted once. D-5b (Greg
+// 25 Oct, one count rule): the tile counts what the Vehicles list shows —
+// vehCounts, one per vehicle, fuel-only plates active.
+function ovVehicleCounts(){return vehCounts();}
 function ovVehiclesTile(){
   if(!_ovVehReady)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],null,'vehicles','Vehicles');
   // D-5a (decision 5): a failed documents read is said, never shown as zeros
@@ -11378,6 +11381,37 @@ function exportComplianceCSV(){
   downloadCsv('compliance_due_45days_'+new Date().toISOString().slice(0,10)+'.csv',rows); // B7 (7-4a): UTF-8 BOM
 }
 
+// D-5b (Greg 25 Oct, decision 6A): "Download renewals (Excel)" — the 45-Day
+// CSV's rows (the same loop: overdue + due within 45 days, Not required and
+// archived left out) as a real Excel sheet through the SheetJS already on the
+// page. Expiry is an Excel date (a day number with a date format), Days a
+// number (negative = overdue). No file from a failed documents read.
+function downloadRenewals(){
+  if(_compFailed)return;
+  if(typeof XLSX==='undefined'){alert('The spreadsheet tool did not load. Please reload the page and try again.');return;}
+  const out=[];
+  getCompliancePlates().forEach(plate=>{ // archived excluded (default)
+    const rec=complianceData[plate]||{};
+    COMP_ITEMS.forEach(it=>{
+      const st=itemStatus(rec,it);
+      if(!COMP_ALERT_TIERS.includes(st.status))return;
+      out.push({plate,it,st,exp:rec[it.expiryField]});
+    });
+  });
+  if(!out.length){alert('Nothing is overdue or due within 45 days — no file to download.');return;}
+  const day=s=>{const[y,m,d]=String(s).slice(0,10).split('-').map(Number);return(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5;}; // Excel's day number
+  const fleetNo=p=>((fleetVehicles||[]).find(v=>normalisePlate(v.plate)===normalisePlate(p))||{}).fleet_no||'';
+  const head=['Plate','Fleet no.','Document','Expiry','Status','Days'];
+  const aoa=[head,...out.map(r=>[r.plate,fleetNo(r.plate),OV_DOC_WORDS[r.it.key],day(r.exp),r.st.label,r.st.days])];
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  out.forEach((r,i)=>{const c=ws[XLSX.utils.encode_cell({r:i+1,c:3})];if(c)c.z='d mmm yyyy';});
+  ws['!cols']=head.map((h,c)=>({wch:Math.max(h.length,...aoa.slice(1).map(row=>c===3?11:String(row[c]??'').length))+2}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Renewals');
+  const now=new Date(),pad=n=>String(n).padStart(2,'0');
+  const company=String(TENANT?.display_name||'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'FleetDesk';
+  XLSX.writeFile(wb,`Renewals_${company}_${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}.xlsx`);
+}
+
 async function renderDiscsTab(){
   await vehReadCompliance();
   renderDiscView();
@@ -11447,11 +11481,30 @@ function vehLastOdo(plate){
   }
   return{odometer:x.odometer,date:x.date,where};
 }
-// Every row of the list (all three kinds), with what its cells show.
-function vehRows(){
+// D-5b (Greg 25 Oct, one count rule): which row each vehicle is — one per
+// vehicle (normalisePlate, so two spellings are one), in the list's order:
+// 'live' = the Vehicles page's list, 'archived' = switched off / compliance-
+// archived, 'fuel' = fills (or readings) in the month shown but not on the
+// list. The Overview tile, the Vehicles band and the list all count from here.
+function vehKinds(){
   const compKey={};Object.keys(complianceData).forEach(k=>{const n=normalisePlate(k);if(n&&!(n in compKey))compKey[n]=k;});
   const fuel=vehiclesWithDriverSubmissions(),fuelBy=new Map();
   fuel.forEach(v=>{const n=normalisePlate(v.plate);if(n&&!fuelBy.has(n))fuelBy.set(n,v);});
+  const kinds=new Map(); // key → [kind, plate shown, compliance key]
+  getCompliancePlates().forEach(p=>{const k=normalisePlate(p);if(!k||kinds.has(k))return;kinds.set(k,['live',fleetPlateRaw[k]||compKey[k]||p,compKey[k]||p]);});
+  [...(fleetVehicles||[]).map(v=>v.plate),...Object.keys(complianceData)].forEach(p=>{const k=normalisePlate(p);if(!k||kinds.has(k))return;kinds.set(k,['archived',fleetPlateRaw[k]||compKey[k]||p,compKey[k]||p]);});
+  fuelBy.forEach((v,k)=>{if(!kinds.has(k))kinds.set(k,['fuel',v.plate,v.plate]);});
+  return{kinds,compKey,fuel,fuelBy};
+}
+// Active = the list's All (listed + fuel-only), Archived = its Archived.
+function vehCounts(vk=vehKinds()){
+  let active=0,archived=0;
+  vk.kinds.forEach(([kind])=>{if(kind==='archived')archived++;else active++;});
+  return{active,archived};
+}
+// Every row of the list (all three kinds), with what its cells show.
+function vehRows(vk=vehKinds()){
+  const{compKey,fuel,fuelBy}=vk;
   const noRate=cpkNoRateByPlate(fuel);
   const rows=new Map();
   const mk=(k,kind,plate,compPlate)=>{
@@ -11470,9 +11523,7 @@ function vehRows(){
       fleetNo:((fleetVehicles||[]).find(x=>normalisePlate(x.plate)===k)||{}).fleet_no||'',
       archivedAt:rec&&rec.archived_at||null};
   };
-  getCompliancePlates().forEach(p=>{const k=normalisePlate(p);if(!k||rows.has(k))return;rows.set(k,mk(k,'live',fleetPlateRaw[k]||compKey[k]||p,compKey[k]||p));});
-  [...(fleetVehicles||[]).map(v=>v.plate),...Object.keys(complianceData)].forEach(p=>{const k=normalisePlate(p);if(!k||rows.has(k))return;rows.set(k,mk(k,'archived',fleetPlateRaw[k]||compKey[k]||p,compKey[k]||p));});
-  fuelBy.forEach((v,k)=>{if(!rows.has(k))rows.set(k,mk(k,'fuel',v.plate,v.plate));});
+  vk.kinds.forEach(([kind,plate,compPlate],k)=>rows.set(k,mk(k,kind,plate,compPlate)));
   return[...rows.values()];
 }
 // Document counts per status over the vehicles on the list (archived and
@@ -11568,7 +11619,12 @@ function renderDiscViewBody(){
   if(!list)return;
   vehPark();
   syncDiscViewToggle();
-  const bulkBtn=document.getElementById('discViewBulk');if(bulkBtn){bulkBtn.textContent=discBulkMode?'Back to the list':'Edit all dates';bulkBtn.disabled=_compFailed&&!discBulkMode;} // a failed read would open the table with blank dates — Save All would write them over the real ones
+  // While the documents failed to load: no Edit all dates (the table would open
+  // with blank dates and Save All would write them over the real ones), no
+  // renewals file, no Add vehicle / Scan licences (their "already there?"
+  // checks read the documents). D-5b: all four live outside the list now.
+  [['bandBulk',_compFailed&&!discBulkMode],['vehRenewBtn',_compFailed],['vehAddBtn',_compFailed],['discScanBtn',_compFailed]].forEach(([id,off])=>{const b=document.getElementById(id);if(b)b.disabled=off;});
+  document.getElementById('vehBulkBack')?.classList.toggle('hidden',!(discBulkMode&&!discScanMode&&!_veh.loading));
   const err=document.getElementById('vehLoadErr'),od=document.getElementById('vehOverdue'),seg=document.getElementById('vehSeg'),sbtn=document.getElementById('vehStatusBtn'),menu=document.getElementById('vehStatusMenu');
   const e=escapeHtml;
   err.innerHTML=_compFailed&&!_veh.loading?`<div class="vc-note note-warn veh-err"><span><strong>Couldn’t load the document dates.</strong><br>Check your connection, then try again.</span><button type="button" class="pa-btn" onclick="vehRetry()">Try again</button></div>`:'';
@@ -11582,12 +11638,13 @@ function renderDiscViewBody(){
   if(discBulkMode){list.innerHTML='';foot.innerHTML='';bulkWrap.classList.remove('hidden');renderDiscBulk(getCompliancePlates());return;} // archived rows are read-only, never in the bulk editor
   bulkWrap.classList.add('hidden');
 
-  const rows=vehRows(),c=vehDocCounts(rows);
+  const vk=vehKinds(),rows=vehRows(vk),c=vehDocCounts(rows),n=vehCounts(vk); // D-5b: the segments use the one count rule
   const cc=getComplianceAlertCounts();
   od.innerHTML=!_compFailed&&cc.overdue>0?`<div class="veh-alert">${naRowHtml('fc-red',cc.overdue,'Documents are overdue','Those vehicles are not road-legal until renewed','Show them',"vehShowStatus('overdue')")}</div>`:'';
   // the three groups
   const inAll=r=>r.kind!=='archived',segRows={all:rows.filter(inAll),nofills:rows.filter(r=>r.kind==='live'&&!r.fills),archived:rows.filter(r=>r.kind==='archived')};
-  seg.innerHTML=[['all','All'],['nofills','No fills this month'],['archived','Archived']].map(([k,l])=>`<button type="button" class="view-btn${_veh.seg===k?' active':''}" aria-pressed="${_veh.seg===k}" onclick="vehSetSeg('${k}')">${l} · ${segRows[k].length}</button>`).join('');
+  const segN={all:n.active,nofills:segRows.nofills.length,archived:n.archived};
+  seg.innerHTML=[['all','All'],['nofills','No fills this month'],['archived','Archived']].map(([k,l])=>`<button type="button" class="view-btn${_veh.seg===k?' active':''}" aria-pressed="${_veh.seg===k}" onclick="vehSetSeg('${k}')">${l} · ${segN[k]}</button>`).join('');
   // the status choice (documents)
   const sel=document.getElementById('discFilter'),status=sel?sel.value:'all';
   sbtn.textContent=`${(VEH_STATUS.find(s=>s[0]===status)||VEH_STATUS[0])[1].replace(/ \(.*\)$/,'')} ⌄`;
@@ -11813,7 +11870,7 @@ async function archiveComplianceVehicle(plate,btn){
   const retry=isArchivedPlate(plate); // already archived → vehicles PATCH failed earlier, just retry it
   if(!retry){
     const inVehicles=!!fleetPlateRaw[plate];
-    let msg=`Archive ${plate}?\n\nIt will leave the Disc Renewal list and stop counting towards alerts. Nothing is deleted — tick "Show archived" to see or restore it later.`;
+    let msg=`Archive ${plate}?\n\nIt moves to Archived and stops counting towards alerts. Nothing is deleted — you can restore it from Archived any time.`;
     if(inVehicles)msg+=`\n\n⚠ ${plate} is also a fleet vehicle: it will disappear from the driver app's vehicle picker until it is restored.`;
     if(!confirm(msg))return;
   }
