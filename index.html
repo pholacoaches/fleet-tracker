@@ -1181,6 +1181,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .band-act:disabled, .tb-am-item:disabled { opacity:0.6; cursor:not-allowed; } /* D-5b: off while the documents failed to load (the .pa-btn:disabled look) */
 .tb-am-item:disabled:hover { background:none; }
 .veh-bulk-back { margin-bottom:10px; }
+.veh-print-head { display:none; } /* D-5d: print only (body.print-veh) */
 .disc-summary-strip { display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; }
 .disc-summary-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 20px; box-shadow:var(--shadow); flex:1; min-width:140px; position:relative; overflow:hidden; }
 .disc-summary-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:var(--accent); }
@@ -1293,6 +1294,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .comp-icon-btn:disabled, .comp-icon-btn:disabled:hover { opacity:0.6; cursor:not-allowed; color:var(--text3); border-color:var(--border); } /* D-5c: off while the documents failed to load (the .pa-btn:disabled look) */
 .comp-nr-link { font-size:9px; padding:2px 6px; border:none; background:none; color:var(--text3); cursor:pointer; font-family:var(--font); font-weight:700; white-space:nowrap; text-decoration:underline dotted; }
 .comp-nr-link:hover { color:var(--text); }
+.comp-nr-link:disabled, .comp-nr-link:disabled:hover { opacity:0.6; cursor:not-allowed; color:var(--text3); } /* D-5d: off while the documents failed to load (the .pa-btn:disabled look) */
 .ce-nr { display:inline-flex; align-items:center; gap:4px; font-size:10px !important; color:var(--text3) !important; margin-top:3px; font-weight:600 !important; }
 .ce-nr input { width:auto !important; margin:0; }
 /* Renewal form (Stage 2) — same look as the edit form */
@@ -1689,6 +1691,9 @@ input[type=file] { display: none; }
   body.print-veh #sec-discs .veh-bar, body.print-veh #vehFoot .cpk-why { display: none !important; }
   body.print-veh tr.veh-row, body.print-veh tr.veh-box-row, body.print-veh .veh-box { break-inside: avoid; }
   body.print-veh .veh-table-wrap, body.print-veh .tx-table-wrap { overflow: visible !important; }
+  body.print-veh #vehOverdue .pa-btn, body.print-veh #vehOverdue .fc-chev, body.print-veh .veh-edit-wrap { display: none !important; } /* D-5d: "Show them", "Edit vehicle ⌄" */
+  body.print-veh .veh-print-head { display: block !important; font-size: 14px; font-weight: 700; color: var(--text); margin: 0 0 10px; }
+  body.print-veh #tab-vehicles * { animation: none !important; } /* D-5d: printing does not run the cards' fade-in, so they printed at its first frame (invisible) */
   body.print-veh .veh-table th, body.print-veh .veh-table td, body.print-veh .veh-table td .cpk-left { white-space: normal; } /* every column fits the paper */
   .vehicle-card { break-inside: avoid; }
 }
@@ -2051,6 +2056,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
          A row opens a box under it with the vehicle's tools in tabs (Licences ·
          Fuel fills · Tyres · Service); renderDiscView draws it. -->
     <div class="tab-panel" id="tab-vehicles">
+      <div class="veh-print-head" id="vehPrintHead"></div><!-- D-5d: the printed page's heading line (vehPrint); never shown on screen -->
       <section class="fc-panel veh-sheet" id="sec-discs">
         <div id="vehLoadErr"></div>
         <div id="vehOverdue"></div>
@@ -3562,7 +3568,13 @@ function vehBandLine(){
 }
 // D-5c: band ⋯ → Print on Vehicles prints the Vehicles list only (print CSS
 // under body.print-veh); the class goes once the print dialog is done.
-function vehPrint(){document.body.classList.add('print-veh');window.print();}
+function vehPrint(){
+  // D-5d: the heading line "<Company> · Vehicles · <Month YYYY> · printed <d Mon yyyy>" (text only, local date)
+  const h=document.getElementById('vehPrintHead');
+  if(h){const rep=state.reports[activeReportIndex],now=new Date(),pad=n=>String(n).padStart(2,'0');
+    h.textContent=[TENANT?.display_name||'FleetDesk','Vehicles',rep&&state.reports.length?monthLabel(reportPeriod(rep)):'',`printed ${fmtDayMonYear(`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`)}`].filter(Boolean).join(' · ');}
+  document.body.classList.add('print-veh');window.print();
+}
 window.addEventListener('afterprint',()=>document.body.classList.remove('print-veh'));
 // D-4a: "vs November 2027 (last month) · vs December 2026 (last year)" — the
 // calendar previous month and the same month a year earlier, by period.
@@ -6952,8 +6964,8 @@ function fmtTotalL(x){return `<span class="sv-desk">${Number(x).toFixed(2)} L</s
 //   Drivers = driver_counts (fetchDriverCounts, counts only).
 // Readings-only mode: the two fuel tiles show "—" and no rows.
 // value is markup (fmtTotalR); every other part is escaped here.
-function ovTile(id,label,value,rows,status,page,pageName){
-  const one=status?-1:0,e=escapeHtml;
+function ovTile(id,label,value,rows,status,page,pageName,oneRow=0){
+  const one=status?-1:oneRow,e=escapeHtml; // D-5d: oneRow = the row a phone shows when there is no status line (default the first)
   const lines=rows.filter(Boolean).map((s,i)=>`<span class="fc-tile-s${i===one?' ov-one':''}">${e(s)}</span>`).join('')+(status?`<span class="fc-tile-s ${status.cls} ov-one">${e(status.text)}</span>`:'');
   return`<button type="button" class="fc-tile" id="${id}" onclick="menuGo('${page}')"><span class="fc-tile-l">${e(label)}</span><span class="fc-tile-v cpk-num">${value}</span>${lines}<span class="fc-tile-s ov-open"><span class="cpk-why">Open ${e(pageName)}</span></span></button>`;
 }
@@ -6976,7 +6988,7 @@ function ovVehiclesTile(){
   // D-5a (decision 5): a failed documents read is said, never shown as zeros
   if(_compFailed)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],{cls:'scan-status-warn',text:'Couldn’t load documents · Try again'},'vehicles','Vehicles');
   const{active,archived,unlisted}=ovVehicleCounts(),od=getComplianceAlertCounts().overdue;
-  return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`,unlisted>0?`+${unlisted} not in the vehicle list`:''],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles');
+  return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`,unlisted>0?`+${unlisted} not in the vehicle list`:''],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles',unlisted>0?2:0); // D-5d: a phone shows "+N not in the vehicle list" instead of "Active N"
 }
 function ovDriversTile(){
   const d=_drvCounts,ok=d.state==='ok',miss=ok?Math.max(0,d.active-d.sent):0,v=n=>ok?String(n):'—';
@@ -7240,6 +7252,10 @@ function filterVehicles(){
     grid.__fxClick=true;
   }
   vehBoxSync(); // D-5a: the blocks were redrawn — show only the open vehicle's (when its box is on its Fuel fills / Service tab)
+  // D-5d: the Vehicles list shows the same month and fills as these blocks —
+  // redraw it with them (a month switch, a fuel sync or a fill fix redraws the
+  // dashboard through here; before, the list kept the month it was opened on)
+  if(currentDashTab==='vehicles'&&!_veh.loading)renderDiscView();
 }
 function toggleVehicleCard(btn){ btn.closest('.vc').classList.toggle('open'); }
 
@@ -11646,9 +11662,9 @@ function renderDiscViewBody(){
   menu.innerHTML=`<div class="fc-note veh-st-note">Counts are documents (licence disc, COF, operating licence)</div>`+VEH_STATUS.map(([k,l,col])=>`<button type="button" class="pa-btn veh-st-item${status===k?' active':''}" role="menuitemradio" aria-checked="${status===k}"${k!=='all'&&!c[k]?' disabled':''} onclick="vehShowStatus('${k}')">${col?`<span class="veh-dot" style="background:${col}"></span>`:''}<span>${e(l)}</span><span class="veh-st-n">${c[k]}</span></button>`).join('');
   // the rows shown
   const q=(document.getElementById('discSearch')?.value||'').trim().toLowerCase();
-  let shown=segRows[_veh.seg]||segRows.all;
-  if(status!=='all'&&!noDocs)shown=shown.filter(r=>r.kind==='live'&&r.docs.some(d=>d.s.status===status));
-  if(q)shown=shown.filter(r=>[r.plate,r.compPlate,r.label,r.fleetNo].some(x=>String(x||'').toLowerCase().includes(q)));
+  // the rows a tab shows with the status choice and the search (D-5d: also asked for the other tabs)
+  const pick=k=>{let s=segRows[k]||[];if(status!=='all'&&k!=='archived'&&k!=='unlisted')s=s.filter(r=>r.kind==='live'&&r.docs.some(d=>d.s.status===status));if(q)s=s.filter(r=>[r.plate,r.compPlate,r.label,r.fleetNo].some(x=>String(x||'').toLowerCase().includes(q)));return s;};
+  let shown=pick(segRows[_veh.seg]?_veh.seg:'all');
   const rank=r=>r.kind==='live'?COMP_SORT_ORDER[r.worst]:r.kind==='fuel'?50:60;
   shown.sort((a,b)=>rank(a)-rank(b)||a.label.localeCompare(b.label));
   if(_veh.open&&!shown.some(r=>r.key===_veh.open))_veh.open='';
@@ -11659,13 +11675,20 @@ function renderDiscViewBody(){
   list.innerHTML=shown.length
     ?`<div class="vehicles-table-wrap veh-table-wrap"><table class="vehicles-table veh-table">${head}<tbody>${body}</tbody></table></div>`
     :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'}</p>`;
-  foot.innerHTML=total.length?`<span>Showing ${shown.length} of ${total.length} · click a vehicle to open its tools</span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
+  // D-5d: a search with no match in this tab says where it does match ("No match in All · 1 match in
+  // Not in the vehicle list"); the tab name opens that tab, the search text stays
+  const TAB={all:'All',unlisted:'Not in the vehicle list',nofills:'No fills this month',archived:'Archived'},cur=segRows[_veh.seg]?_veh.seg:'all';
+  const elsewhere=q&&!shown.length?Object.keys(TAB).filter(k=>k!==cur&&(k!=='unlisted'||n.unlisted>0)).map(k=>[k,pick(k).length]).filter(([,m])=>m>0):[];
+  foot.innerHTML=elsewhere.length
+    ?`<span class="veh-elsewhere">No match in ${e(TAB[cur])}${elsewhere.map(([k,m])=>` · ${m} ${m===1?'match':'matches'} in <button type="button" class="cpk-why" onclick="vehSetSeg('${k}')">${e(TAB[k])}</button>`).join('')}</span><button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>`
+    :total.length?`<span>Showing ${shown.length} of ${total.length} · click a vehicle to open its tools</span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
   vehFillBox(shown.find(r=>r.key===_veh.open)||null);
   // D-5c (Greg 26 Oct, option b): while the documents failed to load, the
   // document writes in the list act on the last good copy — switched off until
   // Try again: Edit vehicle ⌄ (Edit details · Archive), ✓ / — on the cards,
   // Restore (and the archived card's Archive re-run). Display only.
-  if(_compFailed)list.querySelectorAll('.veh-edit-wrap .pa-btn, .comp-icon-btn, [onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("]').forEach(b=>{b.disabled=true;});
+  // D-5d: + "Mark required" (the sync line's Retry stays on)
+  if(_compFailed)list.querySelectorAll('.veh-edit-wrap .pa-btn, .comp-icon-btn, .comp-nr-link, [onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("]').forEach(b=>{b.disabled=true;});
 }
 function vehRowHtml(r){
   const e=escapeHtml,k=escAttr(JSON.stringify(r.key)),st=vehStatusText(r),open=r.key===_veh.open;
