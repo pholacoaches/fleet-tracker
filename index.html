@@ -160,7 +160,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .tb-am-item:hover { background:var(--surface2); }
 .tb-am-item .icon { width:15px; height:15px; color:var(--text2); }
 /* Photo band: company small · page title + period · quiet line · controls right */
-.band { position:relative; min-height:290px; flex-shrink:0; overflow:hidden; background:#0F2A4D; display:flex; }
+.band { position:relative; min-height:290px; flex-shrink:0; overflow:visible; background:#0F2A4D; display:flex; } /* D-5c: was overflow:hidden — it cut off the ⋯ menu below the band; the photo and its wash are inset:0, so nothing else spills out */
 /* D-1b: the default band photo is demo-hero.jpg (the made-up truck on every design
    board), mirrored so the truck sits on the right, framed 70% 60% as the boards do;
    a company's own photo (.band-bg.own) is not mirrored. The navy wash is ::after. */
@@ -174,8 +174,9 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .band-title { font-size:38px; font-weight:800; letter-spacing:-0.02em; color:#fff; line-height:1.1; }
 .band-period { font-size:26px; font-weight:700; color:#A9C8EE; }
 .band-line { font-size:15px; font-weight:600; color:#C6D6EA; min-height:18px; }
-.band-controls { display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end; }
-.period-switch { display:flex; padding:4px; gap:4px; border-radius:12px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.22); }
+.band-controls { display:flex; align-items:center; gap:10px; flex-shrink:1; min-width:0; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; } /* D-5c: may shrink, so its buttons wrap inside the band — with flex-shrink:0 the ⋯ sat outside the band (clipped) at 601–1100 px */
+@media (min-width:601px) and (max-width:900px) { .band-inner { flex-wrap:wrap; } } /* D-5c: on narrow desktops the controls move under the title instead of off the band */
+.period-switch { display:flex; flex-wrap:wrap; max-width:100%; padding:4px; gap:4px; border-radius:12px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.22); }
 .ps-pill { height:34px; padding:0 14px; border-radius:9px; border:none; background:transparent; color:#fff; font-family:var(--font); font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
 .ps-pill:hover { background:rgba(255,255,255,0.12); }
 .ps-pill.active, .ps-pill.active:hover { background:#fff; color:var(--accent); font-weight:800; }
@@ -859,8 +860,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fill-tag:hover, .fill-tag[aria-expanded="true"] { color:var(--text); border-color:var(--text3); }
 .tx-table tr.fill-tag-row td { color:var(--text2); overflow-wrap:anywhere; }
 .tx-table tr.fx-row .up-mconf .pa-btns { margin-top:6px; }
-/* CPK fuel fix B7 (7-4e): "Fuel without km" card (a button) + the CPK lists */
-.stat-card-btn { font-family:var(--font); text-align:left; cursor:pointer; width:100%; }
 /* D-3a: the Cost per km tiles use the Fuel checks tile; only Fuel without km is a button */
 .cpk-tile { cursor:default; }
 #cpkPanel .vehicles-table-wrap { margin-top:6px; }
@@ -1233,7 +1232,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
    compete with Edit Details beside it */
 .disc-edit-btn.disc-archive-btn { border-color:transparent; background:transparent; color:var(--text3); font-weight:600; }
 .disc-edit-btn.disc-archive-btn:hover { border-color:var(--border2); color:var(--text2); }
-.disc-show-archived { display:flex; align-items:center; gap:5px; font-size:11px; font-weight:600; color:var(--text2); cursor:pointer; white-space:nowrap; }
 /* Archived card: greyed, read-only, no ladder colour on the left edge */
 .disc-card.dc-archived { border-left-color:var(--border2); background:var(--surface2); }
 .disc-card.dc-archived .disc-card-header, .disc-card.dc-archived .disc-card-body { opacity:0.6; }
@@ -1243,10 +1241,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
    in a list BELOW the action cards. Click / Enter / Space expands it into the
    normal card in place; the header then carries a Collapse chevron. */
 .disc-valid-list { grid-column:1 / -1; display:flex; flex-direction:column; gap:8px; }
-/* Divider above the rows, not a card: muted label + hairline. scroll-margin
-   keeps it clear of the sticky app header when the summary box scrolls here. */
-.disc-valid-head { display:flex; align-items:center; gap:10px; margin-top:6px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--text3); scroll-margin-top:76px; outline:none; }
-.disc-valid-head::after { content:''; flex:1; height:1px; background:var(--border); }
 .disc-slim { display:flex; align-items:center; gap:10px; padding:9px 14px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); cursor:pointer; font-size:12px; animation:fadeUp 0.35s ease both; transition:border-color 0.15s; }
 .disc-slim:hover { border-color:var(--border2); }
 .disc-slim:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -1296,6 +1290,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .comp-icon-btn.cib-renew:hover { color:var(--green); border-color:var(--green); }
 .comp-icon-btn.cib-nr:hover { color:var(--text); border-color:var(--text2); }
 .comp-icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.comp-icon-btn:disabled, .comp-icon-btn:disabled:hover { opacity:0.6; cursor:not-allowed; color:var(--text3); border-color:var(--border); } /* D-5c: off while the documents failed to load (the .pa-btn:disabled look) */
 .comp-nr-link { font-size:9px; padding:2px 6px; border:none; background:none; color:var(--text3); cursor:pointer; font-family:var(--font); font-weight:700; white-space:nowrap; text-decoration:underline dotted; }
 .comp-nr-link:hover { color:var(--text); }
 .ce-nr { display:inline-flex; align-items:center; gap:4px; font-size:10px !important; color:var(--text3) !important; margin-top:3px; font-weight:600 !important; }
@@ -1533,7 +1528,7 @@ input[type=file] { display: none; }
   .band-title { font-size:26px; }
   .band-period { font-size:16px; }
   .band-line { font-size:12px; }
-  .band-controls { justify-content:flex-start; }
+  .band-controls { justify-content:flex-start; margin-left:0; } /* D-5c: the desktop margin-left:auto would push them right in this column */
   /* D-5b: the band clips what hangs below it (overflow:hidden for the photo) and on a phone
      the ⋯ sits at its bottom-left — the menu opens upward and to the right, inside the band */
   .band-more-menu { top:auto; bottom:48px; right:auto; left:0; }
@@ -1636,7 +1631,24 @@ input[type=file] { display: none; }
   #vehList td.veh-c-next { grid-area:nx; } #vehList td.veh-c-odo { grid-area:od; }
   #vehList td.veh-c-km { grid-area:km; } #vehList td.veh-c-fills { grid-area:fl; } #vehList td.veh-c-ty { grid-area:ty; }
   #vehList tr.veh-row td[data-label]::before { content:attr(data-label) " "; color:var(--text3); font-weight:600; }
-  #vehList tr.veh-box-row, #vehList tr.veh-box-row td { display:block; padding:0; border:none; }
+  #vehList tr.veh-box-row, #vehList tr.veh-box-row > td { display:block; padding:0; border:none; } /* D-5c: the box cell only (a descendant rule stacked every fill cell inside the box) */
+  /* D-5c: a vehicle's fills inside its box on a phone — each fill = a short block:
+     date · amount · ⋯ / supplier / odometer · litres · km/L · R/km; menu and tag rows full width */
+  .veh-pane .tx-table-wrap { overflow-x:visible; }
+  .veh-pane .tx-table, .veh-pane .tx-table tbody { display:block; width:100%; }
+  .veh-pane .tx-table thead { display:none; }
+  .veh-pane .tx-table tbody tr { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:3px; padding:8px 10px; border-bottom:1px solid var(--border); }
+  .veh-pane .tx-table tbody tr td { display:block; padding:0; border:none; text-align:left; min-width:0; }
+  .veh-pane .tx-table td.td-date { order:1; flex:1 1 auto; }
+  .veh-pane .tx-table td.td-amount { order:2; }
+  .veh-pane .tx-table td.td-fx { order:3; padding:0 !important; width:auto; }
+  .veh-pane .tx-table td.td-cons { font-size:11px !important; } /* R/km carries an inline 10 px */
+  .veh-pane .tx-table td.td-merchant { order:4; flex-basis:100%; overflow-wrap:anywhere; }
+  .veh-pane .tx-table td.td-odo { order:5; } .veh-pane .tx-table td.td-litres { order:6; } .veh-pane .tx-table td.td-cons { order:7; }
+  .veh-pane .tx-table td.td-odo::before { content:"Odometer "; color:var(--text3); }
+  .veh-pane .tx-table tr.tx-hl { background:#FFF3BF; }
+  .veh-pane .tx-table tr.fx-row, .veh-pane .tx-table tr.fill-tag-row { display:block; padding:6px 10px 10px; }
+  .veh-pane .tx-table tr.fx-row td { display:block; padding:0; }
 
   /* Money totals show the rounded "R468 140" form on a phone (the Overview's
      Fuel spend tile, Performance, the vehicle blocks). */
@@ -1670,6 +1682,14 @@ input[type=file] { display: none; }
   .side-menu, .topbar, .band, .toolbar, .export-bar, .history-section, .compare-section { display: none !important; }
   .tab-panel { display: block !important; }
   .sub-panel { display: block !important; }
+  /* D-5c: band ⋯ → Print on Vehicles (vehPrint): the Vehicles list only, full
+     width, without its controls; a row or an open box never split over pages */
+  body.print-veh .tab-panel:not(#tab-vehicles) { display: none !important; }
+  body.print-veh .main { max-width: none; padding: 0; }
+  body.print-veh #sec-discs .veh-bar, body.print-veh #vehFoot .cpk-why { display: none !important; }
+  body.print-veh tr.veh-row, body.print-veh tr.veh-box-row, body.print-veh .veh-box { break-inside: avoid; }
+  body.print-veh .veh-table-wrap, body.print-veh .tx-table-wrap { overflow: visible !important; }
+  body.print-veh .veh-table th, body.print-veh .veh-table td, body.print-veh .veh-table td .cpk-left { white-space: normal; } /* every column fits the paper */
   .vehicle-card { break-inside: avoid; }
 }
 /* Roles: write controls stay hidden until applyRoleUI() puts role-write /
@@ -1874,7 +1894,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <div class="period-switch hidden" id="periodSwitch"></div>
           <select id="monthPicker" class="band-month hidden" aria-label="Month" onchange="switchReport(+this.value)"></select>
           <div class="band-more-wrap"><button type="button" class="band-more" onclick="toggleBandMenu()" aria-label="More">⋯</button>
-            <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item hidden" id="bandBulk" data-role="write" onclick="toggleBandMenu();setDiscBulk(true)"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>Edit all dates</button><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button><button type="button" class="tb-am-item hidden" id="bandPrint" onclick="toggleBandMenu();window.print()"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button></div>
+            <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item hidden" id="bandBulk" data-role="write" onclick="toggleBandMenu();setDiscBulk(true)"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>Edit all dates</button><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button><button type="button" class="tb-am-item hidden" id="bandPrint" onclick="toggleBandMenu();vehPrint()"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button></div>
           </div>
         </div>
       </div>
@@ -2062,7 +2082,6 @@ body.role-write [data-role="readonly"] { display: none !important; }
            listeners live on #vehiclesGrid) and the tyre panel. -->
       <div class="hidden" id="vehStore">
         <div id="vehiclesGrid" class="vehicles-grid"></div>
-        <div id="vehiclesTableWrap" class="vehicles-table-wrap hidden"></div>
         <div class="tyre-plate-strip" id="tyrePlateStrip"></div>
         <div id="tyreVehiclePanel"></div>
       </div>
@@ -3538,9 +3557,13 @@ function vehBandLine(){
   if(typeof _ovVehReady==='undefined'||!_ovVehReady)return'';
   const rep=state.reports[activeReportIndex],fuel=rep&&state.reports.length?` · fuel columns show ${monthLabel(reportPeriod(rep))}`:'';
   if(_compFailed)return`Couldn’t load documents${fuel}`; // D-5a (decision 5): no counts from a failed read
-  const{active,archived}=vehCounts(); // D-5b: the one count rule (vehKinds), the same as the tile and the list
-  return`${active+archived} vehicle${active+archived===1?'':'s'} · ${active} active, ${archived} archived${fuel}`;
+  const{active,archived,unlisted}=vehCounts(); // D-5b: the one count rule (vehKinds), the same as the tile and the list
+  return`${active+archived} vehicle${active+archived===1?'':'s'} · ${active} active · ${archived} archived${unlisted>0?` · +${unlisted} not in the vehicle list`:''}${fuel}`; // D-5c (option c)
 }
+// D-5c: band ⋯ → Print on Vehicles prints the Vehicles list only (print CSS
+// under body.print-veh); the class goes once the print dialog is done.
+function vehPrint(){document.body.classList.add('print-veh');window.print();}
+window.addEventListener('afterprint',()=>document.body.classList.remove('print-veh'));
 // D-4a: "vs November 2027 (last month) · vs December 2026 (last year)" — the
 // calendar previous month and the same month a year earlier, by period.
 function bandVsLine(period){
@@ -3942,7 +3965,6 @@ let state=loadStorage();
 })();
 
 let activeReportIndex=state.reports.length-1;
-let currentView='grid';
 let currentReport=null;
 
 // ── UPLOAD IDS ↔ DATABASE (P2 remainder) ─────────────────────────────────────
@@ -4408,8 +4430,6 @@ function odoFlagText(tx,f){
   const fmt=n=>Number(n).toLocaleString('en-US');
   return`${fmt(tx.odometer)} km doesn't fit the other readings${f?.near?` (nearest: ${fmt(f.near.odometer)} km on ${f.near.date})`:''}`;
 }
-// Flagged fuel readings in a list of vehicles (the Attention line + the stat card count readings, not vehicles).
-function flaggedFillCount(vehicles){return(vehicles||[]).reduce((n,v)=>n+(v.transactions||[]).filter(t=>t.odometerFlag&&!t.driverSubmission).length,0);}
 // B7 (7-4b): approved driver readings whose history warning (Below last / Big
 // jump, from the Worker) the owner has not cleared yet. Only the last 10
 // approved readings per vehicle are loaded (approvedData), so older ones are
@@ -6949,14 +6969,14 @@ let _ovVehReady=false; // D-4b: the vehicle list + compliance have been read onc
 // compliance row that is NOT on the Vehicles page's list (switched off in the
 // vehicle list, or compliance-archived), each plate counted once. D-5b (Greg
 // 25 Oct, one count rule): the tile counts what the Vehicles list shows —
-// vehCounts, one per vehicle, fuel-only plates active.
+// vehCounts, one per vehicle; D-5c: fuel-only plates are a third number.
 function ovVehicleCounts(){return vehCounts();}
 function ovVehiclesTile(){
   if(!_ovVehReady)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],null,'vehicles','Vehicles');
   // D-5a (decision 5): a failed documents read is said, never shown as zeros
   if(_compFailed)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],{cls:'scan-status-warn',text:'Couldn’t load documents · Try again'},'vehicles','Vehicles');
-  const{active,archived}=ovVehicleCounts(),od=getComplianceAlertCounts().overdue;
-  return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles');
+  const{active,archived,unlisted}=ovVehicleCounts(),od=getComplianceAlertCounts().overdue;
+  return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`,unlisted>0?`+${unlisted} not in the vehicle list`:''],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles');
 }
 function ovDriversTile(){
   const d=_drvCounts,ok=d.state==='ok',miss=ok?Math.max(0,d.active-d.sent):0,v=n=>ok?String(n):'—';
@@ -7195,48 +7215,32 @@ function renderDashboard(){
   if(currentDashTab==='cpk')renderCpkTab(_fc,_figs); // D-3b: the counts computed above — one list pass shared; D-4b: + the months the Overview tile borrowed
 }
 
+// D-5c: every vehicle's fuel block is drawn into #vehiclesGrid (kept in #vehStore;
+// a vehicle's box shows its own). The Vehicles list does the searching (the top
+// bar mirrors into it), so the blocks are never filtered by the top-bar search:
+// a filtered-out block made an opened vehicle WITH fills say "No fills…".
 function filterVehicles(){
   if(!currentReport)return;
-  const search=(document.getElementById('searchInput')?.value||'').toLowerCase();
-  const sort=document.getElementById('sortSelect')?.value||'spend';
   let vehicles=vehiclesWithDriverSubmissions();
-  // Count reflects displayed blocks, incl. readings-only plates not in the report
-  const countEl=document.getElementById('vehicleCount');
-  if(countEl)countEl.textContent=`${vehicles.length} vehicles`;
   // "Low data" / "Fuel missing?" exactly as the CPK tab's This period view:
-  // one cpkCalc per fuel vehicle, marked against the whole period's fleet
-  // (before the search filter). Kept in a Map, never on the stored vehicle.
+  // one cpkCalc per fuel vehicle, marked against the whole period's fleet.
+  // Kept in a Map, never on the stored vehicle.
   const noRate=cpkNoRateByPlate(vehicles);
-  // D-1 (decision 5): the top-bar search matches the plate or the fleet number
-  if(search)vehicles=vehicles.filter(v=>v.plate.toLowerCase().includes(search)||vehicleLabel(v.plate).toLowerCase().includes(search));
-  if(sort==='spend')vehicles.sort((a,b)=>b.totalAmount-a.totalAmount);
-  else if(sort==='litres')vehicles.sort((a,b)=>b.totalLitres-a.totalLitres);
-  else if(sort==='plate')vehicles.sort((a,b)=>a.plate.localeCompare(b.plate));
-  else if(sort==='cons'){const k=v=>noRate.get(v.plate)?0:v.avgKmPerLitre||0;vehicles.sort((a,b)=>k(b)-k(a));}
-  if(currentView==='grid'){
-    document.getElementById('vehiclesGrid').classList.remove('hidden');
-    document.getElementById('vehiclesTableWrap').classList.add('hidden');
-    const grid=document.getElementById('vehiclesGrid');
-    grid.innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v.plate))).join('');
-    // B7 (7-6d-3): the row tags name managers — the logins list is read once
-    // (fetchProfileNames guards itself) and the cards redrawn when it lands.
-    if(!_profileNamesState)fetchProfileNames().then(()=>{if(currentDashTab==='vehicles')fxRedraw();});
-    // B7 (7-5): the ⋯ menu / km box on a fuel row (one listener, like the lists).
-    if(!grid.__fxClick){
-      grid.addEventListener('click',fxClick);
-      grid.addEventListener('input',ev=>{if(ev.target?.dataset?.fxinput!=null)_fx.draft=ev.target.value;});
-      grid.addEventListener('change',ev=>{if(ev.target?.dataset?.fxveh==null)return;_fx.veh=ev.target.value;_fx.odo=null;_fx.err='';_fx.errKey='';fxRedraw();}); // 7-6b: the Move chooser
-      grid.__fxClick=true;
-    }
-  }else{
-    document.getElementById('vehiclesGrid').classList.add('hidden');
-    document.getElementById('vehiclesTableWrap').classList.remove('hidden');
-    document.getElementById('vehiclesTableWrap').innerHTML=renderVehicleTable(vehicles,noRate);
+  vehicles.sort((a,b)=>b.totalAmount-a.totalAmount); // highest spend first, as before
+  const grid=document.getElementById('vehiclesGrid');
+  grid.innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v.plate))).join('');
+  // B7 (7-6d-3): the row tags name managers — the logins list is read once
+  // (fetchProfileNames guards itself) and the cards redrawn when it lands.
+  if(!_profileNamesState)fetchProfileNames().then(()=>{if(currentDashTab==='vehicles')fxRedraw();});
+  // B7 (7-5): the ⋯ menu / km box on a fuel row (one listener, like the lists).
+  if(!grid.__fxClick){
+    grid.addEventListener('click',fxClick);
+    grid.addEventListener('input',ev=>{if(ev.target?.dataset?.fxinput!=null)_fx.draft=ev.target.value;});
+    grid.addEventListener('change',ev=>{if(ev.target?.dataset?.fxveh==null)return;_fx.veh=ev.target.value;_fx.odo=null;_fx.err='';_fx.errKey='';fxRedraw();}); // 7-6b: the Move chooser
+    grid.__fxClick=true;
   }
   vehBoxSync(); // D-5a: the blocks were redrawn — show only the open vehicle's (when its box is on its Fuel fills / Service tab)
 }
-// D-5a: the Blocks / Table switch went with the old Vehicle Blocks header (the
-// list itself is the table now); currentView stays 'grid'.
 function toggleVehicleCard(btn){ btn.closest('.vc').classList.toggle('open'); }
 
 // Avg km/L text on cards / table rows: the CPK label ("Low data" / "Fuel
@@ -7614,13 +7618,6 @@ function fillTagRow(id,tx,plate){
   if(_fx.tag!==id)return'';const s=fillStory(tx,plate);
   return s?`<tr class="fx-row fill-tag-row"><td colspan="8">${escapeHtml(s.detail)}</td></tr>`:'';
 }
-function renderVehicleTable(vehicles,noRate){
-  const rows=vehicles.map(v=>v.readingsOnly
-    ?`<tr><td class="vtd-plate">${escapeHtml(v.plate)}</td><td colspan="5" style="font-style:italic;color:var(--text3);">No fuel data this period — ${v.transactions.length} approved reading${v.transactions.length!==1?'s':''}</td><td class="vtd-flag">${v.hasOdometerIssue?svgIcon('alert-triangle'):''}</td></tr>`
-    :`<tr><td class="vtd-plate">${escapeHtml(v.plate)}${keptAsPrinted(v)?' '+keptAsPrintedTag(v):''}${alsoPrintedHtml(v.alsoPrinted)}</td><td class="vtd-num r">${v.transactions.length}</td><td class="vtd-num r">${fmtTotalL(v.totalLitres)}</td><td class="vtd-num r">${fmtTotalR(v.totalAmount)}</td><td class="vtd-num r">${v.avgLitresPerFill} L</td><td class="vtd-num r">${cardKmlText(v,noRate.get(v.plate))}</td><td class="vtd-flag">${[v.hasOdometerIssue?svgIcon('alert-triangle'):'',v.isHighSpend?'<span class="status-dot"></span>':'',v.hasCompetitor?svgIcon('gas-station'):''].filter(Boolean).join(' ')}</td></tr>`).join('');
-  return`<table class="vehicles-table"><thead><tr><th>Plate</th><th>Fills</th><th>Total Litres</th><th>Total Spend</th><th>Avg Litres/Fill</th><th>Avg km/L</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table>`;
-}
-
 const BAR_CHART_LIMIT=10;
 const _barState={};
 function renderBarChart(elId,sorted,_max,rowFn){ _barState[elId]={sorted,rowFn,expanded:false}; _drawBarChart(elId); }
@@ -11366,28 +11363,13 @@ async function addComplianceVehicle(){
   }
 }
 
-// Stage 2: everything overdue or inside the 45-day ladder (Not required excluded).
-function exportComplianceCSV(){
-  const rows=[['Plate','Item','Expiry Date','Days Left','Status','Licence No']];
-  getCompliancePlates().forEach(plate=>{ // archived excluded (default)
-    const rec=complianceData[plate]||{};
-    COMP_ITEMS.forEach(it=>{
-      const st=itemStatus(rec,it);
-      if(!COMP_ALERT_TIERS.includes(st.status))return;
-      rows.push([plate,it.label,fmtDDMMYYYY(rec[it.expiryField]),st.days,st.label,it.noField?(rec[it.noField]||''):'']);
-    });
-  });
-  if(rows.length===1){alert('Nothing is overdue or due within 45 days — no CSV to export.');return;}
-  downloadCsv('compliance_due_45days_'+new Date().toISOString().slice(0,10)+'.csv',rows); // B7 (7-4a): UTF-8 BOM
-}
-
-// D-5b (Greg 25 Oct, decision 6A): "Download renewals (Excel)" — the 45-Day
+// D-5b (Greg 25 Oct, decision 6A): "Download renewals (Excel)" — the old 45-Day
 // CSV's rows (the same loop: overdue + due within 45 days, Not required and
 // archived left out) as a real Excel sheet through the SheetJS already on the
 // page. Expiry is an Excel date (a day number with a date format), Days a
 // number (negative = overdue). No file from a failed documents read.
 function downloadRenewals(){
-  if(_compFailed)return;
+  if(_compFailed||_veh.loading)return; // D-5c: nor while the first read is still loading
   if(typeof XLSX==='undefined'){alert('The spreadsheet tool did not load. Please reload the page and try again.');return;}
   const out=[];
   getCompliancePlates().forEach(plate=>{ // archived excluded (default)
@@ -11401,8 +11383,11 @@ function downloadRenewals(){
   if(!out.length){alert('Nothing is overdue or due within 45 days — no file to download.');return;}
   const day=s=>{const[y,m,d]=String(s).slice(0,10).split('-').map(Number);return(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5;}; // Excel's day number
   const fleetNo=p=>((fleetVehicles||[]).find(v=>normalisePlate(v.plate)===normalisePlate(p))||{}).fleet_no||'';
+  // D-5c (Greg 26 Oct, option b): the plate as the Vehicles list shows it ("DEMO-03",
+  // not the compliance key "DEMO03"); the rows stay the same rows
+  const kinds=vehKinds().kinds,listPlate=p=>(kinds.get(normalisePlate(p))||[])[1]||p;
   const head=['Plate','Fleet no.','Document','Expiry','Status','Days'];
-  const aoa=[head,...out.map(r=>[r.plate,fleetNo(r.plate),OV_DOC_WORDS[r.it.key],day(r.exp),r.st.label,r.st.days])];
+  const aoa=[head,...out.map(r=>[listPlate(r.plate),fleetNo(r.plate),OV_DOC_WORDS[r.it.key],day(r.exp),r.st.label,r.st.days])];
   const ws=XLSX.utils.aoa_to_sheet(aoa);
   out.forEach((r,i)=>{const c=ws[XLSX.utils.encode_cell({r:i+1,c:3})];if(c)c.z='d mmm yyyy';});
   ws['!cols']=head.map((h,c)=>({wch:Math.max(h.length,...aoa.slice(1).map(row=>c===3?11:String(row[c]??'').length))+2}));
@@ -11485,9 +11470,13 @@ function vehLastOdo(plate){
 // vehicle (normalisePlate, so two spellings are one), in the list's order:
 // 'live' = the Vehicles page's list, 'archived' = switched off / compliance-
 // archived, 'fuel' = fills (or readings) in the month shown but not on the
-// list. The Overview tile, the Vehicles band and the list all count from here.
+// list (D-5c: the "Not in the vehicle list" tab). The Overview tile, the
+// Vehicles band and the list all count from here.
 function vehKinds(){
   const compKey={};Object.keys(complianceData).forEach(k=>{const n=normalisePlate(k);if(n&&!(n in compKey))compKey[n]=k;});
+  // Periods (Greg 26 Oct, option a): a fuel-only plate is one with a fill at ANY
+  // point in the period shown. Only "Month" is live on Overview / Vehicles, so
+  // this is the month shown (currentReport, via vehiclesWithDriverSubmissions).
   const fuel=vehiclesWithDriverSubmissions(),fuelBy=new Map();
   fuel.forEach(v=>{const n=normalisePlate(v.plate);if(n&&!fuelBy.has(n))fuelBy.set(n,v);});
   const kinds=new Map(); // key → [kind, plate shown, compliance key]
@@ -11496,11 +11485,13 @@ function vehKinds(){
   fuelBy.forEach((v,k)=>{if(!kinds.has(k))kinds.set(k,['fuel',v.plate,v.plate]);});
   return{kinds,compKey,fuel,fuelBy};
 }
-// Active = the list's All (listed + fuel-only), Archived = its Archived.
+// D-5c (Greg 26 Oct, option c): Active = on the vehicle list (the list's All),
+// Archived = its Archived, Unlisted = fuel-only plates ("+N not in the vehicle
+// list", its own tab). The total is Active + Archived.
 function vehCounts(vk=vehKinds()){
-  let active=0,archived=0;
-  vk.kinds.forEach(([kind])=>{if(kind==='archived')archived++;else active++;});
-  return{active,archived};
+  let active=0,archived=0,unlisted=0;
+  vk.kinds.forEach(([kind])=>{if(kind==='archived')archived++;else if(kind==='fuel')unlisted++;else active++;});
+  return{active,archived,unlisted};
 }
 // Every row of the list (all three kinds), with what its cells show.
 function vehRows(vk=vehKinds()){
@@ -11562,7 +11553,7 @@ function vehToggle(key){
 function vehTab(t){_veh.tab=t;renderDiscView();}
 function vehSetSeg(s){
   _veh.seg=s;
-  if(s==='archived'){const sel=document.getElementById('discFilter');if(sel)sel.value='all';} // archived rows have no live documents to pick by
+  if(s==='archived'||s==='unlisted'){const sel=document.getElementById('discFilter');if(sel)sel.value='all';} // archived and not-listed rows have no live documents to pick by
   renderDiscView();
 }
 function vehShowStatus(st){
@@ -11606,7 +11597,7 @@ function vehApplyLand(){
   if(r){
     const s=document.getElementById('discSearch');if(s)s.value=r.plate;
     const sel=document.getElementById('discFilter');if(sel)sel.value='all';
-    _veh.seg=r.kind==='archived'?'archived':'all';_veh.open=r.key;_veh.tab='fills';_veh.hl=r.key;
+    _veh.seg=r.kind==='archived'?'archived':r.kind==='fuel'?'unlisted':'all';_veh.open=r.key;_veh.tab='fills';_veh.hl=r.key; // D-5c: a fuel-only plate lands in its own tab
   }
   renderDiscView();
   const grid=document.getElementById('vehiclesGrid');
@@ -11618,12 +11609,12 @@ function renderDiscViewBody(){
   const bulkWrap=document.getElementById('discBulkWrap'),scanWrap=document.getElementById('discScanWrap');
   if(!list)return;
   vehPark();
-  syncDiscViewToggle();
   // While the documents failed to load: no Edit all dates (the table would open
   // with blank dates and Save All would write them over the real ones), no
   // renewals file, no Add vehicle / Scan licences (their "already there?"
   // checks read the documents). D-5b: all four live outside the list now.
-  [['bandBulk',_compFailed&&!discBulkMode],['vehRenewBtn',_compFailed],['vehAddBtn',_compFailed],['discScanBtn',_compFailed]].forEach(([id,off])=>{const b=document.getElementById(id);if(b)b.disabled=off;});
+  // D-5c: no renewals file while the first read is still loading either.
+  [['bandBulk',_compFailed&&!discBulkMode],['vehRenewBtn',_compFailed||_veh.loading],['vehAddBtn',_compFailed],['discScanBtn',_compFailed]].forEach(([id,off])=>{const b=document.getElementById(id);if(b)b.disabled=off;});
   document.getElementById('vehBulkBack')?.classList.toggle('hidden',!(discBulkMode&&!discScanMode&&!_veh.loading));
   const err=document.getElementById('vehLoadErr'),od=document.getElementById('vehOverdue'),seg=document.getElementById('vehSeg'),sbtn=document.getElementById('vehStatusBtn'),menu=document.getElementById('vehStatusMenu');
   const e=escapeHtml;
@@ -11641,19 +11632,22 @@ function renderDiscViewBody(){
   const vk=vehKinds(),rows=vehRows(vk),c=vehDocCounts(rows),n=vehCounts(vk); // D-5b: the segments use the one count rule
   const cc=getComplianceAlertCounts();
   od.innerHTML=!_compFailed&&cc.overdue>0?`<div class="veh-alert">${naRowHtml('fc-red',cc.overdue,'Documents are overdue','Those vehicles are not road-legal until renewed','Show them',"vehShowStatus('overdue')")}</div>`:'';
-  // the three groups
-  const inAll=r=>r.kind!=='archived',segRows={all:rows.filter(inAll),nofills:rows.filter(r=>r.kind==='live'&&!r.fills),archived:rows.filter(r=>r.kind==='archived')};
-  const segN={all:n.active,nofills:segRows.nofills.length,archived:n.archived};
-  seg.innerHTML=[['all','All'],['nofills','No fills this month'],['archived','Archived']].map(([k,l])=>`<button type="button" class="view-btn${_veh.seg===k?' active':''}" aria-pressed="${_veh.seg===k}" onclick="vehSetSeg('${k}')">${l} · ${segN[k]}</button>`).join('');
+  // the groups — D-5c (Greg 26 Oct, option b): All = the vehicle list only; the
+  // fuel-only plates have their own tab, shown only when there are any
+  const segRows={all:rows.filter(r=>r.kind==='live'),unlisted:rows.filter(r=>r.kind==='fuel'),nofills:rows.filter(r=>r.kind==='live'&&!r.fills),archived:rows.filter(r=>r.kind==='archived')};
+  const segN={all:n.active,unlisted:n.unlisted,nofills:segRows.nofills.length,archived:n.archived};
+  if(_veh.seg==='unlisted'&&!n.unlisted)_veh.seg='all';
+  seg.innerHTML=[['all','All'],...(n.unlisted>0?[['unlisted','Not in the vehicle list']]:[]),['nofills','No fills this month'],['archived','Archived']].map(([k,l])=>`<button type="button" class="view-btn${_veh.seg===k?' active':''}" aria-pressed="${_veh.seg===k}" onclick="vehSetSeg('${k}')">${l} · ${segN[k]}</button>`).join('');
   // the status choice (documents)
   const sel=document.getElementById('discFilter'),status=sel?sel.value:'all';
   sbtn.textContent=`${(VEH_STATUS.find(s=>s[0]===status)||VEH_STATUS[0])[1].replace(/ \(.*\)$/,'')} ⌄`;
-  sbtn.disabled=_compFailed||_veh.seg==='archived';
+  const noDocs=_veh.seg==='archived'||_veh.seg==='unlisted'; // rows without live documents to pick by
+  sbtn.disabled=_compFailed||noDocs;
   menu.innerHTML=`<div class="fc-note veh-st-note">Counts are documents (licence disc, COF, operating licence)</div>`+VEH_STATUS.map(([k,l,col])=>`<button type="button" class="pa-btn veh-st-item${status===k?' active':''}" role="menuitemradio" aria-checked="${status===k}"${k!=='all'&&!c[k]?' disabled':''} onclick="vehShowStatus('${k}')">${col?`<span class="veh-dot" style="background:${col}"></span>`:''}<span>${e(l)}</span><span class="veh-st-n">${c[k]}</span></button>`).join('');
   // the rows shown
   const q=(document.getElementById('discSearch')?.value||'').trim().toLowerCase();
   let shown=segRows[_veh.seg]||segRows.all;
-  if(status!=='all'&&_veh.seg!=='archived')shown=shown.filter(r=>r.kind==='live'&&r.docs.some(d=>d.s.status===status));
+  if(status!=='all'&&!noDocs)shown=shown.filter(r=>r.kind==='live'&&r.docs.some(d=>d.s.status===status));
   if(q)shown=shown.filter(r=>[r.plate,r.compPlate,r.label,r.fleetNo].some(x=>String(x||'').toLowerCase().includes(q)));
   const rank=r=>r.kind==='live'?COMP_SORT_ORDER[r.worst]:r.kind==='fuel'?50:60;
   shown.sort((a,b)=>rank(a)-rank(b)||a.label.localeCompare(b.label));
@@ -11667,6 +11661,11 @@ function renderDiscViewBody(){
     :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'}</p>`;
   foot.innerHTML=total.length?`<span>Showing ${shown.length} of ${total.length} · click a vehicle to open its tools</span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
   vehFillBox(shown.find(r=>r.key===_veh.open)||null);
+  // D-5c (Greg 26 Oct, option b): while the documents failed to load, the
+  // document writes in the list act on the last good copy — switched off until
+  // Try again: Edit vehicle ⌄ (Edit details · Archive), ✓ / — on the cards,
+  // Restore (and the archived card's Archive re-run). Display only.
+  if(_compFailed)list.querySelectorAll('.veh-edit-wrap .pa-btn, .comp-icon-btn, [onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("]').forEach(b=>{b.disabled=true;});
 }
 function vehRowHtml(r){
   const e=escapeHtml,k=escAttr(JSON.stringify(r.key)),st=vehStatusText(r),open=r.key===_veh.open;
@@ -12011,13 +12010,6 @@ function setDiscBulk(on){
   if(discBulkMode===on)return;
   discBulkMode=on;
   renderDiscView();
-}
-
-function syncDiscViewToggle(){
-  const cards=document.getElementById('discViewCards');
-  const bulk=document.getElementById('discViewBulk');
-  if(cards)cards.classList.toggle('active',!discBulkMode);
-  if(bulk)bulk.classList.toggle('active',discBulkMode);
 }
 
 function renderDiscBulk(plates){
