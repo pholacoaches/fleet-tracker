@@ -9,13 +9,12 @@
      meta — accepted GitHub Pages limitation. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://wlwwzbyuchsonwugqhww.supabase.co; connect-src 'self' https://wlwwzbyuchsonwugqhww.supabase.co https://fleet-proxy.gjtucker83.workers.dev https://fleet-proxy-dev.gjtucker83.workers.dev https://o4512041337618432.ingest.de.sentry.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FleetDesk</title>
-<link rel="icon" type="image/svg+xml" href="fleetdesk-icon-final.svg">
-<link rel="icon" type="image/png" sizes="32x32" href="fleetdesk-icon-final-32.png">
-<link rel="apple-touch-icon" sizes="180x180" href="fleetdesk-icon-final-180.png">
+<title>Fleetrix</title>
+<link rel="icon" type="image/png" sizes="32x32" href="fleetrix-icon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="fleetrix-icon-180.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#1F5FAE">
-<meta name="apple-mobile-web-app-title" content="FleetDesk">
+<meta name="apple-mobile-web-app-title" content="Fleetrix">
 <!-- Error monitoring: self-hosted Sentry SDK + FleetDesk init/scrub. First
      scripts on the page so the global handlers cover everything below. -->
 <script src="sentry.bundle.min.js"></script>
@@ -2455,7 +2454,7 @@ function reloadTenantState(){
 // photo shows the default band photo (demo-hero.jpg, the CSS default — D-1b).
 function applyBranding(){
   const b=TENANT;if(!b)return;
-  document.title='FleetDesk — '+(b.display_name||'');
+  document.title='Fleetrix — '+(b.display_name||'');
   ['menuCompany','bandCompany'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=b.display_name||'';});
   const bg=document.getElementById('bandBg');
   if(bg){
@@ -14229,7 +14228,7 @@ async function generateReport(){
 
   const reportTitle=reportType==='full'?(vehFilter!=='__all__'?'Vehicle Report':'Full Fleet Report'):'Custom Report';
 
-  const doc=`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>FleetDesk Report — ${escapeHtml(dateStr)}</title>
+  const doc=`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Fleetrix Report — ${escapeHtml(dateStr)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Questrial&family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">

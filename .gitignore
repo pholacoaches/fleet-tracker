@@ -18,6 +18,7 @@
 # App image assets remain visible to git (exceptions to the above)
 !fleetdesk-*.png
 !fleetdesk-*.svg
+!fleetrix-*.png
 !hero.jpg
 !savika-hero.jpg
 !demo-hero.jpg
