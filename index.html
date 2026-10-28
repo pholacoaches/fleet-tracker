@@ -90,8 +90,12 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   display:flex; flex-direction:column; padding:18px 14px; gap:4px;
 }
 .sm-top { display:flex; align-items:center; justify-content:space-between; padding:4px 10px 18px; }
-.sm-brand { font-size:22px; font-weight:800; letter-spacing:-0.01em; color:#fff; }
-.sm-brand span { color:#8DB8F0; }
+/* Fleetrix L-2: white cube + FLEETRIX side by side, TOTAL COST CONTROL under the name */
+.sm-brand { display:flex; align-items:center; gap:10px; min-width:0; }
+.sm-brand img { height:30px; width:auto; flex-shrink:0; }
+.sm-brand-text { display:flex; flex-direction:column; gap:5px; }
+.sm-brand-name { font-size:19px; font-weight:600; letter-spacing:0.16em; line-height:1; color:#BBDFEE; white-space:nowrap; }
+.sm-brand-tag { font-size:10px; font-weight:600; letter-spacing:0.14em; line-height:1; color:#8FA6C4; white-space:nowrap; }
 .sm-close { display:none; width:44px; height:44px; border-radius:10px; border:1px solid rgba(255,255,255,0.25); background:transparent; color:#fff; font-family:var(--font); font-size:18px; font-weight:700; cursor:pointer; align-items:center; justify-content:center; }
 .sm-company { display:flex; flex-direction:column; gap:2px; padding:8px 10px 14px; margin-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.12); }
 .sm-company-lbl { font-size:12px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:#8FA6C4; }
@@ -1517,8 +1521,9 @@ input[type=file] { display: none; }
   .topbar { height:auto; min-height:56px; flex-wrap:wrap; gap:10px; padding:6px 12px; }
   .tb-icon.tb-menu { display:flex; width:44px; height:44px; }
   .tb-menu .icon { width:20px; height:20px; }
-  .tb-brand { display:block; font-size:19px; font-weight:800; color:#0F2A4D; }
-  .tb-brand span { color:var(--accent); }
+  .tb-brand { display:block; font-size:17px; font-weight:600; letter-spacing:0.14em; line-height:1; color:#0F2A4D; white-space:nowrap; } /* Fleetrix L-2: navy cube + FLEETRIX, all navy */
+  .tb-brand img { height:24px; width:auto; vertical-align:middle; margin-right:8px; }
+  .tb-brand span { vertical-align:middle; }
   .tb-search { order:9; flex-basis:100%; width:auto; height:38px; }
   .tb-search input { font-size:14px; }
   .tb-upload { display:none; }
@@ -1852,7 +1857,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
   <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()"></div>
   <nav class="side-menu" id="sideMenu" aria-label="Main menu">
     <div class="sm-top">
-      <div class="sm-brand">Fleet<span>Desk</span></div>
+      <div class="sm-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-white.png" alt="" width="233" height="256"><span class="sm-brand-text"><span class="sm-brand-name">FLEETRIX</span><span class="sm-brand-tag">TOTAL COST CONTROL</span></span></div>
       <button type="button" class="sm-close" onclick="closeDrawer()" aria-label="Close menu">✕</button>
     </div>
     <div class="sm-company"><span class="sm-company-lbl">Company</span><span class="sm-company-name" id="menuCompany">—</span></div>
@@ -1865,7 +1870,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
   <div class="frame-main">
     <header class="topbar">
       <button type="button" class="tb-icon tb-menu" onclick="openDrawer()" aria-label="Open menu"><svg class="icon" aria-hidden="true"><use href="#icon-menu-2"/></svg></button>
-      <div class="tb-brand">Fleet<span>Desk</span></div>
+      <div class="tb-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-navy.png" alt="" width="233" height="256"><span>FLEETRIX</span></div>
       <!-- Keeps the id searchInput: filterVehicles reads it, goToFill clears it -->
       <label class="tb-search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input type="text" id="searchInput" placeholder="Search plates and fleet numbers" aria-label="Search plates and fleet numbers" oninput="topSearch()" autocomplete="off"></label>
       <span class="tb-grow"></span>
