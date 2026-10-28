@@ -3286,7 +3286,7 @@ async function sendInvite(){
   }
   // Error bodies are {error:{message}} — they never carry a link.
   const msg=usWorkerMsg(data);
-  if(res.status===409){fail('That email already has a FleetDesk login.');return;}
+  if(res.status===409){fail('That email already has a Fleetrix login.');return;}
   if(res.status===400){fail(msg||'Check the name and email.');return;}
   if(res.status===403){noteDenied();fail(PERM_MSG);return;}
   if(res.status===401){fail(US_SESSION_MSG);return;}
@@ -3313,7 +3313,7 @@ function showInviteLink(url,expiresAt){
   // Set as properties, never interpolated into markup
   document.getElementById('usInvLink').value=url;
   document.getElementById('usInvWa').href='https://wa.me/?text='+encodeURIComponent(
-    `You've been invited to FleetDesk. Open this link to set your password. It works once and lasts 24 hours: ${url}`);
+    `You've been invited to Fleetrix. Open this link to set your password. It works once and lasts 24 hours: ${url}`);
 }
 
 async function copyInviteLink(){
@@ -3579,7 +3579,7 @@ function vehPrint(){
   // D-5d: the heading line "<Company> · Vehicles · <Month YYYY> · printed <d Mon yyyy>" (text only, local date)
   const h=document.getElementById('vehPrintHead');
   if(h){const rep=state.reports[activeReportIndex],now=new Date(),pad=n=>String(n).padStart(2,'0');
-    h.textContent=[TENANT?.display_name||'FleetDesk','Vehicles',rep&&state.reports.length?monthLabel(reportPeriod(rep)):'',`printed ${fmtDayMonYear(`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`)}`].filter(Boolean).join(' · ');}
+    h.textContent=[TENANT?.display_name||'Fleetrix','Vehicles',rep&&state.reports.length?monthLabel(reportPeriod(rep)):'',`printed ${fmtDayMonYear(`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`)}`].filter(Boolean).join(' · ');}
   document.body.classList.add('print-veh');window.print();
 }
 window.addEventListener('afterprint',()=>document.body.classList.remove('print-veh'));
@@ -8455,7 +8455,7 @@ async function clearAllData(){
   // 1) Download the local backup first (existing behaviour)
   const a=document.createElement('a');
   a.href='data:application/json;charset=utf-8,'+encodeURIComponent(json);
-  a.download='fleetdesk_backup_'+new Date().toISOString().slice(0,10)+'.json';
+  a.download='fleetrix_backup_'+new Date().toISOString().slice(0,10)+'.json';
   a.click();
   // 2) Upload the same JSON to Supabase — must succeed before we clear anything
   let cloudName;
@@ -11416,7 +11416,7 @@ function downloadRenewals(){
   ws['!cols']=head.map((h,c)=>({wch:Math.max(h.length,...aoa.slice(1).map(row=>c===3?11:String(row[c]??'').length))+2}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Renewals');
   const now=new Date(),pad=n=>String(n).padStart(2,'0');
-  const company=String(TENANT?.display_name||'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'FleetDesk';
+  const company=String(TENANT?.display_name||'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'Fleetrix';
   XLSX.writeFile(wb,`Renewals_${company}_${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}.xlsx`);
 }
 
@@ -13986,11 +13986,6 @@ function selectedSectionKeys(){
   return[...document.querySelectorAll('#repChecksGrid input:checked')].map(c=>c.value);
 }
 
-function buildReportLogo(){
-  // Two-tone speedometer arc — baby blue (#74C0FC) left, orange (#E8590C) right, white needle.
-  return`<svg viewBox="0 0 120 120" width="58" height="58" xmlns="http://www.w3.org/2000/svg"><path d="M34 82 A30 30 0 0 1 56 57" stroke="#74C0FC" stroke-width="5.5" stroke-linecap="round" fill="none"/><path d="M56 57 A30 30 0 0 1 94 82" stroke="#E8590C" stroke-width="5.5" stroke-linecap="round" fill="none"/><circle cx="63" cy="82" r="6" fill="white"/><line x1="63" y1="82" x2="82" y2="62" stroke="white" stroke-width="3.5" stroke-linecap="round"/></svg>`;
-}
-
 function repTable(headers,rows,rightCols=[],rawCols=[]){
   if(rows.length===0)return'<p class="rep-empty">No data for this selection.</p>';
   // Natural-width table; rawCols cells carry trusted internally-built HTML (chips/dots), all else is escaped.
@@ -14241,6 +14236,7 @@ async function generateReport(){
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Questrial&family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:600;font-display:swap;src:url('fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2');} /* Fleetrix L-4: the header word only */
   @page { margin: 18mm 16mm 26mm; }
   *{box-sizing:border-box;margin:0;padding:0;}
   /* Century Gothic loads first from the local system; Questrial/Jost are the web fallback */
@@ -14255,8 +14251,9 @@ async function generateReport(){
   .rep-title-type{font-size:22px;font-weight:700;color:#74C0FC;margin-top:6px;letter-spacing:0.4px;line-height:1.1;}
   .rep-sub{font-size:12px;color:#AFC6E0;margin-top:3px;letter-spacing:0.2px;}
   .rep-header-right{display:flex;align-items:center;gap:12px;flex-shrink:0;}
-  .rep-wm{font-size:26px;font-weight:700;letter-spacing:0.5px;color:#fff;}
-  .rep-wm .o{color:#74C0FC;}
+  .rep-brand{display:flex;align-items:center;gap:10px;} /* Fleetrix L-4: white cube + FLEETRIX */
+  .rep-brand img{height:34px;width:auto;display:block;}
+  .rep-brand-name{font-family:'Plus Jakarta Sans',sans-serif;font-size:19px;font-weight:600;letter-spacing:0.16em;line-height:1;color:#BBDFEE;white-space:nowrap;}
 
   /* Body content wrapper — bottom padding keeps the last rows clear of the fixed footer */
   .rep-body{padding:24px 4px 16mm;}
@@ -14334,19 +14331,19 @@ async function generateReport(){
   <div class="rep-toolbar"><button class="rep-print-btn" onclick="window.print()">🖨 Print / Save as PDF</button></div>
   <div class="rep-header">
     <div class="rep-header-left">
-      <div class="rep-title-main">${escapeHtml(TENANT?.display_name||'FleetDesk')}</div>
+      <div class="rep-title-main">${escapeHtml(TENANT?.display_name||'Fleetrix')}</div>
       <div class="rep-title-type">${escapeHtml(reportTitle)}</div>
       ${TENANT?.tagline?`<div class="rep-sub">${escapeHtml(TENANT.tagline)}</div>`:''}
       <div class="rep-sub">${scopeLine}</div>
       <div class="rep-sub">Generated ${escapeHtml(dateStr)}</div>
     </div>
-    <div class="rep-header-right">${buildReportLogo()}<span class="rep-wm">Fleet<span class="o">Desk</span></span></div>
+    <div class="rep-header-right"><span class="rep-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-white.png" alt="" width="233" height="256"><span class="rep-brand-name">FLEETRIX</span></span></div>
   </div>
   <div class="rep-body">
     ${glanceHtml}
     ${body.map(s=>`<div class="rep-section"><h2 class="rep-title">${escapeHtml(s.title)}</h2>${s.html}</div>`).join('')}
   </div>
-  <div class="rep-footer"><span><span class="o">FleetDesk</span> · Fleet Management · Generated on ${escapeHtml(dateStr)}</span></div>
+  <div class="rep-footer"><span><span class="o">Fleetrix</span> · Generated on ${escapeHtml(dateStr)}</span></div>
 </body></html>`;
 
   win.document.open();
@@ -14377,7 +14374,7 @@ initApp();
     <div class="login-ok" id="accountOk"></div>
     <div class="login-err" id="accountErr"></div>
     <label class="login-label" style="margin-top:18px;">Sessions</label>
-    <div class="login-hint" style="margin-bottom:8px;">Signs you out of FleetDesk on every device and browser, including this one.</div>
+    <div class="login-hint" style="margin-bottom:8px;">Signs you out of Fleetrix on every device and browser, including this one.</div>
     <button type="button" class="btn btn-danger" style="width:100%;" onclick="logoutEverywhere()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out everywhere</button>
     <!-- D-1: Clear Data lives here now (was on the hero). Owner only; the typed
          DELETE confirm, the backup and the soft delete are clearAllData's own. -->
