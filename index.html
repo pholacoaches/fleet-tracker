@@ -71,15 +71,6 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; font-size: 13px; font-variant-numeric: tabular-nums; }
 
-/* Login screen backdrop (#loginScreen .hero-bg paints the gradient over it) */
-.hero-bg {
-  position: absolute; inset: 0; z-index: 0;
-  background-image: url('hero.jpg');
-  background-size: cover;
-  background-position: 15% 50%;
-  opacity: 1;
-}
-
 /* FRAME (design build D-1, 22 Oct 2026): left menu · top bar · photo band.
    Replaces the hero header, the blue stats strip and the tab rows. Boards
    OverviewFinal (1440) and Phone2 (390); the page panels inside are unchanged. */
@@ -604,17 +595,35 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .vc-header.svc-warn .vc-stat,
 .vc-header.svc-warn .vc-stat strong { color: #5C4200; }
 
-/* LOGIN */
-#loginScreen { min-height:100vh; display:flex; align-items:center; justify-content:center; background:#0a2a4a; padding:24px; position:relative; overflow:hidden; }
-/* Logged-out screens are tenant-neutral (build #4a): FleetDesk gradient, no tenant photo */
-#loginScreen .hero-bg { background-image:linear-gradient(150deg,#0D2B4E 0%,#155A8A 55%,#1971C2 100%); }
-.login-card {
-  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
-  box-shadow:var(--shadow-lg); padding:40px 36px; width:100%; max-width:420px; text-align:center;
-  position:relative; z-index:10;
+/* LOGIN — Fleetrix L-3 (option D, 28 Oct 2026): the blue brand panel on the left, the
+   form on plain white on the right; on phones the panel is a top band. Logged-out
+   screens stay tenant-neutral (build #4a): no company name or photo before login.
+   The shared .login-* field rules below (also used in Settings) are untouched —
+   every login-only rule sits under #loginScreen. */
+#loginScreen { min-height:100vh; display:flex; background:#fff; }
+#loginScreen .login-brand { flex:0 0 42%; min-width:0; background:#1F5FAE; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+#loginScreen .login-brand img { height:66px; width:auto; display:block; }
+#loginScreen .login-brand-name { margin-top:14px; font-size:clamp(22px,4.5vw,34px); font-weight:600; letter-spacing:0.16em; line-height:1; color:#BBDFEE; white-space:nowrap; } /* shrinks between 601 and ~755 px so FLEETRIX never wraps */
+#loginScreen .login-brand-tag { margin-top:9px; font-size:11px; font-weight:600; letter-spacing:0.16em; line-height:1; color:#BBDFEE; white-space:nowrap; }
+#loginScreen .login-side { flex:1 1 auto; min-width:0; display:flex; align-items:center; justify-content:center; padding:40px 24px; }
+#loginScreen .login-card { width:100%; max-width:400px; text-align:left; }
+#loginScreen .login-head { font-size:26px; font-weight:800; color:var(--text); margin-bottom:6px; }
+#loginScreen .login-welcome { font-size:14px; color:var(--text2); margin-bottom:24px; }
+#loginScreen .login-card-title { font-size:26px; font-weight:800; margin-bottom:6px; }
+#loginScreen .login-card-text { font-size:14px; margin-bottom:24px; }
+#loginScreen .login-input { padding:13px 14px; font-size:14px; }
+#loginScreen .login-pw-wrap .login-input { margin-bottom:0; padding-right:42px; }
+#loginScreen .login-btn { height:48px; padding:0 14px; font-size:14px; background:#1F5FAE; }
+#loginScreen .login-btn:hover { background:var(--accent2); }
+@media (max-width:600px) {
+  #loginScreen { flex-direction:column; }
+  #loginScreen .login-brand { flex:0 0 auto; min-height:170px; padding:20px 16px; }
+  #loginScreen .login-brand img { height:44px; }
+  #loginScreen .login-brand-name { margin-top:10px; font-size:24px; }
+  #loginScreen .login-brand-tag { margin-top:7px; font-size:9.5px; }
+  #loginScreen .login-side { align-items:flex-start; padding:28px 24px; }
+  #loginScreen .login-card { max-width:none; } /* full width between the 24 px sides */
 }
-.login-logo { font-family:var(--font); font-size:28px; font-weight:700; color:var(--accent); margin-bottom:4px; }
-.login-sub { font-size: 13px; color: var(--text); margin-bottom: 32px; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 700; display: block; }
 .login-label { font-size:11px; font-weight:700; color:var(--text2); text-align:left; display:block; margin-bottom:6px; }
 .login-input {
   width:100%; padding:10px 14px; border:1.5px solid var(--border2); border-radius:var(--radius-sm);
@@ -640,9 +649,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .login-btn:hover { background:var(--accent2); }
 .login-btn:disabled { opacity:0.55; cursor:not-allowed; }
 .login-err { font-size:12px; color:var(--red); margin-top:10px; min-height:18px; }
-.login-credit { display:flex; align-items:center; justify-content:center; gap:7px; margin-top:22px; font-size:11px; color:var(--text2); letter-spacing:0.3px; }
-.login-credit img { border-radius:5px; display:block; }
-.login-credit strong { color:var(--accent); font-weight:700; }
 .login-forgot {
   display:inline-block; margin-top:14px; background:none; border:none; cursor:pointer;
   font-family:var(--font); font-size:12px; font-weight:700; color:var(--accent); padding:0;
@@ -1783,14 +1789,15 @@ body.role-write [data-role="readonly"] { display: none !important; }
   <symbol id="icon-mail" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" /><path d="M3 7l9 6l9 -6" /></symbol>
 </svg>
 
-<!-- LOGIN SCREEN -->
+<!-- LOGIN SCREEN (Fleetrix L-3, option D): the brand panel, then the three cards on the white side -->
 <div id="loginScreen">
-<div class="hero-bg"></div>
+  <div class="login-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-white.png" alt="" width="233" height="256"><div class="login-brand-name">FLEETRIX</div><div class="login-brand-tag">TOTAL COST CONTROL</div></div>
+  <div class="login-side">
   <div class="login-card" id="loginCard">
-    <div class="login-logo">FleetDesk</div>
-    <div class="login-sub">Fleet Management</div>
+    <div class="login-head">Log in</div>
+    <div class="login-welcome">Welcome back. Use your work email.</div>
     <label class="login-label" for="loginEmail">Email address</label>
-    <input class="login-input" type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email" onkeydown="if(event.key==='Enter')document.getElementById('loginPassword').focus()">
+    <input class="login-input" type="email" id="loginEmail" placeholder="you@company.co.za" autocomplete="email" onkeydown="if(event.key==='Enter')document.getElementById('loginPassword').focus()">
     <label class="login-label" for="loginPassword">Password</label>
     <div class="login-pw-wrap">
       <input class="login-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
@@ -1804,18 +1811,15 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <button type="button" class="login-forgot" onclick="showForgotScreen()">Forgot password?</button>
     <div class="login-err" id="loginErr"></div>
     <button type="button" class="login-forgot hidden" id="loginRetryBtn" onclick="retryOfflineOpen()">Try again</button>
-    <div class="login-credit"><img src="fleetdesk-icon-final.svg" alt="" width="20" height="20"><span>Powered by <strong>FleetDesk</strong></span></div>
   </div>
 
   <!-- FORGOT PASSWORD CARD -->
   <div class="login-card hidden" id="forgotCard">
-    <div class="login-logo">FleetDesk</div>
-    <div class="login-sub">Fleet Management</div>
     <div id="forgotForm">
       <div class="login-card-title">Reset your password</div>
       <div class="login-card-text">Enter your email address and we'll send you a link to reset your password.</div>
       <label class="login-label" for="forgotEmail">Email address</label>
-      <input class="login-input" type="email" id="forgotEmail" placeholder="you@example.com" autocomplete="email" onkeydown="if(event.key==='Enter')sendResetEmail()">
+      <input class="login-input" type="email" id="forgotEmail" placeholder="you@company.co.za" autocomplete="email" onkeydown="if(event.key==='Enter')sendResetEmail()">
       <button class="login-btn" id="forgotBtn" onclick="sendResetEmail()">Send reset link</button>
       <div class="login-err" id="forgotErr"></div>
     </div>
@@ -1828,8 +1832,6 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
   <!-- SET NEW PASSWORD CARD (password recovery) -->
   <div class="login-card hidden" id="resetCard">
-    <div class="login-logo">FleetDesk</div>
-    <div class="login-sub">Fleet Management</div>
     <div id="resetForm">
       <div class="login-card-title">Set a new password</div>
       <div class="login-card-text">Choose a new password for your account.</div>
@@ -1843,6 +1845,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="login-ok" id="resetOk"></div>
     <div class="login-err" id="resetErr"></div>
     <button type="button" class="login-btn hidden" id="resetBackBtn" style="margin-top:10px;" onclick="showLogin()">Back to log in</button>
+  </div>
   </div>
 </div>
 
