@@ -1182,6 +1182,27 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .veh-pane[data-tab="fills"] .vc-service-row { display:none; }
 .veh-pane[data-tab="fills"] .vc-service-form { display:none !important; }
 .veh-pane[data-tab="service"] .vc-body > :not(.vc-service-row):not(.vc-service-form) { display:none; }
+/* D-6a: the vehicle page — the fills table full width, the ⋯ full size with a
+   light border, a fill with no odometer grey with an orange "No odometer" */
+#vpFillsPanel .fc-head { align-items:baseline; }
+#vpBadges .badge { margin:0 6px 6px 0; }
+#vpBadges:empty { display:none; }
+.vp-fills .tx-table { table-layout:auto; }
+.vp-fills .tx-table td { font-size:13px; vertical-align:top; }
+.vp-fills .tx-table td.td-merchant { overflow-wrap:anywhere; }
+.vp-fills .tx-table td .cpk-left { white-space:normal; }
+.vp-fills .fx-btn { border-color:var(--border); background:#fff; color:var(--text2); min-width:34px; min-height:28px; }
+.vp-fills tr.vp-noodo td { color:var(--text3); }
+.vp-noodo-w { color:var(--amber); font-weight:700; }
+.vp-fills .vp-add { margin-top:4px; padding:3px 10px; font-size:12px; }
+.vp-line { padding:10px 0 4px; font-size:12px; color:var(--text3); }
+.vp-why { margin:6px 0 4px; padding:8px 12px; border-radius:var(--radius-sm); background:var(--surface2); font-size:12px; color:var(--text2); overflow-wrap:break-word; }
+.vp-none { padding:8px 0 6px; }
+#vpMore .veh-box { margin:0 0 6px; }
+.vehicles-table tr.cpk-open { cursor:pointer; }
+.cpk-open-b, .ov-hi-btn { border:none; background:none; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+.ov-hi-btn { width:100%; padding:10px 0; border-bottom:1px solid #EEF2F7; font-size:13px; }
+.ov-hi-btn:hover .ov-hi-v, .cpk-open-b:hover { text-decoration:underline; }
 .veh-foot { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding-top:12px; font-size:13px; font-weight:600; color:var(--text3); }
 .band-acts { display:flex; gap:10px; flex-wrap:wrap; }
 .band-act { height:42px; padding:0 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.35); background:rgba(255,255,255,0.1); color:#fff; font-family:var(--font); font-size:14px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; }
@@ -1661,6 +1682,22 @@ input[type=file] { display: none; }
   .veh-pane .tx-table tr.tx-hl { background:#FFF3BF; }
   .veh-pane .tx-table tr.fx-row, .veh-pane .tx-table tr.fill-tag-row { display:block; padding:6px 10px 10px; }
   .veh-pane .tx-table tr.fx-row td { display:block; padding:0; }
+  /* D-6a: the vehicle page's fills on a phone — the same short block per fill
+     (date · amount · ⋯ / supplier / odometer · litres); nothing scrolls sideways */
+  .vp-fills .tx-table-wrap { overflow-x:visible; }
+  .vp-fills .tx-table, .vp-fills .tx-table tbody { display:block; width:100%; }
+  .vp-fills .tx-table thead { display:none; }
+  .vp-fills .tx-table tbody tr { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:3px; padding:8px 4px; border-bottom:1px solid var(--border); }
+  .vp-fills .tx-table tbody tr td { display:block; padding:0; border:none; text-align:left; min-width:0; }
+  .vp-fills .tx-table td.td-date { order:1; flex:1 1 auto; }
+  .vp-fills .tx-table td.td-amount { order:2; }
+  .vp-fills .tx-table td.td-fx { order:3; padding:0 !important; width:auto; }
+  .vp-fills .tx-table td.td-merchant { order:4; flex-basis:100%; }
+  .vp-fills .tx-table td.td-odo { order:5; } .vp-fills .tx-table td.td-litres { order:6; }
+  .vp-fills .tx-table td.td-odo::before { content:"Odometer "; color:var(--text3); }
+  .vp-fills .tx-table tr.tx-hl { background:#FFF3BF; }
+  .vp-fills .tx-table tr.fx-row, .vp-fills .tx-table tr.fill-tag-row { display:block; padding:6px 4px 10px; }
+  .vp-fills .tx-table tr.fx-row td { display:block; padding:0; }
 
   /* Money totals show the rounded "R468 140" form on a phone (the Overview's
      Fuel spend tile, Performance, the vehicle blocks). */
@@ -2099,6 +2136,24 @@ body.role-write [data-role="readonly"] { display: none !important; }
         <div id="tyreVehiclePanel"></div>
       </div>
 
+    </div>
+
+    <!-- VEHICLE PAGE (design build D-6a, board VehPage3): not a menu item — a
+         Vehicles-list row, Cost per km, Overview, Fuel checks and the jumps to a
+         fill open it; the menu keeps Vehicles lit. renderVehiclePage() draws it:
+         4 boxes, the month's fills, then the existing Licences · Tyres · Service
+         box (vehBoxHtml) until D-6b / D-6c move those. -->
+    <div class="tab-panel" id="tab-vehicle">
+      <div class="fc-tiles" id="vpTiles"></div>
+      <section class="fc-panel" id="vpFillsPanel">
+        <div class="fc-head"><span class="fc-title" id="vpFillsTitle">Fuel fills</span><span class="fc-note cpk-num" id="vpFillsTotal"></span></div>
+        <div id="vpBadges"></div>
+        <div class="vp-fills" id="vpFills"></div>
+      </section>
+      <section class="fc-panel" id="vpMorePanel">
+        <div class="fc-head"><span class="fc-title">Licences · Tyres · Service</span></div>
+        <div id="vpMore"></div>
+      </section>
     </div>
 
     <!-- TAB: DRIVERS (Stage 1 — admin registry; driver page integration is Stage 2) -->
@@ -3450,8 +3505,10 @@ async function saveAccountPassword(){
 let currentDashTab='overview';
 // D-2: 'fuelchecks' is a page under Cost per km (no menu item): the menu keeps
 // Cost per km lit, the address carries #fuelchecks (reload, Back, bookmark).
-function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab;}
+// D-6a: 'vehicle' (one vehicle's page) is a page under Vehicles the same way.
+function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab==='vehicle'?'vehicles':tab;}
 function switchDashTab(tab){
+  if(currentDashTab==='vehicle'&&tab!=='vehicle')vpLeave(); // D-6a
   currentDashTab=tab;
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
   menuSetActive(menuTabOf(tab));renderBand(); // D-1: the left menu and the band follow the page
@@ -3462,6 +3519,7 @@ function switchDashTab(tab){
   if(tab==='cpk')renderCpkTab();
   if(tab==='drivers')renderDriversTab();
   if(tab==='vehicles')openVehiclesTab();
+  if(tab==='vehicle')openVehiclePage(); // D-6a
   if(tab==='maint')renderMaintTab();
   if(tab==='reports'){currentRepSub='reports';renderReportsTab();renderRecentlyDeleted();}
 }
@@ -3526,10 +3584,10 @@ function renderBand(){
   const t=currentDashTab,hasRep=state.reports.length>0,rep=state.reports[activeReportIndex];
   const readingsOnly=!hasRep&&hasApprovedReadings();
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
-  set('bandTitle',BAND_TITLE[t]||'');
+  set('bandTitle',t==='vehicle'?vpTitle():BAND_TITLE[t]||''); // D-6a: the vehicle page = "<name> (<plate>)"
   // D-2: the Fuel checks page shows "← Cost per km" in the company slot (board Review2)
   const co=document.getElementById('bandCompany');
-  if(co){if(t==='fuelchecks')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'cpk\')">← Cost per km</button>';else co.textContent=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'';}
+  if(co){if(t==='fuelchecks')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'cpk\')">← Cost per km</button>';else if(t==='vehicle')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'vehicles\')">← All vehicles</button>';else co.textContent=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'';}
   let period='';
   if(t!=='reports'){ // Reports: the period is picked in Set up (decided)
     if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
@@ -3542,7 +3600,8 @@ function renderBand(){
   // mode keeps its own line (_bandLine).
   const vsLine=hasRep&&rep?bandVsLine(reportPeriod(rep)):'';
   const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:'How the fleet did this period',vehicles:vehBandLine(),drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
-    fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`};
+    fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`,
+    vehicle:t==='vehicle'?vpBandLine():''}; // D-6a: the make (board VehPage3)
   set('bandLine',lines[t]||'');
   // Period switch (decision 2): Month and All time live, the other two "later".
   // All time = the CPK page's Overall scope; no other page has an all-time view yet.
@@ -3550,7 +3609,7 @@ function renderBand(){
   if(sw){
     const allOn=t==='cpk'&&hasRep,cur=(t==='cpk'&&cpkScope==='overall')?'all':'month';
     sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
-    sw.classList.toggle('hidden',!hasRep||t==='reports'||t==='fuelchecks'); // D-2: the page follows the month picker only
+    sw.classList.toggle('hidden',!hasRep||t==='reports'||t==='fuelchecks'||t==='vehicle'); // D-2: the page follows the month picker only (D-6a: the vehicle page too)
     sw.classList.toggle('ps-cpk',t==='cpk'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time)
   }
   document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
@@ -7109,7 +7168,8 @@ function ovTopCpkHtml(rows){
   if(!top.length)return'<p class="fc-note">No vehicle has a cost per km this month yet.</p>';
   const{fleetAvg}=cpkTileFigures(rows),max=top[0].rkm,pc=x=>Math.max(0,Math.min(100,max>0?x/max*100:0)).toFixed(1);
   const avg=fleetAvg!=null&&max>0?`<i class="ov-avg" style="left:${pc(fleetAvg)}%" title="${escAttr('Fleet average R'+fleetAvg.toFixed(2))}"></i>`:'';
-  return top.map((r,i)=>`<div class="ov-hi"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v">${escapeHtml(vehicleLabel(r.plate))}</span><span class="ov-hbar"><span class="ov-hfill${fleetAvg!=null&&r.rkm>fleetAvg?' ov-above':''}" style="width:${pc(r.rkm)}%"></span>${avg}</span><span class="ov-hi-r cpk-num">R${r.rkm.toFixed(2)}</span></div>`).join('')+
+  // D-6a: a row opens the vehicle's page
+  return top.map((r,i)=>`<button type="button" class="ov-hi ov-hi-btn" onclick="vehOpenPlate(${escAttr(JSON.stringify(r.plate))})"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v">${escapeHtml(vehicleLabel(r.plate))}</span><span class="ov-hbar"><span class="ov-hfill${fleetAvg!=null&&r.rkm>fleetAvg?' ov-above':''}" style="width:${pc(r.rkm)}%"></span>${avg}</span><span class="ov-hi-r cpk-num">R${r.rkm.toFixed(2)}</span></button>`).join('')+
     `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('cpk')">All vehicles →</button></div>`;
 }
 // D-4c FUEL BY SUPPLIER (Greg 25 Oct, rounding option A): per vehicle of the
@@ -7250,7 +7310,7 @@ function filterVehicles(){
   grid.innerHTML=vehicles.map((v,i)=>renderVehicleBlock(v,i,noRate.get(v.plate))).join('');
   // B7 (7-6d-3): the row tags name managers — the logins list is read once
   // (fetchProfileNames guards itself) and the cards redrawn when it lands.
-  if(!_profileNamesState)fetchProfileNames().then(()=>{if(currentDashTab==='vehicles')fxRedraw();});
+  if(!_profileNamesState)fetchProfileNames().then(()=>{if(currentDashTab==='vehicles'||currentDashTab==='vehicle')fxRedraw();});
   // B7 (7-5): the ⋯ menu / km box on a fuel row (one listener, like the lists).
   if(!grid.__fxClick){
     grid.addEventListener('click',fxClick);
@@ -7263,6 +7323,7 @@ function filterVehicles(){
   // redraw it with them (a month switch, a fuel sync or a fill fix redraws the
   // dashboard through here; before, the list kept the month it was opened on)
   if(currentDashTab==='vehicles'&&!_veh.loading)renderDiscView();
+  else if(currentDashTab==='vehicle')renderVehiclePage(); // D-6a: a month switch, a fuel sync or a fill fix redraws the vehicle page
 }
 function toggleVehicleCard(btn){ btn.closest('.vc').classList.toggle('open'); }
 
@@ -7381,7 +7442,7 @@ function fxMenuItems(loc){
   return[{act:'fix',label:'Correct reading'},{act:'move',label:'Move to another vehicle'}];
 }
 // The row under a fuel row: its open menu, its open km box, or the notice.
-function fxRowsHtml(id,tx,plate){
+function fxRowsHtml(id,tx,plate,cols=8){ // cols (D-6a): the table's column count (the vehicle page has 6)
   if(!isOwner()||(id!==_fx.menu&&id!==_fx.ask&&id!==_fx.move&&id!==_fx.noticeId))return'';
   const e=escapeHtml,a=escAttr,fmtKm=n=>Number(n).toLocaleString('en-US');
   const btn=(act,label,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-fx="${act}" data-id="${a(id)}"${_fx.busy?' disabled':''}>${e(label)}</button>`;
@@ -7409,7 +7470,7 @@ function fxRowsHtml(id,tx,plate){
   }else if(_fx.menu===id){
     inner+=`<div class="pa-btns">${fxMenuItems(fxSaved(_fx.info)).map(x=>btn(x.act,x.label)).join('')}${btn('cancel','Cancel')}</div>${err}`;
   }
-  return inner?`<tr class="fx-row"><td colspan="8">${inner}</td></tr>`:'';
+  return inner?`<tr class="fx-row"><td colspan="${cols}">${inner}</td></tr>`:'';
 }
 // B7 (7-6b): the vehicle chooser's options — active vehicles first, then a
 // muted "Archived" group; labels through vehicleLabel; `skip` (a plate) is
@@ -7427,7 +7488,8 @@ function fxRedraw(){
   const open=[...document.querySelectorAll('.vc.open')].map(x=>x.id);
   filterVehicles();
   open.forEach(i=>document.getElementById(i)?.classList.add('open'));
-  if(_fx.ask)document.querySelector('[data-fxinput]')?.focus();
+  // D-6a: on the vehicle page its own km box (the parked card draws the same box, hidden)
+  if(_fx.ask)((currentDashTab==='vehicle'&&document.querySelector('#vpFills [data-fxinput]'))||document.querySelector('[data-fxinput]'))?.focus();
 }
 function fxClick(ev){
   const b=ev.target?.closest?.('[data-fx]');if(!b)return;
@@ -7442,6 +7504,14 @@ function fxClick(ev){
       if(!loc){_fx.notice=FX_CHANGED;_fx.noticeId=id;}
       else{_fx.menu=id;_fx.info=info;_fx.sig=fxSig(loc);}
     }
+  }
+  else if(act==='add'){ // D-6a: [Add reading] on a fill with no odometer = the Correct reading box at once (owner, Greg 29 Oct Q5)
+    const info={period:b.dataset.period,plate:b.dataset.plate,fk:b.dataset.fk,n:Number(b.dataset.n)||0,id};
+    fxReset();_fx.notice='';_fx.noticeId='';
+    const loc=fxSaved(info);
+    if(!loc){_fx.notice=FX_CHANGED;_fx.noticeId=id;}
+    else if(fxWaiting(loc.fill)){_fx.menu=id;_fx.info=info;_fx.sig=fxSig(loc);} // its menu says "Waiting in Pending review"
+    else{_fx.info=info;_fx.sig=fxSig(loc);_fx.ask=id;}
   }
   else if(act==='pr'){fxReset();goToPendingReview();return;}
   else if(act==='fix'){
@@ -7637,9 +7707,9 @@ function fillTagHtml(id,tx,plate){
   const s=fillStory(tx,plate);if(!s)return'';
   return`<button type="button" class="badge badge-kept fill-tag" data-fx="tag" data-id="${escAttr(id)}" title="${escAttr(s.detail)}" aria-expanded="${_fx.tag===id?'true':'false'}" aria-label="${escAttr(`${s.word}: ${s.detail}`)}">${escapeHtml(s.word)}</button>`;
 }
-function fillTagRow(id,tx,plate){
+function fillTagRow(id,tx,plate,cols=8){ // cols (D-6a): as fxRowsHtml
   if(_fx.tag!==id)return'';const s=fillStory(tx,plate);
-  return s?`<tr class="fx-row fill-tag-row"><td colspan="8">${escapeHtml(s.detail)}</td></tr>`:'';
+  return s?`<tr class="fx-row fill-tag-row"><td colspan="${cols}">${escapeHtml(s.detail)}</td></tr>`:'';
 }
 const BAR_CHART_LIMIT=10;
 const _barState={};
@@ -7987,6 +8057,18 @@ function fuelWithoutKm(r){
   out.amount=rate?r.spend-r.costBase:r.spend;
   return out;
 }
+// D-3c grey line text before its Why? link (D-6a: lifted out of the Cost per km
+// table so the vehicle page writes the same words). '' when every fill counts.
+function fwkLine(r,w){
+  const fills=n=>`${n} fill${n===1?'':'s'}`;
+  return!w.n?'':r.rkm!=null?`${fills(w.n)} without km · ${fmtRand(w.amount)} · `
+    :r.calc.lowData?`${fills(w.n)} · no cost per km yet · too few readings · `:r.calc.fuelMissing?`${fills(w.n)} · no cost per km · Fuel missing? · `:`${fills(w.n)} · no cost per km · `;
+}
+// The Why? box's lines: one per fill (date · amount · reason) + the money note.
+function fwkWhyHtml(w){
+  const e=escapeHtml;
+  return w.fills.map(x=>`<div>${e(fmtTxDate(x.fill.date))} · ${e(fmtRand(x.fill.amount))} · ${e(x.reason)}</div>`).join('')+'<div>The money is still in fuel spend.</div>';
+}
 let _cpkWhy=new Set(); // D-3c: the vehicles whose Why? box is open (kept across redraws)
 function cpkWhyToggle(b){
   const k=b.dataset.why,row=document.getElementById('cpkWhy-'+k);if(!row)return;
@@ -8095,14 +8177,14 @@ async function renderCpkTab(fc,figs){
   });
   // D-3c (GreyLine B): under each vehicle, its Fuel without km line + a Why? box
   // (one line per fill, oldest first) as a row of its own directly under it.
-  const e=escapeHtml,fills=n=>`${n} fill${n===1?'':'s'}`;
+  const e=escapeHtml;
   const row=r=>{
     const w=fuelWithoutKm(r),k=plateDomId(r.plate),open=_cpkWhy.has(k);
     const why=w.n?`<button type="button" class="cpk-why" data-why="${escAttr(k)}" aria-expanded="${open}" aria-controls="cpkWhy-${escAttr(k)}" onclick="cpkWhyToggle(this)">Why?</button>`:'';
-    const line=!w.n?'':r.rkm!=null?`${fills(w.n)} without km \u00b7 ${fmtRand(w.amount)} \u00b7 `
-      :r.calc.lowData?`${fills(w.n)} \u00b7 no cost per km yet \u00b7 too few readings \u00b7 `:r.calc.fuelMissing?`${fills(w.n)} \u00b7 no cost per km \u00b7 Fuel missing? \u00b7 `:`${fills(w.n)} \u00b7 no cost per km \u00b7 `;
-    const box=w.n?`<tr class="cpk-why-row${open?'':' hidden'}" id="cpkWhy-${escAttr(k)}"><td colspan="5">${w.fills.map(x=>`<div>${e(fmtTxDate(x.fill.date))} \u00b7 ${e(fmtRand(x.fill.amount))} \u00b7 ${e(x.reason)}</div>`).join('')}<div>The money is still in fuel spend.</div></td></tr>`:'';
-    return`<tr><td><strong>${e(vehicleLabel(r.plate))}</strong>${alsoPrintedHtml(r.alsoPrinted)}${w.n?`<div class="cpk-left cpk-fwk">${e(line)}${why}</div>`:''}</td><td class="cpk-num" data-label="Km">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num" data-label="Spend">${fmtRand(r.rkm!=null?r.costBase:r.spend)}</td><td class="cpk-num${r.rkm!=null?' cpk-rate':''}">${r.rkm!=null?'R'+r.rkm.toFixed(2):'\u2014'}</td><td data-label="vs fleet">${r.rkm!=null?cpkBadge(r.rkm,fleetAvg):'No rate'}</td></tr>`+box;
+    const line=fwkLine(r,w);
+    const box=w.n?`<tr class="cpk-why-row${open?'':' hidden'}" id="cpkWhy-${escAttr(k)}"><td colspan="5">${fwkWhyHtml(w)}</td></tr>`:'';
+    // D-6a: a row opens the vehicle's page (not from its Why? link); the name is the keyboard way in
+    return`<tr class="cpk-open" onclick="if(!event.target.closest('.cpk-why'))vehOpenPlate(${escAttr(JSON.stringify(r.plate))})"><td><button type="button" class="cpk-open-b"><strong>${e(vehicleLabel(r.plate))}</strong></button>${alsoPrintedHtml(r.alsoPrinted)}${w.n?`<div class="cpk-left cpk-fwk">${e(line)}${why}</div>`:''}</td><td class="cpk-num" data-label="Km">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num" data-label="Spend">${fmtRand(r.rkm!=null?r.costBase:r.spend)}</td><td class="cpk-num${r.rkm!=null?' cpk-rate':''}">${r.rkm!=null?'R'+r.rkm.toFixed(2):'\u2014'}</td><td data-label="vs fleet">${r.rkm!=null?cpkBadge(r.rkm,fleetAvg):'No rate'}</td></tr>`+box;
   };
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${sorted.map(row).join('')}</tbody></table>`;
   // D-3a: the panel title carries the row count (a grey chip, as Decided readings)
@@ -8210,21 +8292,29 @@ function fcJump(id){document.getElementById(id)?.scrollIntoView({behavior:'smoot
 // gone — its three parts are rows of the Needs attention list (renderAlertBanner).
 // A Decided row's ⋯: the fill on its vehicle card — with the card's own
 // "Correct reading" box open (the existing owner flow, correctSavedReading).
+// D-6a: on the vehicle's page. The row is named as the page names it (fxId with
+// the DISPLAY plate and the fill's place among its twins there) — before, the
+// saved plate and twin 0 were used, so an old-plate fill or a second twin
+// opened no km box.
 function fcOpenFill(x,fix){
   const idx=state.reports.findIndex(r=>reportPeriod(r)===x.period);if(idx<0)return;
+  const t=fillTwinOf(state.reports[idx],x); // before switchReport: x.fill is this draw's display copy
   fcLeaveForFill(x.period); // D-2c: Back returns to Fuel checks
   if(idx!==activeReportIndex)switchReport(idx);
-  const s=document.getElementById('searchInput');
-  if(s&&s.value){s.value='';filterVehicles();}
-  switchDashTab('vehicles');switchVehSub('blocks');
-  const el=document.getElementById('vc-'+plateDomId(x.plate));if(!el)return;
-  el.classList.add('open');
   if(fix&&isOwner()){
-    const rep=state.reports[idx],loc=findSavedFill(rep,x.plate,x.fk,0);
-    if(loc&&!fxWaiting(loc.fill)){const info={period:x.period,plate:loc.v.plate,fk:x.fk,n:0,id:fxId(x.period,loc.v.plate,0,x.fk)};fxReset();_fx.info=info;_fx.sig=fxSig(loc);_fx.ask=info.id;_fx.draft='';_fx.err='';_fx.errKey='';fxRedraw();document.getElementById(el.id)?.classList.add('open');}
+    const info={period:x.period,plate:t.plate,fk:x.fk,n:t.n,id:fxId(x.period,t.plate,t.n,x.fk)},loc=fxSaved(info);
+    if(loc&&!fxWaiting(loc.fill)){fxReset();_fx.info=info;_fx.sig=fxSig(loc);_fx.ask=info.id;_fx.draft='';_fx.err='';_fx.errKey='';}
   }
-  const rows=[...el.querySelectorAll('tr[data-fk]')].filter(tr=>tr.dataset.fk===x.fk);
-  (rows[0]||el).scrollIntoView({behavior:'smooth',block:'center'});
+  vehOpenPlate(t.plate,x.fk);
+}
+// D-6a: a list item's fill on its vehicle's page — the display plate (old
+// plates joined, reportView) and its place among the fills with the same row
+// key there (the order the page and findSavedFill count twins in).
+function fillTwinOf(rep,x){
+  const v=(reportView(rep)?.vehicles||[]).find(u=>samePlateCanon(u.plate,x.plate));
+  if(!v)return{plate:canonPlate(x.plate),n:0};
+  const i=(v.transactions||[]).filter(t=>t&&!t.driverSubmission&&fillRowKey(t)===x.fk).indexOf(x.fill);
+  return{plate:v.plate,n:i>=0?i:0};
 }
 // D-2c: leaving Fuel checks for a fill ADDS a history step. The Fuel checks
 // entry remembers the month shown; the new entry (no hash) remembers the fill's
@@ -8297,8 +8387,9 @@ function renderCpkLists(lists){
     month='';
     const status=i=>i.st==='pending'?'Pending review':i.st==='confirmed'?'Confirmed':i.st==='corrected'?`Corrected \u00b7 ${fmtKm(i.fill.odometer)} km`:i.st==='kept'?'Kept as printed':'Excluded';
     const sub=i=>{const c=i.choice,o=reviewOrigin(c);const by=c.review==='corrected'&&o&&o!==c?`by ${who(o.by)} \u00b7 corrected by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:c.review==='confirmed'?`by ${who(c.by)} \u00b7 confirmed by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:`by ${who(c.by)}${c.at?' \u00b7 '+when(c.at):''}`;return by;};
-    const rowsHtml=lists.excluded.map(i=>{
-      const id=idOf(i),err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
+    const exIds=clIds(lists.excluded); // D-6a: twins (same row key) get their own id, so ⋯ opens the right one
+    const rowsHtml=lists.excluded.map((i,ix)=>{
+      const id=exIds[ix],err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
       const act=!owner?'':i.st==='pending'?btn('confirm','Confirm exclusion',id,true)
         :`<div class="pa-btns fc-acts"><button type="button" class="fc-more" data-cl="more" data-id="${a(id)}" aria-label="More: correct reading, open fill">\u22ef</button><div class="fc-menu${_cl.menu===id?' open':''}">${btn('fix','Correct reading',id)}${btn('open','Open fill',id)}</div></div>`;
       return(all&&i.period!==month?(month=i.period,`<tr><td colspan="6" class="pa-h" style="padding-top:12px">${e(monthLabel(month))}</td></tr>`):'')+
@@ -8315,13 +8406,17 @@ function renderCpkLists(lists){
   }
   if(!_profileNamesState)fetchProfileNames().then(()=>renderFuelChecks());
 }
+// D-6a: a list's row ids — period|plate|row key, and "#k" on the k-th repeat of
+// the same id (twins: two fills with the same row key). A row with no twin keeps
+// its old id.
+function clIds(list){const seen=new Map();return(list||[]).map(i=>{const b=i.period+'|'+i.plate+'|'+i.fk,k=seen.get(b)||0;seen.set(b,k+1);return k?b+'#'+k:b;});}
 function cpkListsClick(ev){
   const b=ev.target?.closest?.('[data-cl]');if(!b||_cl.busy)return;
   const act=b.dataset.cl,id=b.dataset.id;
   if(act==='gap'){_cl.gapOpen=!_cl.gapOpen;renderFuelChecks();return;}
   if(!isOwner())return;
   const lists=fcLists();
-  const find=list=>list.find(i=>i.period+'|'+i.plate+'|'+i.fk===id);
+  const find=list=>{const k=clIds(list).indexOf(id);return k<0?undefined:list[k];}; // D-6a: twin-aware (clIds)
   if(act==='confirm'){
     const x=find(lists.excluded);if(!x)return;
     const it=reviewItems(state.reports).pending.find(i=>i.kind==='odo'&&i.period===x.period&&i.fk===x.fk&&samePlate(i.plate,x.plate));
@@ -9576,8 +9671,8 @@ function goToPendingReview(){
   if(currentDashTab!=='fuelchecks')switchDashTab('fuelchecks');
   document.getElementById('fcPending')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
-// A line -> that month, Vehicles → Vehicle Blocks, the vehicle's card opened,
-// the fill row(s) highlighted (the only screen with a row per fill).
+// A line -> that month, the vehicle's page (D-6a), the fill row(s) highlighted
+// (the only screen with a row per fill).
 function goToFill(i){
   const idx=state.reports.findIndex(r=>reportPeriod(r)===i.period);if(idx<0)return;
   console.info('[FleetDesk] pending review: opened',i.period,i.plate); // B7 (7-4d): period + plate only
@@ -9585,15 +9680,7 @@ function goToFill(i){
   if(idx!==activeReportIndex)switchReport(idx);
   // B7 (7-4d): a fill kept under Not counted ("Not our vehicle") lives in that panel (D-2: on the Fuel checks page).
   if(i.nc){openNotCounted();return;}
-  const s=document.getElementById('searchInput');
-  if(s&&s.value){s.value='';filterVehicles();} // a search could hide the card
-  switchDashTab('vehicles');switchVehSub('blocks');
-  const el=document.getElementById('vc-'+plateDomId(i.cardPlate||i.plate));if(!el)return;
-  el.classList.add('open');
-  document.querySelectorAll('tr.tx-hl').forEach(x=>x.classList.remove('tx-hl'));
-  const rows=[...el.querySelectorAll('tr[data-fk]')].filter(tr=>tr.dataset.fk===i.fk);
-  rows.forEach(tr=>tr.classList.add('tx-hl'));
-  (rows[0]||el).scrollIntoView({behavior:'smooth',block:'center'});
+  vehOpenPlate(i.cardPlate||i.plate,i.fk); // D-6a: the vehicle's page, the fill row(s) highlighted
 }
 // Owner: confirm one decision. Through saveMonthSafely only (dirty refusal,
 // fresh read, updated_at-guarded PATCH). The fill is found in the fresh copy
@@ -11315,18 +11402,13 @@ function renderNaMgrRow(){
 }
 function naToggleMgr(){document.getElementById('naMgrBox')?.classList.toggle('hidden');renderNaMgrRow();}
 // B7 (7-4b): an Attention line opens what it is about. kind 'odometer' |
-// 'spend' | 'competitor' -> Vehicles → Vehicle Blocks, the first matching card
-// opened and scrolled to; a compliance tier -> Vehicles → Disc & Compliance
-// with that filter.
+// 'spend' | 'competitor' -> the first matching vehicle's page (D-6a); a
+// compliance tier -> the Vehicles list with that filter.
 function goToVehicleCard(kind){
   const list=vehiclesWithDriverSubmissions();
   const v=list.find(x=>kind==='odometer'?x.hasOdometerIssue:kind==='spend'?x.isHighSpend:x.hasCompetitor);
-  switchDashTab('vehicles');switchVehSub('blocks');
-  if(!v)return;
-  const el=document.getElementById('vc-'+plateDomId(v.plate));
-  if(!el)return;
-  el.classList.add('open');
-  el.scrollIntoView({behavior:'smooth',block:'start'});
+  if(!v){switchDashTab('vehicles');return;}
+  vehOpenPlate(v.plate); // D-6a: the (first) matching vehicle's page
 }
 function goToCompliance(tier){
   switchDashTab('vehicles');switchVehSub('discs',true);
@@ -11431,6 +11513,7 @@ async function renderDiscsTab(){
 // edits, the scan, the bulk table and the search all call it).
 function renderDiscView(){
   renderDiscViewBody();
+  if(currentDashTab==='vehicle')renderVehiclePage(); // D-6a: the vehicle page shows the same documents (its Licences tab)
 }
 
 // ── VEHICLES LIST (design build D-5a) ───────────────────────────────────────
@@ -11568,10 +11651,10 @@ function vehBoxSync(){
   if(!inBox)grid.querySelectorAll(':scope > .vc.hidden').forEach(el=>el.classList.remove('hidden'));
   const none=document.getElementById('vehNoBlock');if(none)none.classList.toggle('hidden',shown);
 }
+// D-6a (Greg 29 Oct Q3): a row opens the vehicle's page (the box under the row is gone).
 function vehToggle(key){
-  if(_veh.open===key){_veh.open='';}else{_veh.open=key;_veh.tab='licences';}
-  _veh.hl=''; // a landing's highlight lasts until the next row click
-  renderDiscView();
+  const r=vehRows().find(x=>x.key===key);
+  vehOpenPage(key,r?r.plate:key);
 }
 function vehTab(t){_veh.tab=t;renderDiscView();}
 function vehSetSeg(s){
@@ -11604,9 +11687,10 @@ function vehEditDetails(plate){
   toggleComplianceEdit(plate);
   document.getElementById('cef-'+plateDomId(plate))?.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-// The Needs attention / Pending review / Fuel checks jumps (goToVehicleCard,
-// goToFill, fcOpenFill) call switchVehSub('blocks') and then open the vehicle's
-// block "vc-<plate>"; the block that is open afterwards is the one they meant.
+// switchVehSub('blocks') + then opening the vehicle's block "vc-<plate>" = a jump
+// to that vehicle; the block open afterwards is the one meant. D-6a: the jumps
+// (goToVehicleCard, goToFill, fcOpenFill) open the vehicle page themselves;
+// this landing now opens that page too (for any other caller).
 function vehLandFromBlocks(){
   if(!_veh.landWait)return;_veh.landWait=false;
   const el=document.querySelector('#vehiclesGrid > .vc.open');if(!el)return;
@@ -11617,15 +11701,8 @@ function vehLandFromBlocks(){
 function vehApplyLand(){
   const L=_veh.land;_veh.land=null;if(!L)return;
   const r=vehRows().find(x=>x.key===L.key);
-  if(r){
-    const s=document.getElementById('discSearch');if(s)s.value=r.plate;
-    const sel=document.getElementById('discFilter');if(sel)sel.value='all';
-    _veh.seg=r.kind==='archived'?'archived':r.kind==='fuel'?'unlisted':'all';_veh.open=r.key;_veh.tab='fills';_veh.hl=r.key; // D-5c: a fuel-only plate lands in its own tab
-  }
+  if(r){vehOpenPage(r.key,r.plate);return;} // D-6a: the vehicle's page
   renderDiscView();
-  const grid=document.getElementById('vehiclesGrid');
-  const target=(grid&&(grid.querySelector('tr.tx-hl')||grid.querySelector('[data-fxinput]')))||document.getElementById('vehBox')||document.getElementById('vehList');
-  target?.scrollIntoView({block:'center'});
 }
 function renderDiscViewBody(){
   const list=document.getElementById('vehList'),foot=document.getElementById('vehFoot');
@@ -11678,7 +11755,7 @@ function renderDiscViewBody(){
   const total=segRows[_veh.seg]||segRows.all,narrowed=q||status!=='all';
   const mon=currentReport&&!currentReport.virtual?MONTHS_SHORT[+reportPeriod(currentReport).split('.')[0]-1]:'';
   const head=`<thead><tr><th>Vehicle</th><th>Next renewal</th><th>Status</th><th>Last odometer</th><th>km/L</th><th>Fills${mon?' · '+e(mon):''}</th><th>Tyres</th></tr></thead>`;
-  const body=shown.map(r=>vehRowHtml(r)+(r.key===_veh.open?vehBoxHtml(r):'')).join('');
+  const body=shown.map(r=>vehRowHtml(r)).join(''); // D-6a: a row opens the vehicle page (no box under it)
   list.innerHTML=shown.length
     ?`<div class="vehicles-table-wrap veh-table-wrap"><table class="vehicles-table veh-table">${head}<tbody>${body}</tbody></table></div>`
     :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'}</p>`;
@@ -11688,15 +11765,17 @@ function renderDiscViewBody(){
   const elsewhere=q&&!shown.length?Object.keys(TAB).filter(k=>k!==cur&&(k!=='unlisted'||n.unlisted>0)).map(k=>[k,pick(k).length]).filter(([,m])=>m>0):[];
   foot.innerHTML=elsewhere.length
     ?`<span class="veh-elsewhere">No match in ${e(TAB[cur])}${elsewhere.map(([k,m])=>` · ${m} ${m===1?'match':'matches'} in <button type="button" class="cpk-why" onclick="vehSetSeg('${k}')">${e(TAB[k])}</button>`).join('')}</span><button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>`
-    :total.length?`<span>Showing ${shown.length} of ${total.length} · click a vehicle to open its tools</span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
-  vehFillBox(shown.find(r=>r.key===_veh.open)||null);
+    :total.length?`<span>Showing ${shown.length} of ${total.length} · click a vehicle to open its page</span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
   // D-5c (Greg 26 Oct, option b): while the documents failed to load, the
   // document writes in the list act on the last good copy — switched off until
   // Try again: Edit vehicle ⌄ (Edit details · Archive), ✓ / — on the cards,
   // Restore (and the archived card's Archive re-run). Display only.
   // D-5d: + "Mark required" (the sync line's Retry stays on)
-  if(_compFailed)list.querySelectorAll('.veh-edit-wrap .pa-btn, .comp-icon-btn, .comp-nr-link, [onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("]').forEach(b=>{b.disabled=true;});
+  if(_compFailed)list.querySelectorAll(VEH_FAILED_OFF).forEach(b=>{b.disabled=true;});
 }
+// The document writes switched off while the documents failed to load (the
+// list's Restore; D-6a: the same on the vehicle page's Licences tab).
+const VEH_FAILED_OFF='.veh-edit-wrap .pa-btn, .comp-icon-btn, .comp-nr-link, [onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("]';
 function vehRowHtml(r){
   const e=escapeHtml,k=escAttr(JSON.stringify(r.key)),st=vehStatusText(r),open=r.key===_veh.open;
   const sub=[r.fleetNo?`Fleet no. ${r.fleetNo}`:'',r.rec&&r.rec.make_model?r.rec.make_model:''].filter(Boolean).join(' · ');
@@ -11713,11 +11792,13 @@ function vehRowHtml(r){
     `<td class="veh-c-fills cpk-num" data-label="Fills">${r.fills}</td>`+
     `<td class="veh-c-ty cpk-num" data-label="Tyres">${r.tyres}</td></tr>`;
 }
-// The box under an open row: the tabs + one pane (the tools are filled in by vehFillBox).
-function vehBoxHtml(r){
+// The vehicle's box: the tabs + one pane (the tools are filled in by vehFillBox).
+// D-6a: drawn on the vehicle page (no longer under a list row) with `tabs` =
+// Licences · Tyres · Service — the fills are the page's own table.
+function vehBoxHtml(r,tabList=VEH_TABS){
   const e=escapeHtml,pj=escAttr(JSON.stringify(r.compPlate));
   const n={fills:r.fills,tyres:r.tyres};
-  const tabs=VEH_TABS.map(([k,l])=>`<button type="button" class="view-btn${_veh.tab===k?' active':''}" role="tab" aria-selected="${_veh.tab===k}" onclick="vehTab('${k}')">${l}${k in n?' · '+n[k]:''}</button>`).join('');
+  const tabs=tabList.map(([k,l])=>`<button type="button" class="view-btn${_veh.tab===k?' active':''}" role="tab" aria-selected="${_veh.tab===k}" onclick="vehTab('${k}')">${l}${k in n?' · '+n[k]:''}</button>`).join('');
   const edit=r.kind==='live'?`<div class="veh-edit-wrap" data-role="write"><button type="button" class="pa-btn" aria-haspopup="true" onclick="vehToggleEditMenu()">Edit vehicle ⌄</button><div class="fc-menu veh-edit-menu" id="vehEditMenu" role="menu"><button type="button" class="pa-btn" onclick="vehEditDetails(${pj})">Edit details</button><button type="button" class="pa-btn" onclick="vehCloseMenus();archiveComplianceVehicle(${pj},this)">Archive</button></div></div>`:'';
   let pane='';
   if(_veh.tab==='licences'){
@@ -11728,7 +11809,7 @@ function vehBoxHtml(r){
   }else if(_veh.tab==='fills'||_veh.tab==='service'){
     pane=`<p class="fc-note hidden" id="vehNoBlock">${_veh.tab==='fills'?`No fills or driver readings in ${e(currentReport&&!currentReport.virtual?monthLabel(reportPeriod(currentReport)):'this month')}.`:'Service set-up is on the vehicle’s fuel card — pick a month in which this vehicle has fills.'}</p><div id="vehGridSlot"></div>`;
   }else pane='<div id="vehTyreSlot"></div>';
-  return`<tr class="veh-box-row"><td colspan="7"><div class="veh-box" id="vehBox"><div class="veh-tabs"><div class="view-toggle veh-tablist" role="tablist">${tabs}</div>${edit}</div><div class="veh-pane" data-tab="${_veh.tab}">${pane}</div></div></td></tr>`;
+  return`<div class="veh-box" id="vehBox"><div class="veh-tabs"><div class="view-toggle veh-tablist" role="tablist">${tabs}</div>${edit}</div><div class="veh-pane" data-tab="${_veh.tab}">${pane}</div></div>`;
 }
 // Moves today's live tools into the open box: the fuel blocks or the tyre panel.
 function vehFillBox(r){
@@ -11738,6 +11819,167 @@ function vehFillBox(r){
   const ts=document.getElementById('vehTyreSlot'),tp=document.getElementById('tyreVehiclePanel');
   if(ts&&tp&&r){ts.appendChild(tp);selectedTyrePlate=r.plate;tyreInvoiceFile=null;renderTyreVehiclePanel();}
   vehBoxSync();
+}
+
+// ── VEHICLE PAGE (design build D-6a, board VehPage3) ────────────────────────
+// One vehicle, the month shown. Display only: the 4 boxes are the Cost per km
+// page's own figures for this plate (cpkRows / cpkTileFigures / fuelWithoutKm /
+// monthCompareRows, Month + Fuel) and vehLastOdo (Greg 29 Oct Q2); the fills are
+// the vehicle's card rows (the same ids, tags, ⋯ menu, km box and writes — fxClick
+// / correctSavedReading / moveSavedFill); the Licences · Tyres · Service box is
+// today's (vehBoxHtml + vehFillBox) until D-6b / D-6c (Q3).
+// _vp: key = normalisePlate, plate = the vehicle's plate as the page names it,
+// hl = the row key to highlight (a jump to a fill), land = scroll to it once
+// drawn, why = the Why? box open.
+let _vp={key:'',plate:'',hl:'',land:false,why:false};
+function vehOpenPage(key,plate,hl){
+  _vp={key,plate:plate||key,hl:hl||'',land:true,why:false};
+  _veh.tab='licences';_veh.hl='';vehCloseMenus();
+  switchDashTab('vehicle');
+}
+function vehOpenPlate(plate,hl){const p=canonPlate(plate);vehOpenPage(normalisePlate(p),p,hl);}
+// The page's row: the Vehicles list's own (vehRows), else one built the same way
+// for a plate the list does not hold this month (a Cost per km All time row).
+function vpRow(){
+  const rows=vehRows();
+  const r=rows.find(x=>x.key===_vp.key)||rows.find(x=>samePlateCanon(x.plate,_vp.plate));
+  if(r)return r;
+  const plate=_vp.plate;
+  return{key:_vp.key,kind:'fuel',plate,compPlate:plate,rec:null,v:null,docs:[],worst:'unknown',next:null,days:null,fills:0,km:'—',odo:vehLastOdo(plate),
+    tyres:(tyresData||[]).filter(t=>samePlateCanon(t.plate,plate)).length,label:vehicleLabel(plate),fleetNo:'',archivedAt:null};
+}
+function vpTitle(){return _vp.plate?vehicleLabel(_vp.plate):'Vehicle';}
+function vpBandLine(){
+  const r=_vp.key?vpRow():null;if(!r)return'';
+  return[r.rec&&r.rec.make_model?r.rec.make_model:'',r.kind==='fuel'?'Not in the vehicle list':r.kind==='archived'?'Archived':''].filter(Boolean).join(' · ');
+}
+// One month's Cost per km rows (Month + Fuel, as the Cost per km page's Month
+// view): the month, the scope and the cost mode are borrowed for one cpkRows()
+// and ALWAYS put back. [] when the month is not loaded.
+function vpCpkRows(idx){
+  if(!(idx>=0)||!state.reports[idx])return[];
+  const keep=[activeReportIndex,cpkScope,cpkCost];
+  try{activeReportIndex=idx;cpkScope='period';cpkCost='fuel';return cpkRows();}
+  finally{[activeReportIndex,cpkScope,cpkCost]=keep;}
+}
+function vpCpkRow(rows,plate){const k=plateKey(canonPlate(plate));return(rows||[]).find(x=>plateKey(x.plate)===k)||null;}
+function vpMonth(){return currentReport&&!currentReport.virtual?reportPeriod(currentReport):'';}
+// The 4 boxes: {row, w, tiles:[[label, value html, [sub html]]]}.
+function vpFigures(r){
+  const e=escapeHtml,period=vpMonth(),idx=period?state.reports.findIndex(x=>reportPeriod(x)===period):-1;
+  const rows=vpCpkRows(idx),row=vpCpkRow(rows,r.plate),{fleetAvg}=cpkTileFigures(rows),w=fuelWithoutKm(row);
+  const mon=period?monthLabel(period):'this month';
+  let v1='—',s1=[e(`No fuel fills in ${mon}`)];
+  if(row&&row.rkm!=null){
+    const vsMonth=monthCompareRows(period,row.rkm,p=>{const i=state.reports.findIndex(x=>reportPeriod(x)===p);const o=i<0?null:vpCpkRow(vpCpkRows(i),r.plate);return o&&o.rkm!=null?o.rkm:null;})[0];
+    v1='R'+row.rkm.toFixed(2)+'/km';s1=[`vs fleet average ${cpkBadge(row.rkm,fleetAvg)}`,e(vsMonth)];
+  }else if(row){v1='No rate';s1=[e(row.calc.lowData?'No cost per km yet · too few readings':row.calc.fuelMissing?'No cost per km · Fuel missing?':'No cost per km')];} // the Cost per km table's words (never "Not counted")
+  const m=row?row.calc.sorted.length:0,kml=/^\d+(\.\d+)?$/.test(String(r.km))?String(r.km):'—';
+  const o=r.odo;
+  return{row,w,tiles:[
+    ['Cost per km (fuel)',v1,s1],
+    ['Km counted',row&&row.km>0?Math.round(row.km).toLocaleString('en-US')+' km':'—',[`Km per litre ${e(kml)}`,row?`Fills counted ${m-w.n} of ${m}`:'Fills counted —']],
+    ['Fuel spend',row?e(fmtRand(row.spend)):'—',[`Fills ${r.fills}`,`Fuel without km ${row?e(fmtRand(w.amount)):'—'}`]],
+    ['Last odometer',o?`${o.odometer.toLocaleString('en-US')} km`:'—',o?[e(`Read on ${fmtTxDate(o.date)}`),e(`From ${o.where}`)]:['No reading yet']]]};
+}
+// The month's fills, newest first — the vehicle card's rows (renderVehicleBlock)
+// in the page's columns. Row ids / twin numbers are counted oldest first, as
+// the card and findSavedFill count them.
+function vpFillsHtml(r,fig){
+  const e=escapeHtml,a=escAttr,v=r.v,period=vpMonth();
+  if(!v||!(v.transactions||[]).length)return`<p class="fc-note vp-none">No fills or driver readings in ${e(period?monthLabel(period):'this month')}.</p>`;
+  const plate=v.plate,multiSource=(currentReport?.sources||[]).length>1,seen=new Map(),money=x=>'R'+Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const rows=v.transactions.map((tx,ri)=>{
+    const src=multiSource&&!tx.driverSubmission&&tx.source?`<div class="cpk-left">${e(tx.source)}</div>`:'';
+    const photo=tx.driverSubmission?odoThumbHtml(tx.photoPath):'';
+    const unverified=tx.driverSubmission&&tx.photoVerified===false?`<span class="badge badge-unverified">${svgIcon('camera')}Unverified</span>`:'';
+    const noOdo=!tx.driverSubmission&&!(Number(tx.odometer)>0);
+    let attrs='',cls=noOdo?' vp-noodo':'',fx='<td class="td-fx" data-role="owner"></td>',under='',tag='',add='';
+    if(!tx.driverSubmission){
+      const fk=fillRowKey(tx),n=seen.get(fk)||0;seen.set(fk,n+1);
+      const id=fxId(period,plate,n,fk),d=`data-id="${a(id)}" data-period="${a(period)}" data-plate="${a(plate)}" data-fk="${a(fk)}" data-n="${n}"`;
+      attrs=` data-fk="${a(fk)}" data-k="${ri}"`;if(_vp.hl&&fk===_vp.hl)cls+=' tx-hl';
+      fx=`<td class="td-fx" data-role="owner"><button type="button" class="fx-btn" data-fx="menu" ${d} aria-label="More for this fill" aria-expanded="${_fx.menu===id?'true':'false'}">⋯</button></td>`;
+      if(noOdo)add=`<div data-role="owner"><button type="button" class="pa-btn vp-add" data-fx="add" ${d}>Add reading</button></div>`;
+      tag=fillTagHtml(id,tx,plate);
+      under=fillTagRow(id,tx,plate,6)+fxRowsHtml(id,tx,plate,6);
+    }
+    const odo=Number(tx.odometer)>0?`${tx.odometer.toLocaleString('en-US')}${tx.odometerFlag?svgIcon('alert-triangle'):''}`:tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
+    const cons=tx.kmPerLitre||tx.costPerKm?`<div class="cpk-left">${tx.kmPerLitre?e(tx.kmPerLitre+' km/L'):'—'} · ${tx.costPerKm?e('R'+tx.costPerKm+'/km'):'—'}</div>`:'';
+    return`<tr class="${cls.trim()}"${attrs}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverified}${tag}${photo}${src}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(Number(tx.litres).toFixed(2)+' L')}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num${tx.odometerFlag?' flagged':''}">${odo}${cons}${add}</td>${fx}</tr>${under}`;
+  }).reverse().join('');
+  const head='<thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th><th class="td-fx" data-role="owner"></th></tr></thead>';
+  // the grey line + Why? box: ONLY the classifier's fills (fuelWithoutKm) — a
+  // no-odometer fill between two readings IS in cost per km (tank-to-tank)
+  const w=fig.w,line=fig.row&&w.n?fwkLine(fig.row,w):'';
+  const why=line?`<div class="vp-line">${e(line)}<button type="button" class="cpk-why" aria-expanded="${_vp.why}" aria-controls="vpWhy" onclick="vpWhyToggle(this)">Why?</button></div><div class="vp-why${_vp.why?'':' hidden'}" id="vpWhy">${fwkWhyHtml(w)}</div>`:'';
+  // the card's notes (7-4b odometer lines, Fuel missing?, high spend)
+  const odoNote=v.hasOdometerIssue?(()=>{const fl=vehicleFuelFlags(v.plate);
+    return`<div class="vc-note note-warn">${svgIcon('alert-triangle')}<span>${v.transactions.filter(t=>t.odometerFlag).map(t=>e(`${fmtTxDate(t.date)}: ${odoFlagText(t,fl.get(fuelFillFlagKey(t)))}`)).join('<br>')}<br>Please check with the fuel supplier.</span></div>`;})():'';
+  const fuelNote=fig.noRate==='Fuel missing?'?'<div class="vc-note note-muted"><span>Some fuel may be missing — figures may be off.</span></div>':'';
+  const highNote=v.isHighSpend?`<div class="vc-note note-high"><span class="status-dot"></span><span>High spend alert: this vehicle's fuel cost is significantly above the fleet average for this period. Please review.</span></div>`:'';
+  return`<div class="tx-table-wrap"><table class="tx-table">${head}<tbody>${rows}</tbody></table></div>${why}${fuelNote}${odoNote}${highNote}`;
+}
+// Leaving the page: the tools go back to the hidden store and the page's rows
+// and box are emptied (no second "vehBox" / km box / ⋯ ids left in the page).
+function vpLeave(){
+  vehPark();
+  ['vpFills','vpMore'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
+}
+function vpWhyToggle(b){_vp.why=!_vp.why;const box=document.getElementById('vpWhy');if(box)box.classList.toggle('hidden',!_vp.why);b.setAttribute('aria-expanded',_vp.why?'true':'false');}
+function renderVehiclePage(){
+  const tiles=document.getElementById('vpTiles'),fills=document.getElementById('vpFills'),more=document.getElementById('vpMore');
+  if(!tiles||!fills||!more||!_vp.key)return;
+  const e=escapeHtml,r=vpRow(),fig=vpFigures(r),v=r.v,period=vpMonth();
+  fig.noRate=v?cpkNoRateByPlate(vehiclesWithDriverSubmissions()).get(v.plate):undefined; // the card's "Fuel missing?" (filterVehicles)
+  renderBand();
+  tiles.innerHTML=fig.tiles.map(([l,val,subs])=>`<div class="fc-tile cpk-tile vp-tile"><span class="fc-tile-l">${e(l)}</span><span class="fc-tile-v cpk-num">${val}</span>${subs.map(s=>`<span class="fc-tile-s">${s}</span>`).join('')}</div>`).join('');
+  document.getElementById('vpFillsTitle').textContent=`Fuel fills · ${period?monthLabel(period):'this month'}`;
+  const n=v?v.transactions.filter(t=>!t.driverSubmission).length:0;
+  document.getElementById('vpFillsTotal').innerHTML=!v?'':v.readingsOnly?`No fuel data this period · ${v.transactions.length} reading${v.transactions.length===1?'':'s'}`
+    :`${n} fill${n===1?'':'s'} · ${fmtTotalL(v.totalLitres)} · ${fmtTotalR(v.totalAmount)} · avg fill ${e(String(v.avgLitresPerFill))} L`;
+  // the card's header badges
+  const badges=[];
+  if(v){
+    if(v.readingsOnly)badges.push('<span class="badge badge-comp">Readings only</span>');
+    if(keptAsPrinted(v))badges.push(keptAsPrintedTag(v));
+    if(v.hasOdometerIssue)badges.push('<span class="badge badge-warn">Odometer flagged</span>');
+    if(v.isHighSpend)badges.push(`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`);
+    if(v.hasCompetitor)badges.push(`<span class="badge badge-comp">${svgIcon('gas-station')}Competitor fill</span>`);
+  }
+  document.getElementById('vpBadges').innerHTML=badges.join('')+(v?alsoPrintedHtml(v.alsoPrinted):'');
+  fills.innerHTML=vpFillsHtml(r,fig);
+  if(!fills.__fxClick){
+    fills.addEventListener('click',fxClick);
+    fills.addEventListener('input',ev=>{if(ev.target?.dataset?.fxinput!=null)_fx.draft=ev.target.value;});
+    fills.addEventListener('change',ev=>{if(ev.target?.dataset?.fxveh==null)return;_fx.veh=ev.target.value;_fx.odo=null;_fx.err='';_fx.errKey='';fxRedraw();});
+    fills.__fxClick=true;
+  }
+  // Licences · Tyres · Service: today's box. The parked tools come out first
+  // (a redraw must never destroy the fuel blocks or the tyre panel).
+  vehPark();
+  if(_veh.tab==='fills')_veh.tab='licences';
+  more.innerHTML=_veh.loading?'<p class="fc-note veh-loading">Loading…</p>':vehBoxHtml(r,VEH_TABS.filter(([k])=>k!=='fills'));
+  if(!_veh.loading){vehFillBox(r);if(_compFailed)more.querySelectorAll(VEH_FAILED_OFF).forEach(b=>{b.disabled=true;});}
+}
+// The page opens: drawn at once from what is in memory, then the documents and
+// tyres are read (as the Vehicles list does) and it is drawn again.
+async function openVehiclePage(){
+  const gen=++_veh.gen;
+  _veh.loading=true;renderVehiclePage();vpLand(false);
+  await Promise.all([vehReadCompliance(),fetchTyres()]);
+  if(gen!==_veh.gen)return;
+  _ovVehReady=true;_veh.loading=false;
+  renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // renderDiscView draws this page too while it is shown
+  vpLand(true);
+}
+// A jump to a fill: its km box (focused) or its highlighted row in view; else the top.
+function vpLand(last){
+  if(!_vp.land||currentDashTab!=='vehicle')return;
+  const t=document.querySelector('#vpFills [data-fxinput]')||document.querySelector('#vpFills tr.tx-hl');
+  if(t){t.scrollIntoView({block:'center'});if(t.matches('[data-fxinput]'))t.focus({preventScroll:true});}
+  else window.scrollTo({top:0});
+  if(last)_vp.land=false;
 }
 
 // Per-vehicle view model for the cards (disc-visual-polish, 2026-09-04).
@@ -12653,7 +12895,7 @@ async function renderTyresTab(){
   renderTyreVehiclePanel();
   // D-5a: a tyre was added / removed from a vehicle's box — the list's Tyres
   // counts and the box's "Tyres · N" follow (the box stays open on its tab).
-  if(currentDashTab==='vehicles'&&!_veh.loading&&document.getElementById('vehTyreSlot'))renderDiscView();
+  if((currentDashTab==='vehicles'||currentDashTab==='vehicle')&&!_veh.loading&&document.getElementById('vehTyreSlot'))renderDiscView(); // D-6a: the box is on the vehicle page
 }
 
 function renderTyrePlateStrip(plates){
