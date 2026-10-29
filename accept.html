@@ -29,6 +29,11 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 }
 .header-logo { font-size: 22px; font-weight: 700; color: white; letter-spacing: 0.5px; }
 .header-sub { font-size: 11px; color: rgba(255,255,255,0.75); text-transform: uppercase; letter-spacing: 1.5px; }
+/* Fleetrix L-5: the brand inside .header-logo */
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2'); }
+.hl-brand { display: inline-flex; align-items: center; justify-content: center; gap: 9px; vertical-align: top; } /* top: off the text baseline, so the header keeps its height */
+.hl-brand img { height: 26px; width: auto; display: block; }
+.hl-name { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 18px; font-weight: 600; letter-spacing: 0.16em; line-height: 1; color: #BBDFEE; white-space: nowrap; }
 
 .main { padding: 24px 20px; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
 
@@ -94,7 +99,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 <body>
 
 <div class="header">
-  <div class="header-logo">FleetDesk</div>
+  <div class="header-logo"><span class="hl-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-white.png" alt="" width="233" height="256"><span class="hl-name">FLEETRIX</span></span></div>
   <div class="header-sub">Accept Invite</div>
 </div>
 
