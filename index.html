@@ -1165,6 +1165,8 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .veh-alert { background:var(--red-light); border-radius:var(--radius-sm); padding:0 14px; margin-bottom:12px; }
 .veh-alert .na-row { border-bottom:none; }
 .veh-err { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-radius:var(--radius-sm); margin-bottom:12px; }
+.veh-addr { background:var(--surface2); border-top:none; } /* D-6d: the grey line over the list (an address that matches no vehicle) */
+.veh-addr .pa-btn { margin-top:0; }
 .veh-table tr.veh-row { cursor:pointer; }
 .veh-table tr.veh-row:hover td { background:var(--surface2); } /* D-6c: rows open a page (no "open" row any more) */
 .veh-table tr.veh-hl td { box-shadow:inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
@@ -1204,6 +1206,34 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .vp-small .fc-tile-v.sv-green { color:var(--green); }
 #vpTyrePanel .fc-head { align-items:center; }
 #vpTyrePanel.vp-arch [onclick^="toggleAddTyreForm"], #vpTyrePanel.vp-arch .tyre-add-form { display:none !important; } /* D-6c: an archived vehicle — numbers only */
+/* D-6d (Greg 30 Oct Q2 = A): in-between widths reuse the phone rules — below
+   1024 px the 4 boxes go 2 × 2; at 860 px and below the fills (month view and
+   Full history) are the phone's two-line list (date · amount · ⋯ / supplier /
+   odometer · litres), nothing sideways. Greg 30 Oct: the breakpoint moved from
+   800 to the narrowest width where the owner's table fits its panel with no
+   scroll inside the box — measured 861 px (860 px: 1 px over). Tyres + Service
+   stack at 600 and below. */
+@media (max-width:1023px) { /* the phone's 2 × 2 boxes (gap 10, padding 12, number 20 px); minmax(0,…) as the 4-column rule keeps the two columns equal in the narrow 601–700 px content area */
+  #vpTiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  #vpTiles .fc-tile { padding:12px; gap:4px; }
+  #vpTiles .fc-tile-v { font-size:20px; }
+}
+@media (max-width:860px) {
+  .vp-fills .tx-table-wrap { overflow-x:visible; }
+  .vp-fills .tx-table, .vp-fills .tx-table tbody { display:block; width:100%; }
+  .vp-fills .tx-table thead { display:none; }
+  .vp-fills .tx-table tbody tr { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:3px; padding:8px 4px; border-bottom:1px solid var(--border); }
+  .vp-fills .tx-table tbody tr td { display:block; padding:0; border:none; text-align:left; min-width:0; }
+  .vp-fills .tx-table td.td-date { order:1; flex:1 1 auto; }
+  .vp-fills .tx-table td.td-amount { order:2; }
+  .vp-fills .tx-table td.td-fx { order:3; padding:0 !important; width:auto; }
+  .vp-fills .tx-table td.td-merchant { order:4; flex-basis:100%; }
+  .vp-fills .tx-table td.td-odo { order:5; } .vp-fills .tx-table td.td-litres { order:6; }
+  .vp-fills .tx-table td.td-odo::before { content:"Odometer "; color:var(--text3); }
+  .vp-fills .tx-table tr.tx-hl { background:#FFF3BF; }
+  .vp-fills .tx-table tr.fx-row, .vp-fills .tx-table tr.fill-tag-row { display:block; padding:6px 4px 10px; }
+  .vp-fills .tx-table tr.fx-row td { display:block; padding:0; }
+}
 .vehicles-table tr.cpk-open { cursor:pointer; }
 .cpk-open-b, .ov-hi-btn { border:none; background:none; padding:0; font:inherit; color:inherit; text-align:left; cursor:pointer; }
 .ov-hi-btn { width:100%; padding:10px 0; border-bottom:1px solid #EEF2F7; font-size:13px; }
@@ -1684,27 +1714,17 @@ input[type=file] { display: none; }
   #vehList td.veh-c-next { grid-area:nx; } #vehList td.veh-c-odo { grid-area:od; }
   #vehList td.veh-c-km { grid-area:km; } #vehList td.veh-c-fills { grid-area:fl; } #vehList td.veh-c-ty { grid-area:ty; }
   #vehList tr.veh-row td[data-label]::before { content:attr(data-label) " "; color:var(--text3); font-weight:600; }
-  .vp-two { grid-template-columns:1fr; gap:10px; } /* D-6c: Tyres + Service stacked on a phone (phone pass = D-6d) */
-  /* D-6a: the vehicle page's fills on a phone — the same short block per fill
-     (date · amount · ⋯ / supplier / odometer · litres); nothing scrolls sideways */
-  .vp-fills .tx-table-wrap { overflow-x:visible; }
-  .vp-fills .tx-table, .vp-fills .tx-table tbody { display:block; width:100%; }
-  .vp-fills .tx-table thead { display:none; }
-  .vp-fills .tx-table tbody tr { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:3px; padding:8px 4px; border-bottom:1px solid var(--border); }
-  .vp-fills .tx-table tbody tr td { display:block; padding:0; border:none; text-align:left; min-width:0; }
-  .vp-fills .tx-table td.td-date { order:1; flex:1 1 auto; }
-  .vp-fills .tx-table td.td-amount { order:2; }
-  .vp-fills .tx-table td.td-fx { order:3; padding:0 !important; width:auto; }
-  .vp-fills .tx-table td.td-merchant { order:4; flex-basis:100%; }
-  .vp-fills .tx-table td.td-odo { order:5; } .vp-fills .tx-table td.td-litres { order:6; }
-  .vp-fills .tx-table td.td-odo::before { content:"Odometer "; color:var(--text3); }
-  .vp-fills .tx-table tr.tx-hl { background:#FFF3BF; }
-  .vp-fills .tx-table tr.fx-row, .vp-fills .tx-table tr.fill-tag-row { display:block; padding:6px 4px 10px; }
-  .vp-fills .tx-table tr.fx-row td { display:block; padding:0; }
+  .vp-two { grid-template-columns:1fr; gap:10px; } /* D-6c: Tyres + Service stacked on a phone */
+  /* D-6a: the vehicle page's fills on a phone — the short block per fill (D-6d: the rules
+     moved to the max-width:860px block, so they apply up to 860 px too) */
   /* D-6b: the band's Edit vehicle menu stays a drop-down; the warning's button under its text */
   .band-veh-edit .fc-menu { position:absolute; left:0; right:auto; width:auto; min-width:240px; max-width:calc(100vw - 32px); box-shadow:var(--shadow-lg); margin-top:0; } /* on a phone the button sits at the left: the menu opens to the right */
   #vpWarn .vc-note { flex-wrap:wrap; }
   #vpLic .comp-item-label { flex-basis:100%; }
+  /* D-6d: the licence row's ⋯ stays on the row's line (the phone .fc-acts rule put it on a
+     line of its own); its menu drops down under it, as on a desktop */
+  #vpLic .fc-acts { flex:0 0 auto; margin-left:auto; }
+  #vpLic .fc-menu { position:absolute; top:40px; right:0; left:auto; width:auto; box-shadow:var(--shadow-lg); margin-top:0; }
 
   /* Money totals show the rounded "R468 140" form on a phone (the Overview's
      Fuel spend tile, Performance, the vehicle blocks). */
@@ -2111,6 +2131,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="tab-panel" id="tab-vehicles">
       <div class="veh-print-head" id="vehPrintHead"></div><!-- D-5d: the printed page's heading line (vehPrint); never shown on screen -->
       <section class="fc-panel veh-sheet" id="sec-discs">
+        <div id="vehAddrNote"></div><!-- D-6d: "No vehicle <plate> in <company> · showing all vehicles" (an address that matches no vehicle) -->
         <div id="vehLoadErr"></div>
         <div id="vehOverdue"></div>
         <div class="veh-bar">
@@ -2706,10 +2727,11 @@ async function showDashboard(){
   renderDashboard();          // fast paint from the local cache
   if(location.hash==='#fuelchecks')switchDashTab('fuelchecks'); // D-2: reload / bookmark of the Fuel checks page
   if(currentDashTab==='overview')fetchDriverCounts(); // D-4b: the Overview opens first — its Drivers tile
-  syncFuelReports();          // then the DB (source of truth) takes over
+  const fuelSync=syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
   fetchSubmissions().then(()=>startRealtimeListener());
-  vehReadCompliance().then(()=>{_ovVehReady=true;updateDiscTabBadge();renderAlertBanner();renderBand();}); // D-4b: the Vehicles tile counts from now on; D-5a: a failed read is remembered (_compFailed)
+  const compRead=vehReadCompliance().then(()=>{_ovVehReady=true;updateDiscTabBadge();renderAlertBanner();renderBand();}); // D-4b: the Vehicles tile counts from now on; D-5a: a failed read is remembered (_compFailed)
+  vpAddrStart(Promise.all([fuelSync,compRead])); // D-6d: reload / bookmark / pasted #vehicle=<plate> — the page opens once the first data load is in
   // B6: plate matching for statement uploads; once the aliases are in, the
   // screens are drawn again so old plates join their vehicle (6-11).
   fetchPlateAliases().then(ok=>{if(ok&&plateAliases.length&&state.reports.length)renderDashboard();});
@@ -3518,12 +3540,14 @@ let currentDashTab='overview';
 // D-6a: 'vehicle' (one vehicle's page) is a page under Vehicles the same way.
 function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab==='vehicle'?'vehicles':tab;}
 function switchDashTab(tab){
+  const from=currentDashTab; // D-6d
   if(currentDashTab==='vehicle'&&tab!=='vehicle')vpLeave(); // D-6a
   currentDashTab=tab;
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
   menuSetActive(menuTabOf(tab));renderBand(); // D-1: the left menu and the band follow the page
   if(tab==='fuelchecks'){renderFuelChecks();if(location.hash!=='#fuelchecks')location.hash='fuelchecks';}
-  else if(location.hash==='#fuelchecks')history.replaceState(null,'',location.pathname+location.search);
+  else if(location.hash==='#fuelchecks'&&tab!=='vehicle')history.replaceState(null,'',location.pathname+location.search); // D-6d: to a vehicle page the #fuelchecks step stays (vpAddrFollow), so Back returns to it
+  vpAddrFollow(from,tab); // D-6d: #vehicle=<plate> on the vehicle page only
   if(tab==='overview'){fetchManagerActivity().then(renderNaMgrRow);fetchDriverCounts(); // D-4a: the card's row in Needs attention; D-4b: the Drivers tile's counts
     renderOverview(fcCounts(),new Map(),state.reports.length===0&&hasApprovedReadings());} // D-4c: drawn when opened (a fresh count + figures Map, as the Cost per km page does)
   if(tab==='cpk')renderCpkTab();
@@ -3542,13 +3566,9 @@ let currentVehSub=null,currentRepSub=null;
 function switchVehSub(sub,force){
   currentVehSub=sub;
   // D-5a: one list now. 'discs' (goToCompliance) shows the whole list with the
-  // status it picks; 'blocks' (the jumps to a vehicle's fuel block) — the block
-  // its caller opens right after this is the vehicle to land on (vehLandFromBlocks).
+  // status it picks. D-6d: 'blocks' (the top-bar search) does nothing more —
+  // the old landing on an open fuel block (#vehiclesGrid, gone in D-6c) is removed.
   if(sub==='discs')_veh.seg='all';
-  if(sub==='blocks'){
-    document.querySelectorAll('#vehiclesGrid > .vc.open').forEach(el=>el.classList.remove('open'));
-    _veh.landWait=true;queueMicrotask(vehLandFromBlocks);
-  }
   if(!force)document.getElementById('sec-'+sub)?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // (D-5a: openVehiclesTab lives with the Vehicles list — both reads, then one draw.)
@@ -8298,7 +8318,7 @@ function fcOpenFill(x,fix){
     const info={period:x.period,plate:t.plate,fk:x.fk,n:t.n,id:fxId(x.period,t.plate,t.n,x.fk)},loc=fxSaved(info);
     if(loc&&!fxWaiting(loc.fill)){fxReset();_fx.info=info;_fx.sig=fxSig(loc);_fx.ask=info.id;_fx.draft='';_fx.err='';_fx.errKey='';}
   }
-  vehOpenPlate(t.plate,x.fk);
+  vehOpenPlate(t.plate,x.fk,t.n); // D-6d: only that twin highlighted
 }
 // D-6a: a list item's fill on its vehicle's page — the display plate (old
 // plates joined, reportView) and its place among the fills with the same row
@@ -8319,15 +8339,18 @@ function fcLeaveForFill(fillPeriod){
   history.pushState({fd:'fill',month:fillPeriod||''},'',base);
 }
 function fcShowMonth(p){const idx=p?state.reports.findIndex(r=>reportPeriod(r)===p):-1;if(idx>=0&&idx!==activeReportIndex)switchReport(idx);}
-// Back / forward / a pasted #fuelchecks address
+// Back / forward / a pasted #fuelchecks address (D-6d: or #vehicle=<plate>)
 window.addEventListener('hashchange',()=>{
   if(document.getElementById('appContent')?.classList.contains('hidden'))return;
   const st=history.state&&typeof history.state==='object'?history.state:{};
+  const vp=vpAddrPlate(); // D-6d
   if(location.hash==='#fuelchecks'&&currentDashTab!=='fuelchecks'){if(st.fd==='fuelchecks')fcShowMonth(st.month);switchDashTab('fuelchecks');}
+  else if(vp!==null)vpAddrGo(vp,st); // D-6d: the vehicle page (Forward to a fill's page lands here: the jump turned its step into this #vehicle= entry, fill kept)
   else if(location.hash!=='#fuelchecks'&&currentDashTab==='fuelchecks'){
-    if(st.fd==='fill'){fcShowMonth(st.month);switchDashTab('vehicles');switchVehSub('blocks');} // Forward to the fill's page
+    if(st.fd==='fill'){fcShowMonth(st.month);switchDashTab('vehicles');} // D-6d: a fill step that never became a vehicle page (not expected) — the list, not the old blocks route
     else switchDashTab('cpk');
   }
+  else if(currentDashTab==='vehicle'){fcShowMonth(st.month);switchDashTab(MENU_ITEMS.some(([k])=>k===st.fd)?st.fd:'vehicles');} // D-6d: Back off the vehicle page — the page it came from, on its month
 });
 // The "Fuel without km" card and the CPK page's line open the Fuel checks page at its lists.
 function cpkScrollLists(){if(currentDashTab!=='fuelchecks')switchDashTab('fuelchecks');document.getElementById('cpkLists')?.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -9673,7 +9696,7 @@ function goToFill(i){
   if(idx!==activeReportIndex)switchReport(idx);
   // B7 (7-4d): a fill kept under Not counted ("Not our vehicle") lives in that panel (D-2: on the Fuel checks page).
   if(i.nc){openNotCounted();return;}
-  vehOpenPlate(i.cardPlate||i.plate,i.fk); // D-6a: the vehicle's page, the fill row(s) highlighted
+  vehOpenPlate(i.cardPlate||i.plate,i.fk,i.kind==='dup'?null:vpTwinSaved(state.reports[idx],i.fill,i.fk,i.cardPlate||i.plate)); // D-6a: the vehicle's page, the fill row highlighted (D-6d: only that twin — a duplicate pair's line keeps both, it is about the pair)
 }
 // Owner: confirm one decision. Through saveMonthSafely only (dirty refusal,
 // fresh read, updated_at-guarded PATCH). The fill is found in the fresh copy
@@ -11664,17 +11687,9 @@ function vehEditDetails(plate){
   toggleComplianceEdit(plate);
   document.getElementById('cef-'+plateDomId(plate))?.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-// switchVehSub('blocks') + then opening the vehicle's block "vc-<plate>" = a jump
-// to that vehicle; the block open afterwards is the one meant. D-6a: the jumps
-// (goToVehicleCard, goToFill, fcOpenFill) open the vehicle page themselves;
-// this landing now opens that page too (for any other caller).
-function vehLandFromBlocks(){
-  if(!_veh.landWait)return;_veh.landWait=false;
-  const el=document.querySelector('#vehiclesGrid > .vc.open');if(!el)return;
-  const v=vehiclesWithDriverSubmissions().find(x=>'vc-'+plateDomId(x.plate)===el.id);if(!v)return;
-  _veh.land={key:normalisePlate(v.plate)};
-  if(!_veh.loading)vehApplyLand();
-}
+// D-6d: the old landing on an open fuel block (vehLandFromBlocks, #vehiclesGrid)
+// is removed — the jumps (goToVehicleCard, goToFill, fcOpenFill) open the
+// vehicle page themselves. Nothing sets _veh.land any more (reported).
 function vehApplyLand(){
   const L=_veh.land;_veh.land=null;if(!L)return;
   const r=vehRows().find(x=>x.key===L.key);
@@ -11778,14 +11793,28 @@ function vehRowHtml(r){
 // _vp: key = normalisePlate, plate = the vehicle's plate as the page names it,
 // hl = the row key to highlight (a jump to a fill), land = scroll to it once
 // drawn, why = the Why? box open; D-6c: hist = Full history shown, tyres = the
-// tyre panel open.
-let _vp={key:'',plate:'',hl:'',land:false,why:false,hist:false,tyres:false};
-function vehOpenPage(key,plate,hl){
-  _vp={key,plate:plate||key,hl:hl||'',land:true,why:false,hist:false,tyres:false};
+// tyre panel open. D-6d: hn = which of the fills with that row key (twins,
+// counted oldest first as the rows' ids) — null = every one.
+let _vp={key:'',plate:'',hl:'',hn:null,land:false,why:false,hist:false,tyres:false};
+function vehOpenPage(key,plate,hl,hn){
+  _vp={key,plate:plate||key,hl:hl||'',hn:hl&&Number.isInteger(hn)?hn:null,land:true,why:false,hist:false,tyres:false};
   _veh.hl='';vehCloseMenus();
   switchDashTab('vehicle');
 }
-function vehOpenPlate(plate,hl){const p=canonPlate(plate);vehOpenPage(normalisePlate(p),p,hl);}
+function vehOpenPlate(plate,hl,hn){const p=canonPlate(plate);vehOpenPage(normalisePlate(p),p,hl,hn);}
+// D-6d: a saved fill's place among its twins on its vehicle's page — the
+// vehicle's saved entries in report order, each entry's fills in saved order
+// (what reportView joins and a stable date sort keeps for same-day twins).
+// null when the fill is not found (then every twin is highlighted, as before).
+function vpTwinSaved(rep,fill,fk,plate){
+  if(!rep||!fill)return null;
+  let n=0;
+  for(const v of rep.vehicles||[]){
+    if(!samePlateCanon(v.plate,plate))continue;
+    for(const t of v.transactions||[]){if(t===fill)return n;if(t&&!t.driverSubmission&&fillRowKey(t)===fk)n++;}
+  }
+  return null;
+}
 // The page's row: the Vehicles list's own (vehRows), else one built the same way
 // for a plate the list does not hold this month (a Cost per km All time row).
 function vpRow(){
@@ -11846,7 +11875,7 @@ function vpFillsHtml(r,fig){
     if(!tx.driverSubmission){
       const fk=fillRowKey(tx),n=seen.get(fk)||0;seen.set(fk,n+1);
       const id=fxId(period,plate,n,fk),d=`data-id="${a(id)}" data-period="${a(period)}" data-plate="${a(plate)}" data-fk="${a(fk)}" data-n="${n}"`;
-      attrs=` data-fk="${a(fk)}" data-k="${ri}"`;if(_vp.hl&&fk===_vp.hl)cls+=' tx-hl';
+      attrs=` data-fk="${a(fk)}" data-k="${ri}"`;if(_vp.hl&&fk===_vp.hl&&(_vp.hn==null||n===_vp.hn))cls+=' tx-hl'; // D-6d: only the twin meant
       fx=`<td class="td-fx" data-role="owner"><button type="button" class="fx-btn" data-fx="menu" ${d} aria-label="More for this fill" aria-expanded="${_fx.menu===id?'true':'false'}">⋯</button></td>`;
       if(noOdo)add=`<div data-role="owner"><button type="button" class="pa-btn vp-add" data-fx="add" ${d}>Add reading</button></div>`;
       tag=fillTagHtml(id,tx,plate);
@@ -11890,10 +11919,12 @@ function vpHistoryHtml(r){
     txs.sort(compareTxDate);
     const fuel=txs.filter(t=>!t.driverSubmission),sum=fuel.reduce((s,t)=>s+(Number(t.amount)||0),0);
     months++;fills+=fuel.length;total+=sum;
+    const twin=new Map(),seen=new Map(); // D-6d: each fill's twin number, counted oldest first (as the month view's rows)
+    fuel.forEach(t=>{const fk=fillRowKey(t),n=seen.get(fk)||0;seen.set(fk,n+1);twin.set(t,n);});
     const rows=txs.slice().reverse().map(tx=>{
       const noOdo=!tx.driverSubmission&&!(Number(tx.odometer)>0),st=tx.driverSubmission?null:fillStory(tx,v?v.plate:r.plate);
       const odo=Number(tx.odometer)>0?tx.odometer.toLocaleString('en-US'):tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
-      const go=`data-period="${a(period)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}" onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`;
+      const go=`data-period="${a(period)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}"${tx.driverSubmission?'':` data-n="${twin.get(tx)}"`} onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`;
       return`<tr class="vp-hist-row${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(Number(tx.litres).toFixed(2)+' L')}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
     }).join('');
     html+=`<div class="vp-hist-h"><span>${e(monthLabel(period))}</span><span class="fc-note cpk-num">${fuel.length} fill${fuel.length===1?'':'s'} · ${e(money(sum))}</span></div><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -11904,7 +11935,7 @@ function vpHistory(on){_vp.hist=on?vpMonth()||'all':false;_vp.land=false;renderV
 // A Full history row: that month, the fill highlighted (the landing route), where ⋯ works as usual.
 function vpHistGo(tr){
   const idx=state.reports.findIndex(x=>reportPeriod(x)===tr.dataset.period);if(idx<0)return;
-  _vp.hist=false;_vp.hl=tr.dataset.fk||'';_vp.land=true;
+  _vp.hist=false;_vp.hl=tr.dataset.fk||'';_vp.hn=_vp.hl&&tr.dataset.n!=null?+tr.dataset.n:null;_vp.land=true; // D-6d: + which twin
   if(idx!==activeReportIndex)switchReport(idx);else renderVehiclePage();
   vpLand(true);
 }
@@ -12053,6 +12084,7 @@ function renderVehiclePage(){
   // from today's compliance data; "Loading…" until the documents are read)
   vpDrawDocs(r);
   if(_compFailed&&!_veh.loading)['vpLic','vpWarn','bandVehEdit'].forEach(id=>document.getElementById(id)?.querySelectorAll(VEH_FAILED_OFF+', #bandVehEdit button').forEach(b=>{b.disabled=true;})); // D-5c failed-read rule (the sync line's Retry stays on)
+  vpAddrKeep(); // D-6d: this history step remembers the month shown (and the fill)
 }
 // The page opens: drawn at once from what is in memory, then the documents and
 // tyres are read (as the Vehicles list does) and it is drawn again.
@@ -12072,6 +12104,86 @@ function vpLand(last){
   if(t){t.scrollIntoView({block:'center'});if(t.matches('[data-fxinput]'))t.focus({preventScroll:true});}
   else window.scrollTo({top:0});
   if(last)_vp.land=false;
+}
+// ── D-6d: the vehicle page's own address (decision 6 of 22 Oct; Greg 30 Oct Q1 = A)
+// The same pattern as #fuelchecks: index.html#vehicle=<plate> (URL-encoded, the
+// plate as the page names it; never the month). Each history step keeps its
+// page and month in history.state ({fd, month}; the vehicle step also the fill
+// to highlight: hl / hn), so Back / Forward return each page on its month.
+// The address is UNTRUSTED: only the logged-in company's vehicles already in
+// memory are matched; an unknown plate is escaped, cut to 20 characters and
+// never logged. A password-reset link is handled first (initApp) and wins.
+const VP_ADDR='#vehicle=';
+let _vpAddrRestore=false; // set while Back / Forward / a reload opens the page of the step already shown
+function vpAddrPlate(){
+  const h=location.hash||'';if(!h.startsWith(VP_ADDR))return null;
+  let p=h.slice(VP_ADDR.length).split('&')[0]; // nothing after a raw & (an encoded plate has none)
+  try{p=decodeURIComponent(p);}catch{}
+  return p;
+}
+function vpAddrMonth(){const rep=state.reports[activeReportIndex];return rep?reportPeriod(rep):'';}
+// switchDashTab: on the vehicle page the address names its vehicle; off it, no #vehicle= is left.
+function vpAddrFollow(from,tab){
+  if(tab!=='vehicles')vehAddrNote('');
+  const base=location.pathname+location.search,here=vpAddrPlate();
+  if(tab!=='vehicle'){if(here!==null)history.replaceState(null,'',base);return;}
+  const st=history.state&&typeof history.state==='object'?history.state:{};
+  const mine={fd:'vehicle',month:vpAddrMonth(),hl:_vp.hl,hn:_vp.hn},url=base+VP_ADDR+encodeURIComponent(_vp.plate);
+  // this step itself: Back / Forward / reload, the step a jump from Fuel checks added (fcLeaveForFill), the same vehicle again
+  if(_vpAddrRestore||st.fd==='fill'||(from==='vehicle'&&here!==null&&plateKey(here)===_vp.key)){history.replaceState(mine,'',url);return;}
+  if(from!=='vehicle')history.replaceState({...st,fd:from,month:vpAddrMonth()},'',location.href); // the page left, on its month
+  history.pushState(mine,'',url);
+}
+// renderVehiclePage: the vehicle step follows the month picker (and a Full history row's fill).
+function vpAddrKeep(){
+  const st=history.state;
+  if(currentDashTab!=='vehicle'||!st||typeof st!=='object'||st.fd!=='vehicle'||plateKey(vpAddrPlate()||'')!==_vp.key)return;
+  const m=vpAddrMonth();
+  if(st.month!==m||st.hl!==_vp.hl||st.hn!==_vp.hn)history.replaceState({...st,month:m,hl:_vp.hl,hn:_vp.hn},'',location.href);
+}
+// The vehicle an address names: the Vehicles list's rows (live, archived, fuel
+// only — vehRows), else a vehicle with fills in another loaded month (as a Cost
+// per km All time row opens). Today's data in memory only.
+function vpAddrFind(p){
+  const k=plateKey(p);if(!k)return null;
+  const rows=vehRows(),r=rows.find(x=>x.key===k)||rows.find(x=>samePlateCanon(x.plate,p));
+  if(r)return{key:r.key,plate:r.plate};
+  const v=reportViews().flatMap(rep=>rep&&rep.vehicles||[]).find(x=>samePlateCanon(x.plate,p));
+  if(!v)return null;
+  const c=canonPlate(v.plate);return{key:normalisePlate(c),plate:c};
+}
+// Back / Forward (st = the step's state) or a reload / pasted address (st null: the app's normal month).
+function vpAddrGo(p,st){
+  const r=vpAddrFind(p);
+  if(!r){vpAddrMiss(p);return;}
+  const back=!!(st&&st.fd==='vehicle');
+  if(back)fcShowMonth(st.month);
+  _vpAddrRestore=true;
+  try{vehOpenPage(r.key,r.plate,back?st.hl:'',back?st.hn:null);}finally{_vpAddrRestore=false;}
+}
+// Greg 30 Oct Q3 = A: no such vehicle → the Vehicles list (all vehicles) with a grey line, the address cleared.
+function vpAddrMiss(p){
+  history.replaceState(null,'',location.pathname+location.search);
+  const s=document.getElementById('discSearch');if(s)s.value='';
+  const f=document.getElementById('discFilter');if(f)f.value='all';
+  _veh.seg='all';
+  switchDashTab('vehicles');
+  vehAddrNote(String(p).slice(0,20));
+}
+function vehAddrNote(p){
+  const el=document.getElementById('vehAddrNote');if(!el)return;
+  const co=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'this company';
+  el.innerHTML=p?`<div class="vc-note note-muted veh-err veh-addr" role="status"><span>${escapeHtml(`No vehicle ${p} in ${co} · showing all vehicles`)}</span><button type="button" class="pa-btn" aria-label="Close" onclick="vehAddrNote('')">×</button></div>`:'';
+}
+// showDashboard: a reload, bookmark or pasted address (also one kept through the
+// login screen) opens once the first data load is in — unless the person has
+// moved on meanwhile.
+async function vpAddrStart(ready){
+  const p=vpAddrPlate();if(p===null)return;
+  const tab=currentDashTab;
+  await ready;
+  if(currentDashTab!==tab||vpAddrPlate()!==p)return;
+  vpAddrGo(p,null);
 }
 
 // Driver-app out-of-sync strip — invisible unless vehicles.active disagrees
