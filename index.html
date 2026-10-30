@@ -699,25 +699,25 @@ body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 @media (max-width:1023px) { .up-body { grid-template-columns:minmax(0,1fr); gap:4px; } }
 .up-col { min-width:0; }
 .up-totals { border-radius:10px; padding:10px 12px; font-size:13px; font-weight:700; margin-bottom:12px; overflow-wrap:anywhere; }
-.up-totals-ok { background:#EBFBEE; color:#2B8A3E; border:1.5px solid #B2F2BB; }
-.up-totals-fail { background:#FFF5F5; color:#C92A2A; border:1.5px solid #FFA8A8; }
+.up-totals-ok { background:var(--green-light); color:var(--green); border:1.5px solid var(--green-border); } /* D-7b: the new-look tokens (green = done · orange = decide · red = real problem) */
+.up-totals-fail { background:var(--red-light); color:var(--red); border:1.5px solid var(--red-border); }
 .up-totals-none { background:var(--surface2); color:var(--text2); border:1.5px solid var(--border); }
 .up-nw { white-space:nowrap; }
 .up-h { font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.6px; margin:12px 0 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .up-count { background:var(--amber-light); color:var(--text); border:1px solid var(--amber-border); border-radius:10px; padding:1px 8px; font-size:11px; text-transform:none; letter-spacing:0; }
-.up-count-done { background:#EBFBEE; border-color:#B2F2BB; color:#2B8A3E; }
-.up-count-block { background:#FFF5F5; border-color:#FFA8A8; color:#C92A2A; }
+.up-count-done { background:var(--green-light); border-color:var(--green-border); color:var(--green); }
+.up-count-block { background:var(--red-light); border-color:var(--red-border); color:var(--red); }
 .up-line { font-size:12px; color:var(--text2); padding:5px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; gap:10px; overflow-wrap:anywhere; }
 .up-line span + span { white-space:nowrap; }
 .up-note { font-size:12px; color:var(--text2); background:var(--surface2); border-radius:8px; padding:8px 10px; margin-top:6px; overflow-wrap:anywhere; }
 .up-item { border:1.5px solid var(--border); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:12px; color:var(--text2); }
-.up-item-off { border-color:#FFA8A8; background:#FFF5F5; }
+.up-item-off { border-color:var(--red-border); background:var(--red-light); }
 .up-item-opt { border-style:dashed; }
 .up-item-fill { font-weight:700; color:var(--text); overflow-wrap:anywhere; }
 .up-item-why { margin-top:3px; overflow-wrap:anywhere; }
 .up-item select { margin-top:8px; width:100%; max-width:100%; padding:7px 8px; border:1.5px solid var(--border); border-radius:var(--radius-sm); font-family:var(--font); font-size:13px; background:#fff; color:var(--text); }
 .up-tag { display:inline-block; font-size:10px; font-weight:700; border-radius:6px; padding:1px 6px; margin-left:6px; }
-.up-tag-off { background:#FFE3E3; color:#C92A2A; }
+.up-tag-off { background:var(--red-light); color:var(--red); }
 .up-tag-opt { background:var(--surface2); color:var(--text3); }
 .up-all { margin-top:12px; }
 .up-all summary { font-size:12px; font-weight:700; color:var(--accent); cursor:pointer; padding:6px 0; }
@@ -725,9 +725,10 @@ body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 .up-fill span { min-width:0; overflow-wrap:anywhere; }
 .up-fill span:nth-child(n+3), .up-fill span:first-child { white-space:nowrap; overflow-wrap:normal; }
 .up-footer { padding:12px 22px; border-top:1px solid var(--border); display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap; position:sticky; bottom:0; z-index:2; background:#fff; border-radius:0 0 var(--radius) var(--radius); } /* D-7a: stays in view at the bottom of the window, as the pop-up's footer did */
-.up-why { flex:1; min-width:0; font-size:12px; color:#C92A2A; overflow-wrap:anywhere; }
+.up-why { flex:1; min-width:0; font-size:12px; color:var(--red); overflow-wrap:anywhere; }
+.up-why.up-why-calm { color:var(--text3); } /* D-7b: a reason that is not a problem (nothing new, Trojan's later update) in grey */
 .up-btn { padding:9px 18px; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; }
-.up-cancel { background:transparent; border:1.5px solid #CED4DA; color:#495057; }
+.up-cancel { background:transparent; border:1.5px solid var(--border2); color:var(--text2); }
 .up-save { background:var(--accent); color:white; border:none; }
 .up-save:disabled { background:#ADB5BD; cursor:not-allowed; }
 /* B6 (6-6) plate match items */
@@ -741,12 +742,12 @@ body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 .up-mside { background:var(--surface2); border-radius:8px; padding:6px 8px; min-width:0; }
 .up-mside div { overflow-wrap:anywhere; }
 .up-mlab { font-size:10px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
-.up-mok { color:#2B8A3E; margin-top:6px; }
-.up-mwarn { color:#8F5B00; margin-top:6px; overflow-wrap:anywhere; }
-.up-mbad { color:#C92A2A; margin-top:6px; overflow-wrap:anywhere; }
-.up-mfill { margin-top:6px; padding-left:8px; border-left:3px solid #FFA8A8; overflow-wrap:anywhere; }
+.up-mok { color:var(--green); margin-top:6px; }
+.up-mwarn { color:var(--amber); margin-top:6px; overflow-wrap:anywhere; }
+.up-mbad { color:var(--red); margin-top:6px; overflow-wrap:anywhere; }
+.up-mfill { margin-top:6px; padding-left:8px; border-left:3px solid var(--red-border); overflow-wrap:anywhere; }
 .up-mbtns { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-.up-mbtn { padding:5px 10px; border-radius:6px; border:1.5px solid #CED4DA; background:#fff; font-family:var(--font); font-size:12px; font-weight:700; color:#495057; cursor:pointer; }
+.up-mbtn { padding:5px 10px; border-radius:6px; border:1.5px solid var(--border2); background:#fff; font-family:var(--font); font-size:12px; font-weight:700; color:var(--text2); cursor:pointer; }
 .up-mbtn-go { background:var(--accent); border-color:var(--accent); color:#fff; }
 .up-mrem { display:flex; align-items:flex-start; gap:6px; margin-top:8px; font-weight:700; color:var(--text); overflow-wrap:anywhere; cursor:pointer; }
 .up-mrem input { margin-top:2px; flex-shrink:0; }
@@ -755,9 +756,35 @@ body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 .up-item-done { background:var(--surface2); color:var(--text3); }
 .up-mcmp-n { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
 .up-tie { font-size:12px; color:var(--text2); margin:6px 0 10px; overflow-wrap:anywhere; }
-.up-tie-bad { color:#C92A2A; font-weight:700; }
+.up-tie-bad { color:var(--red); font-weight:700; }
 /* B7 (7-2): flagged odometer readings + the no-km box */
-.up-oin { width:120px; max-width:100%; padding:5px 8px; border:1.5px solid #CED4DA; border-radius:6px; font-family:var(--font); font-size:12px; }
+.up-oin { width:120px; max-width:100%; padding:5px 8px; border:1.5px solid var(--border2); border-radius:6px; font-family:var(--font); font-size:12px; }
+/* D-7b (board Check2): the things to decide — list on the left, the open item
+   in the pane on the right (list above the pane below 1024 px; the phone
+   layout proper is D-7c). Chips: orange number = to decide, green ✓ = decided. */
+.up-check { padding:4px 22px 6px; border-bottom:1px solid var(--border); }
+.up-prog { margin-left:auto; font-size:12px; font-weight:700; color:var(--text2); text-transform:none; letter-spacing:0; }
+.up-decide { display:grid; grid-template-columns:minmax(240px,320px) minmax(0,1fr); gap:16px; align-items:start; margin-bottom:12px; }
+@media (max-width:1023px) { .up-decide { grid-template-columns:minmax(0,1fr); } }
+.up-list { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.up-row { display:flex; align-items:center; gap:8px; border-radius:12px; background:#F6F8FB; padding:6px 8px 6px 6px; min-width:0; }
+.up-row-cur { box-shadow:inset 0 0 0 2px var(--amber); background:#fff; }
+.up-row-done.up-row-cur { box-shadow:inset 0 0 0 2px var(--green); }
+.up-row-info { background:transparent; border:1.5px dashed var(--border); }
+.up-row-main { flex:1; min-width:0; display:flex; align-items:center; gap:10px; border:none; background:none; padding:0; font:inherit; text-align:left; cursor:pointer; color:var(--text); }
+.up-row .up-mbtn { flex-shrink:0; }
+.fc-chip.up-chip { min-width:30px; height:30px; border-radius:10px; font-size:13px; }
+.up-row-t { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
+.up-row-l { font-size:12px; font-weight:700; overflow-wrap:anywhere; }
+.up-row-r { font-size:12px; font-weight:600; color:var(--green); overflow-wrap:anywhere; }
+.up-pane { min-width:0; border:1.5px solid var(--border); border-radius:var(--radius); padding:12px 14px; outline:none; }
+.up-pane:focus-visible { box-shadow:0 0 0 3px var(--accent-light); }
+.up-pane-h { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+.up-pane-n { font-size:13px; font-weight:800; color:var(--text); }
+.up-pane-nav { margin-top:0; }
+.up-hint { font-size:12px; color:var(--text3); margin:0 0 8px; }
+.up-alldone { font-size:15px; font-weight:800; color:var(--green); padding:8px 0; }
+.up-pane .up-slot > .up-item { margin-bottom:0; }
 .up-nk summary { font-weight:700; color:var(--text); cursor:pointer; overflow-wrap:anywhere; }
 .up-nk-row { margin-top:6px; padding-top:6px; border-top:1px solid var(--border); overflow-wrap:anywhere; }
 @media (max-width:600px) {
@@ -6482,24 +6509,36 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   band.className='band up-band';band.id='upBand';
   band.innerHTML=`<div class="band-bg${fbg?.classList.contains('own')?' own':''}"></div><div class="band-inner"><div class="band-text">
       <div class="band-company">${e((typeof TENANT!=='undefined'&&TENANT?.display_name)||'')} · new statement</div>
-      <div class="band-title-row"><span class="band-title" id="upTitle">Check before saving</span><span class="band-period">${e(preview.source)}${e(how)}${preview.periodLabel?' · '+e(preview.periodLabel):''}</span></div>
+      <div class="band-title-row"><span class="band-title" id="upTitle">Check before saving</span><span class="band-period">${e(preview.source)}${preview.periodLabel?' · '+e(preview.periodLabel):''}</span></div>
       <div class="band-line"><span class="up-file">${e(preview.filename)}</span> · nothing is saved until you press Save</div></div>
     <div class="band-controls"><button type="button" class="band-act" data-act="cancel">Cancel upload</button></div></div>`;
   if(fbg?.style.backgroundImage)band.firstElementChild.style.backgroundImage=fbg.style.backgroundImage; // the company's own photo, as the frame band shows it
+  // D-7b (board Check2): the things to decide as a LIST on the left and the OPEN
+  // item in a pane on the right, one at a time. Every item is still drawn by
+  // today's drawers into its own slot (refresh() unchanged); layoutCheck() shows
+  // the open one, builds the list and moves on after a decision.
   ov.innerHTML=`<div class="fc-tiles up-tiles" id="upTiles"></div>
     <section class="fc-panel up-panel">
+    <div class="up-check">
+      <div class="up-h">Check before saving <span class="up-count" id="upCount"></span><span class="up-prog" id="upProg"></span></div>
+      <div id="upMism"></div>
+      ${items.length?`<div class="up-decide" id="upDecide"><div class="up-list" id="upList"></div>
+        <div class="up-pane" id="upPane" tabindex="-1">
+          <div class="up-pane-h"><span class="up-pane-n" id="upPaneN"></span><span class="up-mbtns up-pane-nav"><button type="button" class="up-mbtn" data-nav="prev">Previous</button><button type="button" class="up-mbtn" data-nav="next">Next</button></span></div>
+          <div class="up-hint" id="upHint" hidden>Enter = use the best match</div>
+          <div class="up-alldone" id="upAllDone" hidden>✓ All decided</div>
+          ${items.map((i,k)=>(i.kind==='odo'&&items.findIndex(x=>x.kind==='odo')===k?'<div id="upOdoAll"></div>':'')+`<div class="up-slot" data-slot="${a(i.id)}">${itemHtml(i)}</div>`).join('')}
+        </div></div>`:'<div class="up-note" id="upNothing">Nothing to check.</div>'}
+    </div>
     <div class="up-body">
       <div class="up-col">
         <div class="up-totals up-totals-${state}">${state==='ok'?'✓ ':state==='fail'?'⚠️ ':''}${e(tot.text||(state==='none'?'No printed total to check against':''))}</div>
         <div class="up-tie" id="upTie"></div>
         <div class="up-h">By month</div><div id="upMonths"></div>
-        ${preview.info.map(t=>`<div class="up-note">${e(t)}</div>`).join('')}
-        ${preview.notCounted.length?`<div class="up-h">Not counted</div>${preview.notCounted.map(t=>`<div class="up-line"><span>${e(t)}</span></div>`).join('')}`:''}
       </div>
       <div class="up-col">
-        <div class="up-h">Check before saving <span class="up-count" id="upCount"></span></div>
-        <div id="upMism"></div>
-        ${items.length?items.map((i,k)=>(i.kind==='odo'&&items.findIndex(x=>x.kind==='odo')===k?'<div id="upOdoAll"></div>':'')+itemHtml(i)).join(''):'<div class="up-note" id="upNothing">Nothing to check.</div>'}
+        ${preview.info.map(t=>`<div class="up-note">${e(t)}</div>`).join('')}
+        ${preview.notCounted.length?`<div class="up-h">Not counted</div>${preview.notCounted.map(t=>`<div class="up-line"><span>${e(t)}</span></div>`).join('')}`:''}
         <details class="up-all"><summary id="upAllSum"></summary><div id="upAll"></div></details>
       </div>
     </div>
@@ -6562,11 +6601,80 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       :`<div class="up-mbtns" style="margin-bottom:8px;"><button type="button" class="up-mbtn" data-act="oall">Exclude all ${nA} readings</button></div>`;
     $('#upWhy').textContent=s.why;
     const btn=$('#upSave');btn.textContent=`Save ${s.counts.fills} fill${s.counts.fills===1?'':'s'}`;btn.disabled=locked||!s.canSave;
+    layoutCheck(s); // D-7b
     return s;
   };
+  // D-7b: the list + the open item. Items to decide (match / plate / dup / odo /
+  // gap / sheet) get a number chip while open and a green ✓, their result and
+  // [Change] once decided; items with no choice (period: dated outside the
+  // month, blocks saving; nokm: the optional no-odometer box) are listed as
+  // information. cur = the item in the pane (null = "All decided").
+  const DECIDE=['sheet','gap','plate','match','dup','odo'];
+  const decideItems=items.filter(i=>DECIDE.includes(i.kind)),infoItems=items.filter(i=>!DECIDE.includes(i.kind));
+  let cur,wasOpen={};
+  const itemOpen=(i,s)=>i.kind==='match'?(s.matchStates[i.id]?.state==='open'||s.matchStates[i.id]?.blocked>0):i.kind==='dup'?s.dupStates[i.id]?.state==='open':i.kind==='odo'?s.odoStates[i.id]?.state==='open'
+    :i.kind==='gap'?choices[i.id]!==PREVIEW_GAP:i.kind==='plate'?!choices[i.id]:i.kind==='sheet'; // a chosen vehicle whose odometer still blocks is not decided yet
+  const itemLabel=i=>i.kind==='match'?`${i.typed||'no plate printed'}${i.fleet?' · fleet no '+i.fleet:''} · ${i.fills.length} fill${i.fills.length===1?'':'s'}`
+    :i.kind==='dup'?`Duplicate row · ${i.fills[0]?.date||''}`:i.kind==='odo'?`Odometer reading flagged · ${busOf(i.fill?.plateRead)}`:String(i.text||'');
+  const itemResult=(i,s)=>{
+    const owner=!!preview.match?.isOwner;
+    if(i.kind==='match'){const st=s.matchStates[i.id];return st.state==='skip'?'Excluded — not our vehicle':st.state==='new'?(owner?`New vehicle ${st.plate}`:`Keep as printed (${st.plate})`):busOf(st.plate);}
+    if(i.kind==='plate')return choices[i.id]===PREVIEW_SKIP?'Excluded — not our vehicle':String(choices[i.id]);
+    if(i.kind==='dup'){const n=i.fills.length;return s.dupStates[i.id].state==='both'?(n>2?`Counted all ${n}`:'Counted both'):'Counted once';}
+    if(i.kind==='odo'){const st=s.odoStates[i.id];return st.state==='excluded'?'Reading excluded':st.state==='corrected'?`Corrected to ${fmtKm(st.value)} km`:`Moved to ${busOf(st.plate)}`;}
+    if(i.kind==='gap')return'A statement in between is still to come';
+    return'';
+  };
+  const CALM=['Nothing new to save — everything in this file is already saved.','Nothing to save.','Every fill is excluded — nothing to save. Press Cancel.'];
+  const calm=why=>!!why&&(CALM.includes(why)||/^This file covers \d+ months?\. Saving Trojan files comes in a later update\.$/.test(why)); // a reason that is not a problem: grey, not red
+  const layoutCheck=s=>{
+    // plain dates at draw time (the core's strings stay as they are) and "Undo" → "Change" (Greg 30 Oct Q4 = A: the same handlers)
+    ov.querySelectorAll('[data-act="fundo"],[data-act="oundo"],[data-act="dundo"],[data-act="nundo"]').forEach(b=>{if(b.textContent==='Undo')b.textContent='Change';});
+    upPlainDates(ov.querySelector('.up-panel'));
+    $('#upWhy').classList.toggle('up-why-calm',calm(s.why));
+    const list=$('#upList');if(!list)return;
+    const open=new Set(decideItems.filter(i=>itemOpen(i,s)).map(i=>i.id));
+    // after a decision the pane moves on to the next open item ("All decided" when none is left)
+    if(cur===undefined)cur=decideItems.find(i=>open.has(i.id))?.id??(decideItems.length?null:infoItems[0]?.id??null);
+    else if(cur&&wasOpen[cur]&&!open.has(cur)&&decideItems.some(i=>i.id===cur)){
+      const k=decideItems.findIndex(i=>i.id===cur),order=[...decideItems.slice(k+1),...decideItems.slice(0,k)];
+      cur=order.find(i=>open.has(i.id))?.id??null;moved=true;
+    }
+    wasOpen=Object.fromEntries(decideItems.map(i=>[i.id,open.has(i.id)]));
+    let n=0;
+    list.innerHTML=decideItems.map(i=>{const isOpen=open.has(i.id),k=++n;
+      return`<div class="up-row${isOpen?'':' up-row-done'}${cur===i.id?' up-row-cur':''}"><button type="button" class="up-row-main" data-open="${a(i.id)}"${cur===i.id?' aria-current="true"':''}><span class="fc-chip up-chip${isOpen?'':' fc-ok'}">${isOpen?k:'✓'}</span><span class="up-row-t"><span class="up-row-l">${e(itemLabel(i))}</span>${isOpen?'':`<span class="up-row-r">${e(itemResult(i,s))}</span>`}</span></button>${isOpen||i.kind==='sheet'?'':`<button type="button" class="up-mbtn" data-change="${a(i.id)}">Change</button>`}</div>`;}).join('')+
+      infoItems.map(i=>`<div class="up-row up-row-info${cur===i.id?' up-row-cur':''}"><button type="button" class="up-row-main" data-open="${a(i.id)}"><span class="up-row-t"><span class="up-row-l">${e(String(i.text||''))}</span></span>${i.kind==='period'?'<span class="up-tag up-tag-off">Blocks saving</span>':'<span class="up-tag up-tag-opt">optional</span>'}</button></div>`).join('');
+    upPlainDates(list);
+    const done=decideItems.length-open.size;
+    $('#upProg').textContent=decideItems.length?`${done} of ${decideItems.length} decided`:'';
+    ov.querySelectorAll('#upPane .up-slot').forEach(sl=>sl.hidden=sl.dataset.slot!==cur);
+    const ci=items.find(i=>i.id===cur),di=decideItems.findIndex(i=>i.id===cur);
+    $('#upOdoAll')?.toggleAttribute('hidden',ci?.kind!=='odo');
+    $('#upPaneN').textContent=di>=0?`${di+1} of ${decideItems.length}`:'';
+    $('#upAllDone').hidden=!(cur===null&&decideItems.length);
+    $('#upHint').hidden=!bestBtn();
+    if(moved){moved=false;$('#upPane').focus({preventScroll:true});}
+  };
+  let moved=false;
+  // Enter = use the best match: only on an open match item with a one-tap candidate (res.oneTap) — the same button.
+  const bestBtn=()=>{const i=items.find(x=>x.id===cur);return i?.kind==='match'&&i.res?.oneTap&&!(i.id in choices&&choices[i.id]!==undefined)?ov.querySelector(`[data-slot="${cur}"] .up-mcand-best`):null;};
+  const show=id=>{cur=id;moved=true;refresh();};
+  ov.addEventListener('click',ev=>{
+    const el=ev.target?.closest?.('[data-open],[data-change],[data-nav]');if(!el)return;
+    if(el.dataset.open){show(el.dataset.open);return;}
+    if(el.dataset.nav){const k=decideItems.findIndex(i=>i.id===cur),L=decideItems.length;if(!L)return;
+      show(decideItems[el.dataset.nav==='next'?(k<0?0:(k+1)%L):(k<0?L-1:(k-1+L)%L)].id);return;}
+    // [Change] in the list = the item's own reopen action (the drawer's Change / Undo button, or clearing its choice list)
+    const id=el.dataset.change,slot=ov.querySelector(`[data-slot="${id}"]`);cur=id;moved=true;
+    const own=slot?.querySelector(`[data-act="mclear"][data-item="${id}"],[data-act="oundo"][data-item="${id}"],[data-act="dundo"][data-item="${id}"]`);
+    if(own){own.click();return;}
+    const sel=slot?.querySelector(`select[data-item="${id}"]`);if(sel){sel.value='';sel.dispatchEvent(new Event('change',{bubbles:true}));}
+  });
+  const onEnter=ev=>{if(ev.key!=='Enter'||!ov.isConnected||ev.target?.closest?.('input,select,textarea,button,summary,a,label'))return;const b=bestBtn();if(!b)return;ev.preventDefault();b.click();};
   // D-7a: closing also takes the page's band away and gives the frame back.
   const watch=new MutationObserver(()=>{if(!ov.classList.contains('active'))cancel();}); // left by switchDashTab = Cancel (D-7c: ask first)
-  const close=()=>{watch.disconnect();document.removeEventListener('keydown',onKey);ov.remove();band.remove();if(!document.getElementById('uploadPreview'))document.body.classList.remove('up-open');};
+  const close=()=>{watch.disconnect();document.removeEventListener('keydown',onKey);document.removeEventListener('keydown',onEnter);ov.remove();band.remove();if(!document.getElementById('uploadPreview'))document.body.classList.remove('up-open');};
   ov.__close=close;
   const cancel=()=>{if(locked)return;close();onCancel?.();};
   const onKey=ev=>{if(ev.key==='Escape')cancel();}; // as the pop-up did (D-7c: Escape does nothing on the page)
@@ -6642,10 +6750,20 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   if(fb)fb.after(band);else ov.before(band);
   document.body.classList.add('up-open');
   watch.observe(ov,{attributes:true,attributeFilter:['class']});
+  document.addEventListener('keydown',onEnter); // D-7b
   refresh();
   window.scrollTo(0,0);
-  $('#upSave').focus({preventScroll:true});
+  if(cur&&decideItems.length)$('#upPane').focus({preventScroll:true});else $('#upSave').focus({preventScroll:true}); // D-7b: the open item first, else Save
+  moved=false;
   return ov;
+}
+// D-7b: plain dates at draw time — every dd.mm.yyyy in the text under `root`
+// shows as "11 Mar 2028" (fmtTxDate). Only the drawn text changes; the
+// strings built by the core (buildUploadPreview, odometerFit …) stay as they are.
+function upPlainDates(root){
+  if(!root||typeof fmtTxDate!=='function')return;
+  const re=/\b\d{1,2}\.\d{1,2}\.\d{4}\b/g,w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  for(let n=w.nextNode();n;n=w.nextNode()){const t=n.nodeValue;if(/\d\.\d{1,2}\.\d{4}/.test(t))n.nodeValue=t.replace(re,m=>fmtTxDate(m));}
 }
 // D-7a: "Matched N of M fills" (board): M = every new fill in the file — the
 // fills sure of their vehicle plus the fills of the plate items (match /
