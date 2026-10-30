@@ -680,32 +680,29 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .account-email strong { color:var(--text); }
 .account-email-sub { font-size:11px; color:var(--text3); margin-top:3px; }
 .account-email-sub:empty { display:none; }
-/* CPK fuel fix B4: "Check before saving" upload preview — Change log modal
-   pattern; two columns on desktop, stacked full-screen at 600px and below */
-.up-overlay {
-  position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:10000;
-  display:flex; align-items:center; justify-content:center; padding:20px;
-}
-.up-card {
-  background:#fff; border-radius:16px; max-width:1000px; width:100%; max-height:92vh;
-  display:flex; flex-direction:column; box-shadow:0 24px 80px rgba(0,0,0,0.45); overflow:hidden;
-}
-.up-header { background:var(--accent); padding:16px 22px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-shrink:0; }
-.up-title { font-size:15px; font-weight:700; color:white; }
-.up-sub { font-size:12px; color:rgba(255,255,255,0.85); margin-top:3px; overflow-wrap:anywhere; }
-.up-close { background:rgba(255,255,255,0.2); border:none; border-radius:6px; color:white; font-size:18px; width:28px; height:28px; cursor:pointer; flex-shrink:0; line-height:1; }
-.up-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:20px; padding:18px 22px; overflow-y:auto; flex:1; min-height:0; align-content:start; align-items:start; }
+/* CPK fuel fix B4: "Check before saving" upload preview. D-7a: a PAGE in the
+   app frame (board Check2) — its own photo band, 5 boxes, then today's two
+   columns in one white panel with the footer stuck to the bottom of the
+   window; one column below 1024 px (the left menu takes the room) */
+body.up-open #emptyState, body.up-open #dashboard, body.up-open #band { display:none !important; } /* the page replaces them while open (the frame band keeps being drawn, hidden) */
+body.up-open .sm-item.active { background:transparent; color:#E6EDF6; font-weight:600; } /* Greg 30 Oct Q5 = A: no menu item lit while the page is open */
+body.up-open .sm-item.active:hover { background:rgba(141,184,240,0.12); color:#fff; }
+body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
+.up-band .band-line { overflow-wrap:anywhere; }
+.fc-tiles.up-tiles { display:flex; flex-wrap:wrap; } /* 5 in a row where they fit; numbers never split: a box too narrow for its number takes a row of its own */
+.up-tile { flex:1 1 130px; min-width:max-content; cursor:default; }
+@media (max-width:1023px) { .up-tiles .fc-tile { padding:12px; gap:4px; } .up-tiles .fc-tile-v { font-size:20px; } } /* the phone's box rule (as the vehicle page below 1024): two boxes a row on narrow screens */
+.up-tile .fc-tile-v { white-space:nowrap; }
+.up-tile .fc-tile-v.up-np { color:var(--text3); }
+.fc-panel.up-panel { padding:0; } /* its body and footer carry the padding (also on a phone) */
+.up-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:20px; padding:18px 22px; align-content:start; align-items:start; }
+@media (max-width:1023px) { .up-body { grid-template-columns:minmax(0,1fr); gap:4px; } }
 .up-col { min-width:0; }
 .up-totals { border-radius:10px; padding:10px 12px; font-size:13px; font-weight:700; margin-bottom:12px; overflow-wrap:anywhere; }
 .up-totals-ok { background:#EBFBEE; color:#2B8A3E; border:1.5px solid #B2F2BB; }
 .up-totals-fail { background:#FFF5F5; color:#C92A2A; border:1.5px solid #FFA8A8; }
 .up-totals-none { background:var(--surface2); color:var(--text2); border:1.5px solid var(--border); }
-/* Numbers never split: 2 x 2 boxes, each number on one line; a box too narrow for its number takes the whole row instead */
-.up-stats { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
-.up-stat { flex:1 1 calc(50% - 4px); min-width:max-content; background:var(--surface2); border-radius:8px; padding:8px 10px; }
-.up-stat-n { font-size:15px; font-weight:700; color:var(--text); white-space:nowrap; }
 .up-nw { white-space:nowrap; }
-.up-stat-l { font-size:10px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
 .up-h { font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.6px; margin:12px 0 6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .up-count { background:var(--amber-light); color:var(--text); border:1px solid var(--amber-border); border-radius:10px; padding:1px 8px; font-size:11px; text-transform:none; letter-spacing:0; }
 .up-count-done { background:#EBFBEE; border-color:#B2F2BB; color:#2B8A3E; }
@@ -727,7 +724,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-fill { display:grid; grid-template-columns:82px minmax(0,1fr) auto auto; gap:8px; font-size:11px; padding:5px 0; border-bottom:1px solid var(--border); color:var(--text2); }
 .up-fill span { min-width:0; overflow-wrap:anywhere; }
 .up-fill span:nth-child(n+3), .up-fill span:first-child { white-space:nowrap; overflow-wrap:normal; }
-.up-footer { padding:12px 22px; border-top:1px solid var(--border); display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap; }
+.up-footer { padding:12px 22px; border-top:1px solid var(--border); display:flex; align-items:center; gap:10px; flex-shrink:0; flex-wrap:wrap; position:sticky; bottom:0; z-index:2; background:#fff; border-radius:0 0 var(--radius) var(--radius); } /* D-7a: stays in view at the bottom of the window, as the pop-up's footer did */
 .up-why { flex:1; min-width:0; font-size:12px; color:#C92A2A; overflow-wrap:anywhere; }
 .up-btn { padding:9px 18px; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:700; cursor:pointer; }
 .up-cancel { background:transparent; border:1.5px solid #CED4DA; color:#495057; }
@@ -764,9 +761,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .up-nk summary { font-weight:700; color:var(--text); cursor:pointer; overflow-wrap:anywhere; }
 .up-nk-row { margin-top:6px; padding-top:6px; border-top:1px solid var(--border); overflow-wrap:anywhere; }
 @media (max-width:600px) {
-  .up-overlay { padding:0; }
-  .up-card { max-width:none; max-height:none; height:100%; border-radius:0; }
-  .up-header, .up-footer { padding-left:14px; padding-right:14px; }
+  .up-footer { padding-left:14px; padding-right:14px; }
   .up-body { grid-template-columns:minmax(0,1fr); gap:4px; padding:14px; }
   .up-fill { grid-template-columns:minmax(0,1fr) auto; }
   .up-why { flex-basis:100%; }
@@ -6475,17 +6470,28 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${preview.match?.isOwner?`<option value="${a(PREVIEW_SKIP)}">Exclude fill (not our vehicle)</option>`:''}${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
     </div>`;
   };
+  // D-7a: a PAGE in the app frame (board Check2), no longer a pop-up. Still a
+  // created element with id "uploadPreview" + __close (callers close it by id).
+  // It is a tab panel of its own in #mainContent, so the dashboard draw never
+  // touches it and ANY switchDashTab (menu, Back, an address, a link) takes its
+  // "active" away — that counts as Cancel (nothing saved; asking first is D-7c).
   const ov=document.createElement('div');
-  ov.id='uploadPreview';ov.className='up-overlay';
-  ov.innerHTML=`<div class="up-card" role="dialog" aria-modal="true" aria-labelledby="upTitle">
-    <div class="up-header"><div style="min-width:0;"><div class="up-title" id="upTitle">Check before saving</div>
-      <div class="up-sub">${e(preview.filename)} · ${e(preview.source)}${e(how)}${preview.periodLabel?' · '+e(preview.periodLabel):''}</div></div>
-      <button class="up-close" type="button" data-act="cancel" aria-label="Cancel">×</button></div>
+  ov.id='uploadPreview';ov.className='tab-panel active up-page';ov.setAttribute('role','region');ov.setAttribute('aria-labelledby','upTitle');
+  // Its own photo band in place of the frame's (hidden while open): the board's words; the file name escaped.
+  const fbg=document.getElementById('bandBg'),band=document.createElement('div');
+  band.className='band up-band';band.id='upBand';
+  band.innerHTML=`<div class="band-bg${fbg?.classList.contains('own')?' own':''}"></div><div class="band-inner"><div class="band-text">
+      <div class="band-company">${e((typeof TENANT!=='undefined'&&TENANT?.display_name)||'')} · new statement</div>
+      <div class="band-title-row"><span class="band-title" id="upTitle">Check before saving</span><span class="band-period">${e(preview.source)}${e(how)}${preview.periodLabel?' · '+e(preview.periodLabel):''}</span></div>
+      <div class="band-line"><span class="up-file">${e(preview.filename)}</span> · nothing is saved until you press Save</div></div>
+    <div class="band-controls"><button type="button" class="band-act" data-act="cancel">Cancel upload</button></div></div>`;
+  if(fbg?.style.backgroundImage)band.firstElementChild.style.backgroundImage=fbg.style.backgroundImage; // the company's own photo, as the frame band shows it
+  ov.innerHTML=`<div class="fc-tiles up-tiles" id="upTiles"></div>
+    <section class="fc-panel up-panel">
     <div class="up-body">
       <div class="up-col">
         <div class="up-totals up-totals-${state}">${state==='ok'?'✓ ':state==='fail'?'⚠️ ':''}${e(tot.text||(state==='none'?'No printed total to check against':''))}</div>
         <div class="up-tie" id="upTie"></div>
-        <div class="up-stats" id="upStats"></div>
         <div class="up-h">By month</div><div id="upMonths"></div>
         ${preview.info.map(t=>`<div class="up-note">${e(t)}</div>`).join('')}
         ${preview.notCounted.length?`<div class="up-h">Not counted</div>${preview.notCounted.map(t=>`<div class="up-line"><span>${e(t)}</span></div>`).join('')}`:''}
@@ -6500,12 +6506,14 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     <div class="up-footer"><div class="up-why" id="upWhy" role="status"></div>
       <button class="up-btn up-cancel" type="button" data-act="cancel">Cancel</button>
       <button class="up-btn up-save" type="button" id="upSave" data-act="save"></button></div>
-  </div>`;
+    </section>`;
   const $=s=>ov.querySelector(s);
   const refresh=()=>{
     const s=previewSummary(preview,choices);
-    $('#upStats').innerHTML=[[s.counts.fills,'Fills'],[fmtLitres(s.counts.litres),'Litres'],[fmtRand(s.counts.amount),'Rand'],[s.counts.vehicles,'Vehicles']]
-      .map(([n,l])=>`<div class="up-stat"><div class="up-stat-n">${e(n)}</div><div class="up-stat-l">${l}</div></div>`).join('');
+    // D-7a: the board's 5 boxes (display only, from previewSummary and the statement's printed total).
+    const mt=upMatched(preview,s),st=upStatementTotal(preview);
+    $('#upTiles').innerHTML=[['Matched',`${mt.n} of ${mt.m}`,'fills'],['Amount',fmtRand(s.counts.amount),''],['Litres',fmtLitres(s.counts.litres),''],['Vehicles',String(s.counts.vehicles),''],['Statement total',st==null?'Not printed':fmtRand(st),'']]
+      .map(([l,v,sub])=>`<div class="fc-tile up-tile"><span class="fc-tile-l">${l}</span><span class="fc-tile-v cpk-num${v==='Not printed'?' up-np':''}">${e(v)}</span>${sub?`<span class="fc-tile-s">${sub}</span>`:''}</div>`).join('');
     $('#upMonths').innerHTML=s.months.length?s.months.map(m=>`<div class="up-line"><span>${e(m.label)}</span><span>${m.fills} fill${m.fills===1?'':'s'} · ${e(fmtRand(m.amount))}</span></div>`).join(''):'<div class="up-note">No fills.</div>';
     // Plates that don't match their SUBTOTAL — redone live from the plate choices.
     $('#upMism').innerHTML=s.mismatches.map(m=>`<div class="up-item up-item-off"><div class="up-item-why">${e(m)} doesn't match the statement<span class="up-tag up-tag-off">Blocks saving</span></div></div>`).join('');
@@ -6556,10 +6564,13 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const btn=$('#upSave');btn.textContent=`Save ${s.counts.fills} fill${s.counts.fills===1?'':'s'}`;btn.disabled=locked||!s.canSave;
     return s;
   };
-  const close=()=>{document.removeEventListener('keydown',onKey);ov.remove();};
+  // D-7a: closing also takes the page's band away and gives the frame back.
+  const watch=new MutationObserver(()=>{if(!ov.classList.contains('active'))cancel();}); // left by switchDashTab = Cancel (D-7c: ask first)
+  const close=()=>{watch.disconnect();document.removeEventListener('keydown',onKey);ov.remove();band.remove();if(!document.getElementById('uploadPreview'))document.body.classList.remove('up-open');};
   ov.__close=close;
   const cancel=()=>{if(locked)return;close();onCancel?.();};
-  const onKey=ev=>{if(ev.key==='Escape')cancel();};
+  const onKey=ev=>{if(ev.key==='Escape')cancel();}; // as the pop-up did (D-7c: Escape does nothing on the page)
+  band.addEventListener('click',ev=>{if(ev.target?.closest?.('[data-act="cancel"]'))cancel();}); // Cancel upload = today's Cancel
   ov.addEventListener('change',ev=>{
     // A picked sheet: the caller reads that sheet and draws a new preview (this one is replaced).
     if(ev.target?.dataset?.sheet){if(ev.target.value&&onSheet)onSheet(ev.target.value);return;}
@@ -6625,11 +6636,27 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     if(k)drafts[k]=ev.target.value;
   });
   document.addEventListener('keydown',onKey);
-  document.body.appendChild(ov);
+  // D-7a: mounted in the frame — the page in #mainContent, its band where the frame band is.
+  const main=document.getElementById('mainContent'),fb=document.getElementById('band');
+  (main||document.body).appendChild(ov);
+  if(fb)fb.after(band);else ov.before(band);
+  document.body.classList.add('up-open');
+  watch.observe(ov,{attributes:true,attributeFilter:['class']});
   refresh();
-  $('#upSave').focus();
+  window.scrollTo(0,0);
+  $('#upSave').focus({preventScroll:true});
   return ov;
 }
+// D-7a: "Matched N of M fills" (board): M = every new fill in the file — the
+// fills sure of their vehicle plus the fills of the plate items (match /
+// plate); N = the fills Save would save now (previewSummary's count, the
+// "Save N fills" number). Display only.
+function upMatched(preview,s){
+  const m=(preview.fills||[]).length+(preview.items||[]).filter(i=>i.kind==='match'||i.kind==='plate').reduce((t,i)=>t+(i.fills||(i.fill?[i.fill]:[])).length,0);
+  return{n:s.counts.fills,m};
+}
+// D-7a: the statement's printed total (Engen Schedule Total, Freight Pivot grand total) — null = none printed.
+function upStatementTotal(preview){return preview.tie&&isFinite(Number(preview.tie.statement))?Number(preview.tie.statement):null;}
 
 // CPK fuel fix B3: the one "check and save" end of an Engen PDF read.
 //   fills         [{date,plateRead,odometer,litres,amount,merchant,isCompetitor,txnNo,source}]
