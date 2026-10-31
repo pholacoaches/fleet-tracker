@@ -917,6 +917,12 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fc-tile-v.warn { color:var(--amber); }
 .fc-tile-v.ok { color:var(--green); }
 .fc-tile-s { font-size:13px; font-weight:600; color:var(--text3); }
+/* D-8b (shared tile rule): a big number never runs past its tile edge and never splits from its unit — the
+   number stays on one line and shrinks with the tile (13% of the tile's inner width, never above 28px: wide
+   tiles, e.g. the Overview at 1440, keep 28px). Not the Check before saving boxes (.up-tiles: own content-sized rule). */
+.fc-tiles:not(.up-tiles) > .fc-tile { container-type:inline-size; }
+.fc-tiles:not(.up-tiles) .fc-tile-v { white-space:nowrap; font-size:min(28px,13cqi); }
+@media (max-width:1023px) { .fc-tiles:not(.up-tiles) { grid-template-columns:repeat(2,minmax(0,1fr)); } } /* 2 × 2 below 1024, as the vehicle page's boxes: four in a row left ~80 px per tile at 768 */
 #ovTiles .ov-open, #perfTiles .ov-open { margin-top:auto; } /* D-4b: "Open …" at the foot of each Overview tile, level across the row (D-8a: "See fills →" on Performance) */
 /* D-4c: the Overview rows (board "Overview — FINAL"): A = Needs attention | Fuel in
    cost per km, C = Highest cost per km | Fuel by supplier; the tile gap between columns */
@@ -964,21 +970,41 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .ov-sup-h .pa-main { font-size:14px; font-weight:800; color:var(--text); }
 .ov-sup-row .pa-sub, .ov-sup-total { font-size:12px; font-weight:600; color:var(--text2); overflow-wrap:break-word; }
 .ov-sup-total { padding-top:8px; font-weight:700; color:var(--text); }
-/* D-8a PERFORMANCE (board TabPerf2): the Fuel checks tiles, Highest spend rows (the Overview's row button),
-   the 12-month line on the Overview chart frame (axis + grid lines + 12 month columns), the comparison table */
-.perf-hi { display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; column-gap:12px; }
-.perf-hi .badge { margin-left:8px; vertical-align:1px; }
-.perf-hi-t { min-width:0; }
-.perf-hi .pa-sub { display:block; font-size:12px; font-weight:600; color:var(--text3); }
-.perf-c12 { grid-template-columns:repeat(12,minmax(0,1fr)); column-gap:0; }
-.perf-svg { position:absolute; left:0; top:0; width:100%; height:160px; overflow:visible; pointer-events:none; }
-.perf-seg { fill:none; stroke:var(--accent); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
-.perf-dot { fill:none; stroke:var(--accent); stroke-width:8; stroke-linecap:round; vector-effect:non-scaling-stroke; }
-.perf-ns { display:block; font-size:11px; font-weight:600; color:var(--text3); }
-.perf-chg { margin-left:6px; font-size:12px; }
+/* D-8a / D-8b PERFORMANCE (board TabPerf2): the Fuel checks tiles; Highest spend (the Overview's row: rank ·
+   vehicle · bar · amount) beside the 12-month bars (1 : 1.3, stacked on narrower screens); the comparison table */
+.perf-row { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }
+@media (max-width:1149px) { .perf-row { grid-template-columns:minmax(0,1fr); } } /* measured (perfpage probe): from 1150 px no vehicle name wraps that does not wrap at 1440 */
+.perf-top .badge { margin-left:8px; vertical-align:1px; }
+.perf-top .pa-sub { display:block; margin-top:2px; font-size:12px; font-weight:600; color:var(--text3); }
+.ov-hfill.perf-fill { background:var(--accent); }
+.perf-bars { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); column-gap:6px; padding-top:6px; }
+.perf-bg { min-width:0; }
+.perf-bp { height:170px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px; border-bottom:1px solid #EEF2F7; }
+.perf-bv { font-size:11px; font-weight:700; color:var(--text2); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.perf-b { display:block; width:min(28px,70%); border-radius:4px 4px 0 0; background:var(--strip-border); }
+.perf-b.perf-b-on { background:var(--accent); }
+.perf-bm { padding-top:6px; text-align:center; font-size:12px; font-weight:600; color:var(--text2); }
+.perf-bm-ns { display:block; color:var(--text3); }
 .perf-cmp th.vtd-num { text-align:right; } /* the month headings over their right-aligned figures */
 .perf-lines { padding-top:12px; font-size:13px; font-weight:600; color:var(--text2); overflow-wrap:break-word; }
 .perf-lines p { margin:0 0 4px; }
+.perf-lines:empty { display:none; }
+/* D-8b the comparison as a two-line list per row (the row + this month, then the two changes) where the six-column
+   table does not fit: phones and up to 860 px (measured: the table fits from 850 px; 861 = the vehicle page's table width) */
+@media (max-width:860px) {
+  #compareContent .vehicles-table-wrap { overflow-x:visible; }
+  #compareContent table { border:none; box-shadow:none; background:none; }
+  #compareContent table, #compareContent tbody { display:block; width:100%; }
+  #compareContent thead { display:none; }
+  #compareContent tr { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"lab cur" "pc lc"; column-gap:10px; row-gap:4px; padding:10px 0; border-bottom:1px solid #EEF2F7; }
+  #compareContent td { display:block; padding:0; border:none; min-width:min-content; overflow-wrap:break-word; }
+  #compareContent td:nth-child(1) { grid-area:lab; }
+  #compareContent td:nth-child(2) { grid-area:cur; font-weight:700; }
+  #compareContent td:nth-child(3), #compareContent td:nth-child(4) { display:none; }
+  #compareContent td:nth-child(5) { grid-area:pc; text-align:left; }
+  #compareContent td:nth-child(6) { grid-area:lc; }
+  #compareContent td[data-label]::before { content:attr(data-label) " "; color:var(--text3); font-weight:600; }
+}
 .fc-panel { background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:0 22px 14px; margin-bottom:18px; }
 .fc-head { display:flex; align-items:baseline; justify-content:space-between; gap:20px; padding:18px 0 6px; flex-wrap:wrap; }
 .fc-title { font-size:18px; font-weight:800; color:var(--text); }
@@ -1673,7 +1699,8 @@ input[type=file] { display: none; }
   .fc-tiles { grid-template-columns:1fr 1fr; gap:10px; }
   .fc-tile { padding:12px; gap:4px; }
   .fc-tile-v { font-size:20px; }
-  #ovTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-4b: an Overview tile = label · number · ONE line (status, else the first row) */
+  .fc-tiles:not(.up-tiles) .fc-tile-v { font-size:min(20px,18cqi); } /* D-8b: the phone forms are shorter (rounded, no cents) — 18% keeps 20px on today's phones */
+  #ovTiles .fc-tile-s:not(.ov-one), #perfTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-4b: an Overview tile = label · number · ONE line (status, else the first row); D-8b: Performance the same */
   /* D-4c: one column on a phone, same order; a Highest cost per km row = rank · vehicle · rate, the bar under it */
   .ov-row-a, .ov-row-b, .ov-row-c { grid-template-columns:minmax(0,1fr); }
   /* D-4d: the 6-month chart on a phone: narrower bars, the label in two lines (month / value) */
@@ -2131,19 +2158,21 @@ body.role-write [data-role="readonly"] { display: none !important; }
       </section>
     </div>
 
-    <!-- TAB: PERFORMANCE (design build D-8a, board TabPerf2): four tiles, Highest
-         spend (top 6), Fuel spend · last 12 months, Period comparison — white
-         panels; renderPerformance + renderComparison draw them. -->
+    <!-- TAB: PERFORMANCE (design build D-8a / D-8b, board TabPerf2): four tiles;
+         Highest spend (top 6) beside Fuel spend · last 12 months; Period comparison
+         — white panels; renderPerformance + renderComparison draw them. -->
     <div class="tab-panel" id="tab-performance">
       <div class="fc-tiles" id="perfTiles"></div>
-      <section class="fc-panel" id="perfTopPanel">
-        <div class="fc-head"><span class="fc-title">Highest spend</span><span class="fc-note">Fills without km included</span></div>
-        <div id="perfTop"></div>
-      </section>
-      <section class="fc-panel" id="perfChartPanel">
-        <div class="fc-head"><span class="fc-title">Fuel spend · last 12 months</span></div>
-        <div id="perfChart"></div>
-      </section>
+      <div class="ov-row perf-row">
+        <section class="fc-panel" id="perfTopPanel">
+          <div class="fc-head"><span class="fc-title">Highest spend</span><span class="fc-note">Fills without km included</span></div>
+          <div class="perf-top" id="perfTop"></div>
+        </section>
+        <section class="fc-panel" id="perfChartPanel">
+          <div class="fc-head"><span class="fc-title">Fuel spend · last 12 months</span><span class="fc-note">R thousands</span></div>
+          <div id="perfChart"></div>
+        </section>
+      </div>
       <section class="fc-panel" id="compareSection">
         <div class="fc-head"><span class="fc-title">Period comparison</span></div>
         <div id="compareContent"></div>
@@ -3647,6 +3676,7 @@ function renderBand(){
   let period='';
   if(t!=='reports'){ // Reports: the period is picked in Set up (decided)
     if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
+    else if(t==='performance'&&perfScope==='all'&&hasRep)period='All time'; // D-8b: Performance's own All time, as Cost per km's
     else if(hasRep&&rep)period=fmtPeriod(rep.scheduleDate)||'';
     else if(readingsOnly)period='Driver readings';
   }
@@ -3655,7 +3685,7 @@ function renderBand(){
   // with (no numbers); Cost per km's All time keeps "all periods"; readings-only
   // mode keeps its own line (_bandLine).
   const vsLine=hasRep&&rep?bandVsLine(reportPeriod(rep)):'';
-  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:vsLine /* D-8a: Month — the months the figures are compared with, as Overview */,vehicles:vehBandLine(),drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
+  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:hasRep&&perfScope==='all'?'Fuel · all periods':vsLine /* D-8a: Month — the months the figures are compared with, as Overview; D-8b: All time, as Cost per km */,vehicles:vehBandLine(),drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
     fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`,
     vehicle:t==='vehicle'?vpBandLine():''}; // D-6a: the make (board VehPage3)
   set('bandLine',lines[t]||'');
@@ -3663,10 +3693,10 @@ function renderBand(){
   // All time = the CPK page's Overall scope; no other page has an all-time view yet.
   const sw=document.getElementById('periodSwitch');
   if(sw){
-    const allOn=t==='cpk'&&hasRep,cur=(t==='cpk'&&cpkScope==='overall')?'all':'month';
+    const allOn=(t==='cpk'||t==='performance')&&hasRep,cur=(t==='cpk'&&cpkScope==='overall')||(t==='performance'&&perfScope==='all')?'all':'month'; // D-8b: + Performance
     sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
     sw.classList.toggle('hidden',!hasRep||t==='reports'||t==='fuelchecks'||t==='vehicle'); // D-2: the page follows the month picker only (D-6a: the vehicle page too)
-    sw.classList.toggle('ps-cpk',t==='cpk'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time)
+    sw.classList.toggle('ps-cpk',t==='cpk'||t==='performance'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time); D-8b: + Performance
   }
   document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
   document.querySelector('.band-more-wrap')?.classList.toggle('hidden',t==='vehicle'); // D-6c (decided A): no band ⋯ (Export CSV / Edit all dates / Print) on the vehicle page only
@@ -3712,6 +3742,7 @@ function setBandPeriod(k){
     if(k==='month'&&cpkScope!=='period')setCpkScope('period');
     else if(k==='all'&&cpkScope!=='overall')setCpkScope('overall');
   }
+  else if(currentDashTab==='performance'&&(k==='month'||k==='all')&&perfScope!==k)setPerfScope(k); // D-8b: Performance's own scope
   renderBand();
 }
 // Avatar initials + the menu's who-line (role/name arrive with loadMyProfile)
@@ -8156,38 +8187,39 @@ async function restoreDeleted(table,id){
 function renderComparison(){
   const el=document.getElementById('compareContent');
   if(!el)return; // D-8a: the two old cards (litres\u00A0L · vehicles, then ▲/▼ vs the previous UPLOAD with no\u00A0guard against R0) became one table.
-  // One table — this month · vs the calendar previous month · vs the same month a year earlier (by period, never
-  // the previous upload); each "vs" cell = that month's value + the change, "—" when that month is not loaded or
-  // a value is missing / 0 (monthCompareRows' rule). Then the vehicles new / not seen vs the previous calendar
-  // month, from display copies (one vehicle across a plate change).
+  // D-8b (board TabPerf2): one table — the month shown · the calendar previous month · the same month a year
+  // earlier · vs each of those two (by period, never the previous upload). A change = monthCompareRows' rule: "—"
+  // when that month is not loaded or either value is missing / 0. Under it, ONLY when a vehicle came or went vs
+  // the previous calendar month (display copies, one vehicle across a plate change): "New this month: …" /
+  // "Not seen this month: …"; that month not loaded → "<Month Year> not uploaded". All time: nothing to compare.
   const rep=state.reports.length?state.reports[activeReportIndex]:null;
   if(!rep||!currentReport||currentReport.virtual){el.innerHTML='<p class="fc-note">No fuel statements yet.</p>';return;}
+  if(perfScope==='all'){el.innerHTML='<p class="fc-note">Pick a month to compare.</p>';return;}
   const month=reportPeriod(rep),o=perfOtherMonths(month),e=escapeHtml;
   if(!o){el.innerHTML='<p class="fc-note">This statement has no month, so it cannot be compared.</p>';return;}
   const found=p=>state.reports.find(x=>reportPeriod(x)===p)||null,fig=p=>monthFuelFigures(p);
-  const cur=fig(month)||{litres:0,fills:0,ppl:null};
+  const short=p=>{const[m,y]=p.split('.');return`${MONTHS_SHORT[+m-1]} ${y}`;},H=[month,o.prev,o.lastYear].map(short);
   const rows=[
-    ['Fuel spend',currentReport.vehicles.reduce((s,v)=>s+v.totalAmount,0),monthFuelSpend,x=>fmtTotalR(x)],
-    ['Litres',cur.litres,p=>fig(p)?.litres,x=>ovLitres(x)],
-    ['Fills',cur.fills,p=>fig(p)?.fills,x=>String(x)],
-    ['Price per litre',cur.ppl,p=>fig(p)?.ppl,x=>'R'+x.toFixed(2)],
-    ['Vehicles',currentReport.vehicles.length,p=>{const x=found(p);return x?(reportView(x).vehicles||[]).length:null;},x=>String(x)]];
-  const vs=(c,valueOf,p,fmt)=>{
-    const v=valueOf(p);if(!(c>0)||!(v>0))return'—';
-    const pct=(c-v)/v*100,t=Math.abs(pct).toFixed(1);
-    return`${fmt(v)}<span class="perf-chg fc-note">${t==='0.0'?'no change':`${pct>0?'↑':'↓'} ${t}%`}</span>`;
-  };
-  const body=rows.map(([label,c,valueOf,fmt])=>`<tr><td><strong>${e(label)}</strong></td><td class="vtd-num">${c==null?'—':fmt(c)}</td><td class="vtd-num">${vs(c,valueOf,o.prev,fmt)}</td><td class="vtd-num">${vs(c,valueOf,o.lastYear,fmt)}</td></tr>`).join('');
+    ['Fuel spend',monthFuelSpend,x=>fmtTotalR(x)],
+    ['Litres',p=>fig(p)?.litres,x=>ovLitres(x)],
+    ['Fills',p=>fig(p)?.fills,x=>String(x)],
+    ['Average litres per fill',p=>{const f=fig(p);return f&&f.fills>0?f.litres/f.fills:null;},x=>Math.round(x)+' L'],
+    ['Average price per litre',p=>fig(p)?.ppl,x=>'R'+x.toFixed(2)]];
+  const chg=(c,v)=>{if(!(c>0)||!(v>0))return'—';const pct=(c-v)/v*100,t=Math.abs(pct).toFixed(1);return t==='0.0'?'no change':`${pct>0?'↑':'↓'} ${t}%`;};
+  const body=rows.map(([label,valueOf,fmt])=>{
+    const[c,pv,lv]=[month,o.prev,o.lastYear].map(valueOf),cell=v=>v==null?'—':fmt(v);
+    return`<tr><td><strong>${e(label)}</strong></td><td class="vtd-num">${cell(c)}</td><td class="vtd-num">${cell(pv)}</td><td class="vtd-num">${cell(lv)}</td><td class="vtd-num" data-label="${escAttr('vs '+H[1])}">${chg(c,pv)}</td><td class="vtd-num" data-label="${escAttr('vs '+H[2])}">${chg(c,lv)}</td></tr>`;
+  }).join('');
   const prevRep=found(o.prev);
-  let lines;
+  let lines='';
   if(!prevRep)lines=`<p class="fc-note">${e(monthLabel(o.prev))} not uploaded</p>`;
   else{
     const key=p=>plateKey(canonPlate(p)),now=new Map(currentReport.vehicles.map(v=>[key(v.plate),v.plate])),before=new Map((reportView(prevRep).vehicles||[]).map(v=>[key(v.plate),v.plate]));
     const names=(a,b)=>[...a].filter(([k])=>!b.has(k)).map(([,p])=>vehicleLabel(p)).sort((x,y)=>x.localeCompare(y));
     const added=names(now,before),gone=names(before,now);
-    lines=`<p>New this month: ${added.length?e(added.join(', ')):'none'}</p><p>Not seen this month: ${gone.length?e(gone.join(', ')):'none'}</p>`;
+    lines=(added.length?`<p>New this month: ${e(added.join(', '))}</p>`:'')+(gone.length?`<p>Not seen this month: ${e(gone.join(', '))}</p>`:'');
   }
-  el.innerHTML=`<div class="vehicles-table-wrap"><table class="vehicles-table perf-cmp"><thead><tr><th></th><th class="vtd-num">${e(monthLabel(month))}</th><th class="vtd-num">vs ${e(monthLabel(o.prev))}</th><th class="vtd-num">vs ${e(monthLabel(o.lastYear))}</th></tr></thead><tbody>${body}</tbody></table></div><div class="perf-lines">${lines}</div>`;
+  el.innerHTML=`<div class="vehicles-table-wrap"><table class="vehicles-table perf-cmp"><thead><tr><th></th>${H.map(h=>`<th class="vtd-num">${e(h)}</th>`).join('')}<th class="vtd-num">vs ${e(H[1])}</th><th class="vtd-num">vs ${e(H[2])}</th></tr></thead><tbody>${body}</tbody></table></div><div class="perf-lines">${lines}</div>`;
 }
 // D-8a PERFORMANCE (board TabPerf2, Greg 31 Oct). The month shown = reportPeriod(state.reports[activeReportIndex]);
 // every other month is found by PERIOD — the calendar previous month and the same month a year earlier, never
@@ -8207,14 +8239,27 @@ function perfOtherMonths(period){
   const pad=n=>String(n).padStart(2,'0');
   return{prev:m===1?`12.${y-1}`:`${pad(m-1)}.${y}`,lastYear:`${pad(m)}.${y-1}`};
 }
-// A tile in the Overview tile's markup (label · number · grey rows). Only Fuel spend is a button — "See fills →"
-// opens the Vehicles list; the other three are plain tiles. value is markup (fmtTotalR / ovLitres); the rest escaped.
+// D-8b: the Performance page's own period — 'month' (the month picker) | 'all' (every loaded month). Kept while
+// switching pages and months, back to Month on a reload — as Cost per km's cpkScope (never shared with it).
+let perfScope='month';
+function setPerfScope(s){perfScope=s;renderPerformance(currentReport);renderComparison();renderBand();}
+// A tile in the Overview tile's markup (label · number · grey rows; the first row = the one a phone shows, .ov-one).
+// Only Fuel spend is a button — "See fills →" opens the Vehicles list; the other three are plain tiles.
+// value is markup (fmtTotalR / ovLitres); the rest escaped.
 function perfTile(id,label,value,rows,link){
-  const e=escapeHtml,inner=`<span class="fc-tile-l">${e(label)}</span><span class="fc-tile-v cpk-num">${value}</span>`+rows.filter(Boolean).map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('');
+  const e=escapeHtml,inner=`<span class="fc-tile-l">${e(label)}</span><span class="fc-tile-v cpk-num">${value}</span>`+rows.filter(Boolean).map((s,i)=>`<span class="fc-tile-s${i===0?' ov-one':''}">${e(s)}</span>`).join('');
   return link?`<button type="button" class="fc-tile" id="${id}" onclick="menuGo('vehicles')">${inner}<span class="fc-tile-s ov-open"><span class="cpk-why">${e(link)}</span></span></button>`:`<div class="fc-tile cpk-tile" id="${id}">${inner}</div>`;
 }
-// The four tiles + Highest spend + the 12-month line, on every dashboard draw (renderDashboard, where the old
-// cards / bars / trend charts were). r = currentReport (the display copy); readings-only mode = "—" and grey lines.
+// D-8b: every loaded month once (the first report of each period — the one monthFuelSpend / monthFuelFigures find).
+function perfMonths(){const seen=new Set();return state.reports.filter(x=>{const p=reportPeriod(x);if(seen.has(p))return false;seen.add(p);return true;});}
+// D-8b: the newest loaded month (by calendar, not by upload order) — the All time chart ends there.
+function perfNewestPeriod(){
+  const key=p=>{const[m,y]=String(p).split('.').map(Number);return m&&y?y*100+m:-1;};
+  return perfMonths().map(reportPeriod).reduce((a,p)=>key(p)>key(a)?p:a,'');
+}
+const perfFillsN=v=>(v.transactions||[]).filter(t=>t&&!t.driverSubmission).length; // statement fills of one vehicle
+// The four tiles + Highest spend + the 12 bars, on every dashboard draw (renderDashboard, where the old cards /
+// bars / trend charts were). r = currentReport (the display copy); readings-only mode = "—" and grey lines.
 function renderPerformance(r){
   const rep=r&&!r.virtual&&state.reports.length?state.reports[activeReportIndex]:null,month=rep?reportPeriod(rep):'';
   const set=(id,h)=>{const el=document.getElementById(id);if(el)el.innerHTML=h;},none='<p class="fc-note">No fuel statements yet.</p>';
@@ -8222,50 +8267,54 @@ function renderPerformance(r){
     set('perfTiles',perfTile('perfTileSpend','Fuel spend','—',[],'See fills →')+perfTile('perfTileLitres','Litres','—',[])+perfTile('perfTileFills','Fills','—',[])+perfTile('perfTilePpl','Price per litre','—',[]));
     set('perfTop',none);set('perfChart',none);return;
   }
+  const fig=p=>monthFuelFigures(p),avg=(l,n)=>`Average per fill ${n>0?Math.round(l/n)+' L':'—'}`;
+  if(perfScope==='all'){
+    // D-8b ALL TIME: every loaded month added up — Fuel spend = Σ monthFuelSpend, litres / fills = Σ monthFuelFigures,
+    // price = Σ amount ÷ Σ litres (a month's amount = its price × its litres); no comparison rows.
+    let total=0,litres=0,fills=0,amount=0;
+    perfMonths().forEach(x=>{const p=reportPeriod(x),f=fig(p);total+=monthFuelSpend(p)||0;if(f){litres+=f.litres;fills+=f.fills;if(f.ppl!=null)amount+=f.ppl*f.litres;}});
+    set('perfTiles',perfTile('perfTileSpend','Fuel spend',fmtTotalR(total),[],'See fills →')+perfTile('perfTileLitres','Litres',ovLitres(litres),[])+perfTile('perfTileFills','Fills',String(fills),[avg(litres,fills)])+perfTile('perfTilePpl','Price per litre',litres>0?'R'+(amount/litres).toFixed(2):'—',[]));
+    // Highest spend over every loaded month: display copies, one vehicle across a plate change; no High spend chip
+    // (isHighSpend is a one-month figure)
+    const agg=new Map();
+    perfMonths().forEach(x=>(reportView(x).vehicles||[]).forEach(v=>{const k=plateKey(canonPlate(v.plate)),a=agg.get(k)||{amt:0,l:0,n:0,hi:false};a.plate=v.plate;a.amt+=v.totalAmount;a.l+=v.totalLitres;a.n+=perfFillsN(v);agg.set(k,a);}));
+    set('perfTop',perfTopHtml([...agg.values()]));
+    set('perfChart',perfChartHtml(perfNewestPeriod()));
+    return;
+  }
   // Fuel spend = Σ totalAmount of the display copy (the Overview Fuel spend tile's figure); the rest from statement fills
-  const total=r.vehicles.reduce((s,v)=>s+v.totalAmount,0),f=monthFuelFigures(month)||{litres:0,fills:0,ppl:null},fig=p=>monthFuelFigures(p);
+  const total=r.vehicles.reduce((s,v)=>s+v.totalAmount,0),f=monthFuelFigures(month)||{litres:0,fills:0,ppl:null};
   set('perfTiles',
     perfTile('perfTileSpend','Fuel spend',fmtTotalR(total),monthCompareRows(month,total,monthFuelSpend),'See fills →')+
     perfTile('perfTileLitres','Litres',ovLitres(f.litres),monthCompareRows(month,f.litres,p=>fig(p)?.litres))+
-    perfTile('perfTileFills','Fills',String(f.fills),[monthCompareRows(month,f.fills,p=>fig(p)?.fills)[0],`Average per fill ${f.fills>0?Math.round(f.litres/f.fills)+' L':'—'}`])+
+    perfTile('perfTileFills','Fills',String(f.fills),[monthCompareRows(month,f.fills,p=>fig(p)?.fills)[0],avg(f.litres,f.fills)])+
     perfTile('perfTilePpl','Price per litre',f.ppl!=null?'R'+f.ppl.toFixed(2):'—',monthCompareRows(month,f.ppl,p=>fig(p)?.ppl)));
-  set('perfTop',perfTopHtml(r));
+  set('perfTop',perfTopHtml(r.vehicles.map(v=>({plate:v.plate,amt:v.totalAmount,l:v.totalLitres,n:perfFillsN(v),hi:!!v.isHighSpend}))));
   set('perfChart',perfChartHtml(month));
 }
-// HIGHEST SPEND: the display copy's vehicles by totalAmount (fills without km included), top 6 — the vehicle as
-// the app names it, the isHighSpend chip, litres · statement fills, the amount; a row opens the vehicle's page.
-function perfTopHtml(r){
-  const top=[...r.vehicles].sort((a,b)=>b.totalAmount-a.totalAmount).slice(0,6),e=escapeHtml;
+// HIGHEST SPEND (board TabPerf2): top 6 by spend (fills without km included) — rank · the vehicle as the app names
+// it (+ the High spend chip in Month) · a thin bar (this vehicle's spend ÷ the top one's) · the amount; the grey
+// "litres · N fills" line under the name; a row opens the vehicle's page. list = {plate, amt, l, n, hi}.
+function perfTopHtml(list){
+  const top=list.slice().sort((a,b)=>b.amt-a.amt).slice(0,6),e=escapeHtml,max=top.length?top[0].amt:0;
   if(!top.length)return'<p class="fc-note">No fuel fills this month.</p>';
-  return top.map((v,i)=>{
-    const n=(v.transactions||[]).filter(t=>t&&!t.driverSubmission).length;
-    return`<button type="button" class="perf-hi ov-hi-btn" onclick="vehOpenPlate(${escAttr(JSON.stringify(v.plate))})"><span class="ov-hi-n">${i+1}</span><span class="perf-hi-t"><span class="ov-hi-v">${e(vehicleLabel(v.plate))}</span>${v.isHighSpend?`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`:''}<span class="pa-sub cpk-num">${ovLitres(v.totalLitres)} · ${n} fill${n===1?'':'s'}</span></span><span class="ov-hi-r cpk-num">${fmtTotalR(v.totalAmount)}</span></button>`;
-  }).join('');
+  return top.map((v,i)=>`<button type="button" class="ov-hi ov-hi-btn" onclick="vehOpenPlate(${escAttr(JSON.stringify(v.plate))})"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v">${e(vehicleLabel(v.plate))}${v.hi?`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`:''}<span class="pa-sub cpk-num">${ovLitres(v.l)} · ${v.n} fill${v.n===1?'':'s'}</span></span><span class="ov-hbar"><span class="ov-hfill perf-fill" style="width:${max>0?Math.max(0,Math.min(100,v.amt/max*100)).toFixed(1):'0'}%"></span></span><span class="ov-hi-r cpk-num">${fmtTotalR(v.amt)}</span></button>`).join('');
 }
-// FUEL SPEND · LAST 12 MONTHS (Greg 31 Oct, chart A): the 12 calendar months ending at the month shown, value =
-// monthFuelSpend; a month with no statement is a GAP in the line + "No statement", never a zero point. The
-// Overview chart frame (axis, grid lines, month columns); the line is an SVG stretched to the plot (the stroke
-// keeps its width), points = round-capped zero-length strokes (stay round when stretched).
+// FUEL SPEND · LAST 12 MONTHS (board TabPerf2, Greg 31 Oct): 12 bars, the calendar months ending at `month`, value =
+// monthFuelSpend; the month shown in brand blue, the others light blue; the amount above each bar in R thousands;
+// a month with no statement = no bar and a grey "—" (the words "No statement" in its title only). No axis.
+// Every month keeps its labels on a phone too (measured at 360 px: no two labels touch).
 function perfChartHtml(month){
   const[m0,y0]=String(month||'').split('.').map(Number);if(!m0||!y0)return'<p class="fc-note">No fuel statements yet.</p>';
   const pts=[];
   for(let i=11;i>=0;i--){let m=m0-i,y=y0;while(m<1){m+=12;y--;}pts.push({m,y,v:monthFuelSpend(`${String(m).padStart(2,'0')}.${y}`)});}
-  const vals=pts.map(x=>x.v).filter(v=>v!=null),max=Math.max(0,...vals);
-  // axis: R0 at the bottom, 3 equal steps of 1 / 2 / 2.5 / 5 × 10ⁿ, the top at or above the highest month
-  const raw=max/3,mag=raw>0?10**Math.floor(Math.log10(raw)):1,step=[1,2,2.5,5,10].map(k=>k*mag).find(s=>s>=raw)||mag,top=step*3;
-  const h=v=>(v/top*100).toFixed(1),y=v=>(160-v/top*160).toFixed(1),x=i=>(i+0.5)*100;
-  const money=t=>t>=1000?'R'+(t/1000).toLocaleString('en-US',{maximumFractionDigits:1})+'k':'R'+Math.round(t);
-  const ticks=[0,1,2,3].map(k=>step*k);
-  const axis=ticks.map(t=>`<span style="bottom:${h(t)}%">${money(t)}</span>`).join(''),grid=ticks.map(t=>`<i style="bottom:${h(t)}%"></i>`).join('');
-  let segs='',run=[];
-  const flush=()=>{if(run.length>1)segs+=`<path class="perf-seg" d="${run.map((c,k)=>(k?'L':'M')+c).join(' ')}"></path>`;run=[];};
-  pts.forEach((p,i)=>{if(p.v==null){flush();return;}run.push(`${x(i)} ${y(p.v)}`);});flush();
-  const dots=pts.map((p,i)=>p.v==null?'':`<path class="perf-dot" d="M${x(i)} ${y(p.v)}h0"></path>`).join('');
-  const cols=pts.map(p=>{
-    const per=`${String(p.m).padStart(2,'0')}.${p.y}`,tip=`${monthLabel(per)}: ${p.v!=null?fmtRand(p.v):'No statement'}`;
-    return`<div class="ov-c6-g" role="img" aria-label="${escAttr(tip)}" title="${escAttr(tip)}"><div class="ov-c6-bars"></div><div class="ov-c6-l"><span class="ov-c6-m">${escapeHtml(MONTHS_SHORT[p.m-1])}</span>${p.v==null?'<span class="perf-ns">No statement</span>':''}</div></div>`;
-  }).join('');
-  return`<div class="ov-c6"><div class="ov-c6-axis" aria-hidden="true">${axis}</div><div class="ov-c6-plot"><div class="ov-c6-grid" aria-hidden="true">${grid}</div><svg class="perf-svg" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true">${segs}${dots}</svg><div class="ov-c6-groups perf-c12">${cols}</div></div></div>`;
+  const max=Math.max(0,...pts.map(p=>p.v).filter(v=>v!=null));
+  const k=v=>{const t=v/1000;return(t>=10?Math.round(t).toLocaleString('en-US'):String(Math.round(t*10)/10))+'k';};
+  return`<div class="perf-bars">${pts.map((p,i)=>{
+    const tip=`${monthLabel(`${String(p.m).padStart(2,'0')}.${p.y}`)}: ${p.v!=null?fmtRand(p.v):'No statement'}`;
+    const bar=p.v==null?'':`<span class="perf-bv">${k(p.v)}</span><span class="perf-b${i===11?' perf-b-on':''}" style="height:${max>0?(p.v/max*82).toFixed(1):'0'}%"></span>`;
+    return`<div class="perf-bg" role="img" aria-label="${escAttr(tip)}" title="${escAttr(tip)}"><div class="perf-bp">${bar}</div><div class="perf-bm"><span class="perf-bm-m">${escapeHtml(MONTHS_SHORT[p.m-1])}</span>${p.v==null?'<span class="perf-bm-ns" aria-hidden="true">—</span>':''}</div></div>`;
+  }).join('')}</div>`;
 }
 
 function switchReport(i){ activeReportIndex=i; recomputeAllStats(); renderDashboard(); window.scrollTo({top:0,behavior:'smooth'}); }
