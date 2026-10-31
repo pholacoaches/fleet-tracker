@@ -1714,6 +1714,33 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .rep-go-note { font-size:12px; color:var(--text3); }
 @media (max-width:760px) { .rep-doors { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:600px) { .rep-pickers, .rep-ticks { grid-template-columns:minmax(0,1fr); } }
+/* D-11b: Set up | Made before (1.4 : 1) where both fit, else stacked; the Made before rows; the history panels; phone */
+.rep-row { display:grid; grid-template-columns:minmax(0,1fr); gap:0 18px; align-items:start; }
+@media (min-width:1360px) { .rep-row { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); } } /* measured: from 1360 every tick and every Made before name stays on one line */
+.rep-made { padding-bottom:12px; min-width:0; }
+.rep-made-msg { font-size:13px; font-weight:600; color:var(--text3); background:var(--surface2); border-radius:8px; padding:8px 10px; margin:4px 0 8px; overflow-wrap:anywhere; }
+.rep-made-row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid #EEF2F7; min-width:0; }
+.rep-made-row:last-child { border-bottom:none; }
+.rep-made-t { flex:1; min-width:0; }
+.rep-made-n { font-size:14px; font-weight:800; color:var(--text); overflow-wrap:anywhere; }
+.rep-made-s { font-size:12px; font-weight:600; color:var(--text3); margin-top:2px; overflow-wrap:anywhere; }
+.rep-made-go { flex-shrink:0; padding:7px 12px; white-space:nowrap; }
+.rep-made-more { display:block; margin:10px 0 0; padding:0; border:none; background:none; font-family:var(--font); font-size:13px; font-weight:700; color:var(--accent); cursor:pointer; }
+.rep-made-empty { font-size:13px; font-weight:600; color:var(--text3); padding:8px 0; }
+#tab-reports #sec-history { margin-top:0; padding-top:0; border-top:none; }
+.rep-hist { padding-bottom:16px; min-width:0; }
+.rep-hist .fc-head { align-items:center; }
+.rep-hist-note { font-size:12px; color:var(--text3); margin:0 0 10px; }
+.rep-hist-acts { display:flex; flex-wrap:wrap; gap:6px; }
+.rep-hist .history-grid { margin-top:4px; }
+.rep-go-btns { display:flex; gap:10px; } /* Preview + Create PDF stay together; the note takes its own line when the row is narrow */
+@media (max-width:600px) {
+  .rep-go-note { flex-basis:100%; }
+  .rep-go-btns { flex:1 1 100%; }
+  .rep-made-row { flex-wrap:wrap; }
+  .rep-made-t { flex-basis:calc(100% - 50px); } /* name + grey line take the row; the button goes under them */
+  .rep-made-go { margin-left:50px; }
+}
 .backup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); margin-bottom:8px; }
 .backup-meta { min-width:0; }
 .backup-date { font-size:13px; font-weight:700; color:var(--text); }
@@ -2393,51 +2420,49 @@ body.role-write [data-role="readonly"] { display: none !important; }
         </div>
       </div>
 
+      <!-- D-11b (board TabRep2): "Set up the report" | "Made before" side by side where both fit, stacked below -->
+      <div class="rep-row">
       <section class="fc-panel rep-setup">
         <div class="fc-head"><span class="fc-title">Set up the report</span></div>
         <div class="rep-pickers">
-          <label class="rep-pick"><span class="rep-pick-l">Vehicles</span><select id="repVehicle"><option value="__all__">All vehicles</option></select></label>
+          <label class="rep-pick"><span class="rep-pick-l">Vehicles</span><select id="repVehicle" onchange="repSyncTicks()"><option value="__all__">All vehicles</option></select></label>
           <label class="rep-pick"><span class="rep-pick-l">Period</span><select id="repPeriod"><option value="__all__">All periods</option></select></label>
         </div>
         <div class="rep-pick-l">Sections</div>
-        <!-- #repChecksGrid holds only the 9 section ticks (selectedSectionKeys reads it); "Full fill detail" sits beside them in the same grid -->
-        <div class="rep-ticks"><div class="rep-ticks-in" id="repChecksGrid"></div><label class="rep-tick"><input type="checkbox" id="repIncludeDetail" onchange="this.closest('.rep-tick').classList.toggle('on',this.checked)"> Full fill detail</label></div>
+        <!-- #repChecksGrid holds only the 9 section ticks (selectedSectionKeys reads it); "Full fill detail" sits beside them in the same grid (Full only) -->
+        <div class="rep-ticks"><div class="rep-ticks-in" id="repChecksGrid"></div><label class="rep-tick" id="repDetailTick"><input type="checkbox" id="repIncludeDetail" onchange="repSyncTicks()"> Full fill detail</label></div>
         <div class="hidden" id="repCustomChecks"></div><!-- kept for setReportType (unchanged), which shows / hides it; empty -->
         <div class="rep-go">
           <span class="rep-go-note">Opens in a new tab. Create PDF opens the print box — choose Save as PDF.</span>
-          <button type="button" class="up-btn up-cancel" onclick="generateReport()">Preview</button>
-          <button type="button" class="up-btn up-save" onclick="generateReport(true)">Create PDF</button>
+          <span class="rep-go-btns"><button type="button" class="up-btn up-cancel" onclick="generateReport()">Preview</button><button type="button" class="up-btn up-save" onclick="generateReport(true)">Create PDF</button></span>
         </div>
       </section>
+      <section class="fc-panel rep-made" id="repMadePanel">
+        <div class="fc-head"><span class="fc-title">Made before</span></div>
+        <div class="rep-made-msg hidden" id="repMadeMsg"></div>
+        <div id="repMadeList"></div>
+      </section>
+      </div>
 
-      <div class="section-header" data-role="owner" style="margin-top:34px;">
-        <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-cloud"/></svg>Cloud Backups</div>
-        <div style="font-size:12px;color:var(--text3);margin-left:8px;">Automatic JSON snapshots saved to Supabase when you clear data — newest first</div>
-      </div>
-      <div class="rep-panel" data-role="owner">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:10px;">
-          <button class="btn btn-outline" style="font-size:11px;padding:6px 12px;" onclick="renderBackupsList()"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh</button>
-        </div>
+      <!-- D-11b (Q4b A): the history panels stay on Reports as white panels (their renderers unchanged) -->
+      <section class="fc-panel rep-hist" data-role="owner">
+        <div class="fc-head"><span class="fc-title">Cloud backups</span><button class="btn btn-outline" style="font-size:11px;padding:6px 12px;" onclick="renderBackupsList()"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh</button></div>
+        <div class="rep-hist-note">Automatic JSON snapshots saved to Supabase when you clear data — newest first</div>
         <div id="backupsList"><p class="backups-empty">Loading cloud backups…</p></div>
-      </div>
+      </section>
       </div>
 
       <!-- Tab consolidation: former History tab, now the History sub-tab -->
       <div class="sub-panel" id="sec-history">
-      <div class="history-section">
-        <div class="section-header">
-          <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>Upload History</div>
-        </div>
+      <section class="fc-panel rep-hist history-section">
+        <div class="fc-head"><span class="fc-title">Upload history</span></div>
         <div class="history-grid" id="historyGrid"></div>
-      </div>
+      </section>
       <!-- Gap B phase 1: soft-deleted readings / jobs / fuel reports, restorable -->
-      <div class="history-section" style="margin-top:26px;">
-        <div class="section-header">
-          <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>Recently Deleted</div>
-          <div class="section-actions" id="rdFilters"></div>
-        </div>
+      <section class="fc-panel rep-hist history-section">
+        <div class="fc-head"><span class="fc-title">Recently deleted</span><div class="rep-hist-acts" id="rdFilters"></div></div>
         <div id="rdList"></div>
-      </div>
+      </section>
       </div>
     </div>
 
@@ -14934,6 +14959,7 @@ function renderReportsTab(){
 
   // Cloud backups list
   renderBackupsList();
+  repMadeLoad(); // D-11b: the Made before list
 }
 
 // D-11a: a report's month as a sortable number (year*100 + month); -1 when its date cannot be read
@@ -14961,14 +14987,97 @@ function repSetType(t){
   ['repTypeFull','repTypeCustom'].forEach(id=>{const b=document.getElementById(id);b.setAttribute('aria-pressed',String(b.classList.contains('active')));});
   repSyncTicks();
 }
-// D-11a: Full = every section ticked and read-only (greyed); Custom = editable (selectedSectionKeys reads them)
+// D-11a / D-11b (honest ticks, Greg A): Full = read-only (greyed), ticked exactly where selectedSectionKeys (unchanged,
+// the rule generateReport prints by) puts the section — "Each vehicle's fills" only with Full fill detail; with one
+// vehicle, no Fuel spend / High spend vehicles / Cost per km. Custom = editable; "Full fill detail" hidden (Full only).
 function repSyncTicks(){
-  const full=reportType==='full';
+  const full=reportType==='full',keys=full?selectedSectionKeys():null;
   document.querySelectorAll('#repChecksGrid input').forEach(c=>{
-    if(full)c.checked=true;
+    if(full)c.checked=keys.includes(c.value);
     c.disabled=full;
     const l=c.closest('.rep-tick');l.classList.toggle('on',c.checked);l.classList.toggle('rep-tick-off',full);
   });
+  const d=document.getElementById('repIncludeDetail');
+  if(d){d.closest('.rep-tick').classList.toggle('on',d.checked);d.closest('.rep-tick').classList.toggle('hidden',!full);}
+}
+
+// ── D-11b: "Made before" (public.reports_made; RLS: read = own company, insert = owner / manager; the server stamps
+// tenant, time and who) ──
+let _repMade=null,_repMadeAll=false,_repMadeFailed=false;
+// The six fields of one record, from the choices the report was just made with (period = '__all__', the month's
+// 'MM.YYYY' key or the quarter value; period_label = the text shown in the Period picker)
+function repRecordOf(sections,periodVal,vehFilter){
+  const ps=document.getElementById('repPeriod'),q=repQuarter(periodVal);
+  return{report_type:reportType==='custom'?'custom':'full',vehicle:vehFilter,
+    period:periodVal==='__all__'?'__all__':q?q.value:reportPeriod(state.reports[+periodVal]),
+    period_label:ps&&ps.selectedIndex>=0?ps.options[ps.selectedIndex].text:'',
+    sections:sections.slice(),include_detail:!!document.getElementById('repIncludeDetail')?.checked};
+}
+// D-11b (c): Create PDF only, owner / manager only. Never awaited: the report and the print box never wait for it;
+// a failure is a quiet console.warn (no alert, no token) and the list simply doesn't show it.
+function repRecord(make){
+  if(!canWrite())return;
+  let rec;
+  try{rec=make();}catch(err){console.warn('[FleetDesk] Report record not saved:',String(err&&err.message||err));return;}
+  fetch(`${SUPABASE_URL}/rest/v1/reports_made`,{
+    method:'POST',
+    headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=minimal'},
+    body:JSON.stringify(rec)
+  }).then(res=>{if(!res.ok){console.warn('[FleetDesk] Report record not saved:',res.status);return;}repMadeLoad();})
+    .catch(()=>console.warn('[FleetDesk] Report record not saved (no connection)'));
+}
+// ONE read, own company (RLS), newest first; on opening the tab and after a record is saved
+async function repMadeLoad(){
+  const list=document.getElementById('repMadeList');
+  if(!list)return;
+  if(_repMade===null)list.innerHTML='<div class="rep-made-empty">Loading…</div>';
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/reports_made?select=id,created_at,created_by_name,report_type,vehicle,period,period_label,sections,include_detail&order=created_at.desc&limit=200`,{
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
+    });
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const rows=await res.json();
+    _repMade=Array.isArray(rows)?rows:[];_repMadeFailed=false;
+  }catch(err){
+    console.warn('[FleetDesk] Made before list not loaded:',String(err&&err.message||err));
+    _repMadeFailed=true;
+  }
+  renderRepMade();
+}
+function renderRepMade(){
+  const list=document.getElementById('repMadeList');
+  if(!list)return;
+  if(_repMadeFailed&&!_repMade){list.innerHTML='<div class="rep-made-empty">Could not load the list. Please check your connection and try again.</div>';return;}
+  const rows=_repMade||[];
+  if(!rows.length){list.innerHTML='<div class="rep-made-empty">Reports you make with Create PDF are listed here.</div>';return;}
+  const shown=_repMadeAll?rows:rows.slice(0,10);
+  list.innerHTML=shown.map((r,i)=>{
+    const who=(typeof r.created_by_name==='string'&&r.created_by_name.trim())||'Unknown';
+    const veh=r.vehicle==='__all__'?'All vehicles':vehicleLabel(r.vehicle);
+    return`<div class="rep-made-row"><span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span><div class="rep-made-t"><div class="rep-made-n">${r.report_type==='custom'?'Custom report':'Full report'} · ${escapeHtml(r.period_label||'')}</div><div class="rep-made-s">${escapeHtml(veh)} · made ${escapeHtml(fmtDayMonYear(r.created_at))} by ${escapeHtml(who)}</div></div><button type="button" class="up-btn up-cancel rep-made-go" onclick="repOpenAgain(${i})">Open again</button></div>`;
+  }).join('')+(!_repMadeAll&&rows.length>10?`<button type="button" class="rep-made-more" onclick="repMadeMore()">Show all (${rows.length})</button>`:'');
+}
+function repMadeMore(){_repMadeAll=true;renderRepMade();}
+// "Open again": the record's choices back in the Set up panel, then the report as Preview (no print box, no record).
+// A month / quarter / vehicle no longer in the data → a grey line in the panel, no report.
+function repOpenAgain(i){
+  const r=(_repMade||[])[i],msg=document.getElementById('repMadeMsg');
+  if(!r||!msg)return;
+  const say=t=>{msg.textContent=t;msg.classList.toggle('hidden',!t);};
+  const vs=document.getElementById('repVehicle'),ps=document.getElementById('repPeriod');
+  let per=null;
+  if(r.period==='__all__')per='__all__';
+  else if(/^q\d{4}-[1-4]$/.test(String(r.period)))per=repQuarter(r.period)?r.period:null;
+  else{const i2=state.reports.findIndex(x=>reportPeriod(x)===r.period);per=i2>=0?String(i2):null;}
+  if(per===null||!state.reports.length){say('That period is no longer uploaded.');return;}
+  if(r.vehicle!=='__all__'&&![...vs.options].some(o=>o.value===r.vehicle)){say('That vehicle is no longer in the data.');return;}
+  say('');
+  repSetType(r.report_type==='custom'?'custom':'full');
+  document.getElementById('repIncludeDetail').checked=!!r.include_detail;
+  vs.value=r.vehicle;ps.value=per;
+  if(r.report_type==='custom'){const s=Array.isArray(r.sections)?r.sections:[];document.querySelectorAll('#repChecksGrid input').forEach(c=>{c.checked=s.includes(c.value);});}
+  repSyncTicks();
+  return generateReport();
 }
 
 function setReportType(t){
@@ -15354,6 +15463,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   win.document.open();
   win.document.write(doc);
   win.document.close();
+  if(andPrint)repRecord(()=>repRecordOf(sections,periodVal,vehFilter)); // D-11b (c, Greg's go): Create PDF only — the record, never awaited
   if(andPrint)win.print(); // D-11a (d): Create PDF — the print box (the browser holds it until the document has loaded)
 }
 
