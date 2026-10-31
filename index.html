@@ -1653,6 +1653,24 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .drv-exp-red { color:var(--red); font-weight:700; }
 .drv-exp-amber { color:var(--amber); font-weight:700; }
 .drv-exp-blank { color:var(--text3); }
+/* D-9a (board TabDrv2): the Drivers sheet — the to-do band, the search, the table (its own: no overflow clip, so a
+   row's ⋯ menu can open past the last row), the owner's masked phone / code, the touch-only menu item */
+.drv-search { border:1.5px solid var(--border); border-radius:var(--radius-sm); padding:8px 12px; font-family:var(--font); font-size:13px; outline:none; width:260px; max-width:100%; color:var(--text); background:var(--surface2); }
+.drv-todo { background:var(--amber-light); border-radius:var(--radius-sm); padding:0 14px; margin-bottom:12px; }
+.drv-todo .na-row { border-bottom:none; }
+.drv-allsent { padding:2px 0 12px; }
+.drv-table { width:100%; border-collapse:collapse; font-family:var(--font); }
+.drv-table th { padding:10px 14px; font-size:10px; text-transform:uppercase; letter-spacing:0.8px; color:var(--text3); font-weight:700; text-align:left; background:var(--surface2); border-bottom:1px solid var(--border); white-space:nowrap; }
+.drv-table td { padding:10px 14px; font-size:13px; border-bottom:1px solid var(--border); vertical-align:middle; }
+.drv-table tbody tr:last-child td { border-bottom:none; }
+.drv-table tbody tr:hover td { background:var(--surface2); }
+.drv-table .drv-c-acts { width:60px; text-align:right; }
+.drv-name { border:none; background:none; padding:0; font-family:var(--font); font-size:14px; font-weight:800; color:var(--text); cursor:pointer; text-align:left; overflow-wrap:anywhere; }
+.drv-name:hover { color:var(--accent); text-decoration:underline; }
+.drv-off td, .drv-off .drv-name { color:var(--text3); }
+.drv-mask { font-variant-numeric:tabular-nums; letter-spacing:0.04em; color:var(--text2); white-space:nowrap; border-radius:4px; }
+.drv-acts { display:inline-flex; }
+@media (hover:hover) { .drv-touch { display:none; } }
 
 /* REPORTS TAB */
 .rep-type-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px; }
@@ -2152,6 +2170,11 @@ body.role-write [data-role="readonly"] { display: none !important; }
             <button type="button" class="band-act" data-role="write" id="discScanBtn" onclick="document.getElementById('discScanInput').click()"><svg class="icon" aria-hidden="true"><use href="#icon-camera"/></svg>Scan licences</button>
             <button type="button" class="band-act band-act-white" data-role="write" id="vehAddBtn" onclick="addComplianceVehicle()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add vehicle</button>
           </div>
+          <!-- D-9a: the Drivers page's two actions on the photo (today's handlers; Send links = owner only, Q6 A) -->
+          <div class="band-acts hidden" id="bandDrvActs">
+            <button type="button" class="band-act" data-role="owner" id="launchListBtn" onclick="drvSendLinks(this)"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>Send links to drivers</button>
+            <button type="button" class="band-act band-act-white" data-role="write" onclick="openDriverForm('add')"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add driver</button>
+          </div>
           <!-- D-6b: the vehicle page's "Edit vehicle ⌄" (renderVehiclePage fills it; owner / manager) -->
           <div class="veh-edit-wrap band-veh-edit hidden" id="bandVehEdit" data-role="write"></div>
           <div class="period-switch hidden" id="periodSwitch"></div>
@@ -2354,19 +2377,20 @@ body.role-write [data-role="readonly"] { display: none !important; }
       </section>
     </div>
 
-    <!-- TAB: DRIVERS (Stage 1 — admin registry; driver page integration is Stage 2) -->
+    <!-- TAB: DRIVERS (design build D-9a, board TabDrv2): one white sheet — the
+         no-reading-this-week to-do band, the pills + search, the drivers table,
+         the footer count. Today's Add / Edit form host and history pop-up stay. -->
     <div class="tab-panel" id="tab-drivers">
-      <div class="section-header">
-        <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Drivers</div>
-        <div style="font-size:12px;color:var(--text3);margin-left:8px;">Driver profiles, personal codes and licence tracking</div>
-        <div class="section-actions">
-          <button class="btn btn-outline" data-role="write" style="font-size:11px;padding:6px 12px;" onclick="copyLaunchList(this)" id="launchListBtn"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>Copy launch list</button>
-          <button class="btn hero-upload-btn" data-role="write" style="padding:8px 18px;font-size:12px;box-shadow:var(--shadow);" onclick="openDriverForm('add')"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add Driver</button>
+      <section class="fc-panel veh-sheet drv-sheet" id="drvSheet">
+        <div id="driverWatchdog"></div>
+        <div class="veh-bar">
+          <div class="veh-seg view-toggle" role="group" aria-label="Which drivers" id="drvSeg"></div>
+          <input type="search" id="drvSearch" class="drv-search" placeholder="Search name" aria-label="Search drivers" oninput="drvDraw()">
         </div>
-      </div>
-      <div id="driverWatchdog"></div>
-      <div class="tyre-add-form" data-role="write" id="driverForm"></div>
-      <div id="driversList"><p class="tyre-empty">Loading drivers...</p></div>
+        <div class="tyre-add-form" data-role="write" id="driverForm"></div>
+        <div id="driversList"><p class="tyre-empty">Loading drivers...</p></div>
+        <div class="veh-foot" id="drvFoot"></div>
+      </section>
     </div>
 
 
@@ -3787,6 +3811,7 @@ function renderBand(){
     if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
     else if(t==='performance'&&perfScope==='all'&&hasRep)period='All time'; // D-8b: Performance's own All time, as Cost per km's
     else if(t==='maint'&&maintScope==='all')period='All time'; // D-10a: Maintenance's own All time (jobs need no statement)
+    else if(t==='drivers')period='This week'; // D-9a: driver readings are weekly (board TabDrv2)
     else if(hasRep&&rep)period=fmtPeriod(rep.scheduleDate)||'';
     else if(readingsOnly)period='Driver readings';
   }
@@ -3795,7 +3820,7 @@ function renderBand(){
   // with (no numbers); Cost per km's All time keeps "all periods"; readings-only
   // mode keeps its own line (_bandLine).
   const vsLine=hasRep&&rep?bandVsLine(reportPeriod(rep)):'';
-  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:hasRep&&perfScope==='all'?'Fuel · all periods':vsLine /* D-8a: Month — the months the figures are compared with, as Overview; D-8b: All time, as Cost per km */,vehicles:vehBandLine(),drivers:'Driver profiles, personal links and weekly readings',maint:maintScope==='all'?'Maintenance · all periods':vsLine /* D-10a: Month — the months compared with, as Performance; All time */,reports:'PDFs to keep, print or email',
+  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:hasRep&&perfScope==='all'?'Fuel · all periods':vsLine /* D-8a: Month — the months the figures are compared with, as Overview; D-8b: All time, as Cost per km */,vehicles:vehBandLine(),drivers:drvBandLine() /* D-9a: "<N> active drivers · <M> deactivated" */,maint:maintScope==='all'?'Maintenance · all periods':vsLine /* D-10a: Month — the months compared with, as Performance; All time */,reports:'PDFs to keep, print or email',
     fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`,
     vehicle:t==='vehicle'?vpBandLine():''}; // D-6a: the make (board VehPage3)
   set('bandLine',lines[t]||'');
@@ -3805,17 +3830,18 @@ function renderBand(){
   if(sw){
     const allOn=(t==='cpk'||t==='performance')&&hasRep||t==='maint',cur=(t==='cpk'&&cpkScope==='overall')||(t==='performance'&&perfScope==='all')||(t==='maint'&&maintScope==='all')?'all':'month'; // D-8b: + Performance; D-10a: + Maintenance (live with no statements too)
     sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
-    sw.classList.toggle('hidden',(!hasRep&&t!=='maint')||t==='reports'||t==='fuelchecks'||t==='vehicle'); // D-2: the page follows the month picker only (D-6a: the vehicle page too); D-10a: Maintenance keeps it with no statements (All time = every job)
+    sw.classList.toggle('hidden',(!hasRep&&t!=='maint')||t==='reports'||t==='fuelchecks'||t==='vehicle'||t==='drivers'); // D-9a: + Drivers (this week, no period switch) // D-2: the page follows the month picker only (D-6a: the vehicle page too); D-10a: Maintenance keeps it with no statements (All time = every job)
     sw.classList.toggle('ps-cpk',t==='cpk'||t==='performance'||t==='maint'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time); D-8b: + Performance; D-10a: + Maintenance
   }
   document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
+  document.getElementById('bandDrvActs')?.classList.toggle('hidden',t!=='drivers'); // D-9a: Send links to drivers + Add driver on the Drivers band
   document.querySelector('.band-more-wrap')?.classList.toggle('hidden',t==='vehicle'); // D-6c (decided A): no band ⋯ (Export CSV / Edit all dates / Print) on the vehicle page only
   document.getElementById('bandVehEdit')?.classList.toggle('hidden',t!=='vehicle'||!document.getElementById('bandVehEdit').innerHTML); // D-6b: the vehicle page's Edit vehicle ⌄ (filled by renderVehiclePage)
   document.getElementById('bandPrint')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: the old Vehicle Blocks "Print" button, now in the band ⋯ menu
   document.getElementById('bandBulk')?.classList.toggle('hidden',t!=='vehicles'); // D-5b: Edit all dates (write roles; off while the documents failed to load — renderDiscViewBody)
   const mp=document.getElementById('monthPicker');
   if(mp){
-    if(hasRep&&t!=='reports'){
+    if(hasRep&&t!=='reports'&&t!=='drivers'){ // D-9a: no month picker on Drivers
       mp.innerHTML=state.reports.map((r,i)=>`<option value="${i}"${i===activeReportIndex?' selected':''}>${escapeHtml(fmtPeriod(r.scheduleDate)||'Report '+(i+1))}</option>`).join('');
       mp.classList.remove('hidden');
     }else mp.classList.add('hidden');
@@ -14524,46 +14550,111 @@ async function fetchDrivers(){
   }catch(err){console.error('[FleetDesk] fetchDrivers failed:',err);return false;}
 }
 
+// D-9a (board TabDrv2, Greg 31 Oct Q5 A): the Drivers page — the sheet's to-do band (renderDriverWatchdog), the
+// pills, the search, the table, the footer. Phone and code are drawn for the OWNER only, masked "••••" until the row
+// is hovered / focused (or "Show phone and code" from ⋯ on a touch screen); for everyone else they are not drawn at
+// all — not in the cells, not in onclick / title / aria. Links: "Copy link" (owner) looks the code up only on click.
+let _drv={ready:false,pill:'active',show:false,missing:null,shown:new Set()};
 async function renderDriversTab(){
   const ok=await fetchDrivers();
   const el=document.getElementById('driversList');
   const wd=document.getElementById('driverWatchdog');
-  if(!ok){
+  _drv.ready=ok;_drv.missing=null;
+  renderBand(); // the band's "<N> active drivers · <M> deactivated"
+  if(!ok||driversData.length===0){
     if(wd)wd.innerHTML='';
-    el.innerHTML='<p class="tyre-empty">Could not load drivers. Please check your connection and that you are logged in.</p>';
-    return;
-  }
-  if(driversData.length===0){
-    if(wd)wd.innerHTML='';
-    el.innerHTML='<p class="tyre-empty">No drivers yet. Click "Add Driver" to create the first driver profile.</p>';
+    document.getElementById('drvSeg').innerHTML='';document.getElementById('drvFoot').innerHTML='';
+    el.innerHTML=!ok?'<p class="tyre-empty">Could not load drivers. Please check your connection and that you are logged in.</p>':'<p class="tyre-empty">No drivers yet. Click "Add driver" to create the first driver profile.</p>';
     return;
   }
   renderDriverWatchdog();
-  // Active drivers first (A–Z from the fetch), deactivated greyed out at the bottom
-  const sorted=[...driversData.filter(d=>d.active),...driversData.filter(d=>!d.active)];
-  el.innerHTML=`<div class="drivers-table-wrap"><table class="drivers-table">
-    <thead><tr><th>Name</th><th>Phone</th><th data-role="write">Code</th><th>Licence Expiry</th><th>PrDP Expiry</th><th data-role="write">Personal Link</th><th>Status</th><th data-role="write"></th></tr></thead>
-    <tbody>${sorted.map(d=>`
-      <tr class="${d.active?'':'driver-row-inactive'}">
-        <td style="font-weight:700;"><span onclick="openDriverHistory('${d.id}')" title="View submission history" style="cursor:pointer;color:var(--accent);text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;">${escapeHtml(d.name)}</span></td>
-        <td>${d.phone?escapeHtml(d.phone):'<span class="drv-exp-blank">—</span>'}</td>
-        <td data-role="write"><span class="drv-code">${escapeHtml(d.personal_code)}</span></td>
-        <td>${driverExpiryCell(d.licence_expiry)}</td>
-        <td>${driverExpiryCell(d.prdp_expiry)}</td>
-        <td data-role="write">${d.active?`<span class="drv-link"><code>driver.html?d=${escapeHtml(d.personal_code)}</code><button class="drv-copy-btn" title="Copy link for WhatsApp" onclick="copyDriverLink('${escapeHtml(d.personal_code)}',this)">${svgIcon('copy')}</button></span>`:'<span class="drv-exp-blank">—</span>'}</td>
-        <td><span class="drv-badge ${d.active?'on':'off'}">${d.active?'Active':'Deactivated'}</span></td>
-        <td data-role="write" style="white-space:nowrap;">
-          <button class="drv-action-btn" onclick="openDriverForm('${d.id}')">${svgIcon('pencil')}Edit</button>
-          <button class="drv-action-btn" onclick="toggleDriverActive('${d.id}',${d.active?'false':'true'})">${d.active?'Deactivate':'Reactivate'}</button>
-        </td>
-      </tr>`).join('')}</tbody></table></div>`;
+  drvDraw();
+}
+// The band line, once the drivers have been read ('' until then)
+function drvBandLine(){
+  if(typeof _drv==='undefined'||!_drv.ready)return'';
+  const a=driversData.filter(d=>d.active).length,o=driversData.length-a;
+  return`${a} active driver${a===1?'':'s'} · ${o} deactivated`;
+}
+// "Licence or PrDP due" — the same two tests as driverExpiryCell's red / orange (expired, or within 60 days)
+function drvDue(dateStr){
+  if(!dateStr)return false;
+  const st=complianceStatus(dateStr);
+  return st.status==='overdue'||(st.days!=null&&st.days<=60);
+}
+// A licence / PrDP cell in the board's words; the same thresholds as driverExpiryCell
+function drvDateCell(dateStr){
+  if(!dateStr)return'<span class="drv-exp-blank">Not set</span>';
+  const st=complianceStatus(dateStr),txt=escapeHtml(fmtDayMonYear(dateStr));
+  if(st.status==='overdue')return`<span class="drv-exp-red">Expired ${txt}</span>`;
+  if(st.days!=null&&st.days<=60)return`<span class="drv-exp-amber">${st.days===0?'Expires today':`Expires in ${st.days} day${st.days===1?'':'s'}`}</span>`;
+  return`<span>${txt}</span>`;
+}
+function drvDraw(){
+  const list=document.getElementById('driversList'),seg=document.getElementById('drvSeg'),foot=document.getElementById('drvFoot'),box=document.getElementById('drvSearch');
+  if(!list||!seg||!foot||!_drv.ready||!driversData.length)return;
+  const e=escapeHtml,a=v=>escAttr(JSON.stringify(v)),owner=isOwner(),write=canWrite();
+  _drvPeek=null;
+  const act=driversData.filter(d=>d.active),groups={active:act,due:act.filter(d=>drvDue(d.licence_expiry)||drvDue(d.prdp_expiry)),off:driversData.filter(d=>!d.active)};
+  if(!groups[_drv.pill])_drv.pill='active';
+  seg.innerHTML=[['active','Active'],['due','Licence or PrDP due'],['off','Deactivated']].map(([k,l])=>`<button type="button" class="view-btn${_drv.pill===k?' active':''}" aria-pressed="${_drv.pill===k}" onclick="drvSetPill('${k}')">${l} · ${groups[k].length}</button>`).join('');
+  if(box)box.placeholder=owner?'Search name or phone':'Search name'; // never filter by a value this person can't see
+  const q=(box?.value||'').trim().toLowerCase(),qd=q.replace(/\D/g,'');
+  const total=groups[_drv.pill],missingOn=_drv.show&&_drv.missing&&_drv.pill==='active';
+  let shown=missingOn?total.filter(d=>_drv.missing.has(d.id)):total;
+  if(q)shown=shown.filter(d=>String(d.name||'').toLowerCase().includes(q)||(owner&&qd.length>=3&&String(d.phone||'').replace(/\D/g,'').includes(qd)));
+  const row=d=>{
+    const id=a(d.id),rev=owner&&_drv.shown.has(d.id);
+    const sec=k=>`<td class="drv-c-sec">${k==='phone'&&!d.phone?'<span class="drv-exp-blank">Not set</span>':`<span class="drv-mask" tabindex="0" data-k="${k}">${rev?e(k==='phone'?d.phone:d.personal_code):'••••'}</span>`}</td>`;
+    const items=[['View history',`drvCloseMenus();openDriverHistory(${id})`,true,''],['Edit',`drvCloseMenus();openDriverForm(${id})`,write,''],['Copy link',`drvCopyLink(${id},this)`,owner,''],[rev?'Hide phone and code':'Show phone and code',`drvReveal(${id})`,owner,' drv-touch'],[d.active?'Deactivate':'Reactivate',`drvCloseMenus();toggleDriverActive(${id},'${d.active?'false':'true'}')`,write,'']].filter(x=>x[2]);
+    return`<tr data-id="${e(d.id)}"${d.active?'':' class="drv-off"'}><td><button type="button" class="drv-name" onclick="openDriverHistory(${id})">${e(d.name)}</button></td>${owner?sec('phone')+sec('code'):''}<td>${drvDateCell(d.licence_expiry)}</td><td>${drvDateCell(d.prdp_expiry)}</td><td class="drv-c-acts"><span class="fc-acts drv-acts"><button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for '+d.name)}" onclick="drvMenu(this)">⋯</button><div class="fc-menu" role="menu">${items.map(([l,act,,cls])=>`<button type="button" class="pa-btn${cls}" role="menuitem" onclick="${act}">${l}</button>`).join('')}</div></span></td></tr>`;
+  };
+  list.innerHTML=shown.length
+    ?`<div class="drv-table-wrap"><table class="drv-table"><thead><tr><th>Driver</th>${owner?'<th>Phone</th><th>Code</th>':''}<th>Driver's licence</th><th>PrDP</th><th class="drv-c-acts"></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`
+    :'<p class="fc-note veh-empty">No drivers match this search or filter.</p>';
+  foot.innerHTML=total.length?`<span>Showing ${shown.length} of ${total.length}${missingOn?' · sent no reading this week':''}</span>${missingOn||q?'<button type="button" class="cpk-why" onclick="drvShowAll()">Show all</button>':''}`:'';
+  drvHoverInit();
+}
+function drvSetPill(k){_drv.pill=k;_drv.show=false;drvDraw();}
+function drvShowMissing(){_drv.pill='active';_drv.show=true;const s=document.getElementById('drvSearch');if(s)s.value='';drvDraw();}
+function drvShowAll(){_drv.show=false;const s=document.getElementById('drvSearch');if(s)s.value='';drvDraw();}
+function drvMenu(b){const m=b.nextElementSibling;if(!m)return;const open=!m.classList.contains('open');drvCloseMenus();m.classList.toggle('open',open);b.setAttribute('aria-expanded',open?'true':'false');}
+function drvCloseMenus(){document.querySelectorAll('#driversList .drv-acts .fc-menu.open').forEach(m=>{m.classList.remove('open');m.previousElementSibling?.setAttribute('aria-expanded','false');});}
+document.addEventListener('click',ev=>{if(!ev.target.closest?.('.drv-acts'))drvCloseMenus();});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')drvCloseMenus();});
+// Owner only: today's copyDriverLink / copyLaunchList, the code looked up on the click (never written into the page)
+function drvCopyLink(id,btn){if(!guardOwner())return;const d=driversData.find(x=>x.id===id);if(d)copyDriverLink(d.personal_code,btn);}
+function drvSendLinks(btn){if(!guardOwner())return;copyLaunchList(btn);}
+// Owner only: keep one row's phone and code shown (touch screens: no hover) — or hide them again
+function drvReveal(id){if(!isOwner())return;if(_drv.shown.has(id))_drv.shown.delete(id);else _drv.shown.add(id);drvCloseMenus();drvDraw();}
+// Owner only: the row under the mouse / with the focus shows its phone and code; the value is put in as text then,
+// and "••••" goes back when the mouse / focus leaves (a row kept shown stays shown)
+let _drvPeek=null;
+function drvHoverInit(){
+  const l=document.getElementById('driversList');if(!l||l.__drvHover)return;l.__drvHover=true;
+  const tr=t=>t&&t.closest?t.closest('tr[data-id]'):null;
+  l.addEventListener('mouseover',ev=>drvPeekRow(tr(ev.target)));
+  l.addEventListener('mouseleave',()=>drvPeekRow(null));
+  l.addEventListener('focusin',ev=>drvPeekRow(tr(ev.target)));
+  l.addEventListener('focusout',ev=>{if(!l.contains(ev.relatedTarget))drvPeekRow(null);});
+}
+function drvPeekRow(row){
+  if(row===_drvPeek)return;
+  if(_drvPeek)drvMaskRow(_drvPeek,false);
+  _drvPeek=row;
+  if(row)drvMaskRow(row,true);
+}
+function drvMaskRow(row,show){
+  if(!isOwner())return;
+  const d=driversData.find(x=>x.id===row.dataset.id);if(!d)return;
+  const on=show||_drv.shown.has(d.id);
+  row.querySelectorAll('.drv-mask').forEach(m=>{m.textContent=on?String((m.dataset.k==='phone'?d.phone:d.personal_code)||''):'••••';});
 }
 
 // ── "NO READING THIS WEEK" WATCHDOG ──────────────────────────────────────────
 // A driver counts as submitted if they have ANY odometer_readings row this
 // calendar week (Monday 00:00 local onwards) regardless of status — the
 // watchdog tracks silence, not approval. Active drivers only.
-let watchdogOpen=false;
 
 function weekStartISO(){
   const now=new Date();
@@ -14615,41 +14706,15 @@ async function renderDriverWatchdog(){
     const rows=await res.json();
     const submitted=new Set(rows.map(r=>r.driver_code).filter(Boolean));
     const missing=driversData.filter(d=>d.active&&!submitted.has(d.personal_code));
-    if(missing.length===0){
-      watchdogOpen=false;
-      wd.innerHTML='<div style="background:#EBFBEE;border:1.5px solid #2F9E44;border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:13px;font-weight:700;color:#2F9E44;">'+svgIcon('circle-check','icon-lead')+'All active drivers have submitted a reading this week</div>';
-      return;
-    }
-    const listRows=missing.map(d=>{
-      const wa=whatsappLink(d.phone);
-      const phoneHtml=d.phone
-        ?(wa?`<a class="drv-wa-link" href="${wa}" target="_blank" rel="noopener" style="color:#2F9E44;font-weight:700;text-decoration:none;">${svgIcon('brand-whatsapp')}${escapeHtml(d.phone)}</a>`:escapeHtml(d.phone))
-        :'<span style="color:var(--text3);">no phone on file</span>';
-      return`<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid #FFE066;font-size:12px;">
-        <span style="font-weight:700;color:var(--text);">${escapeHtml(d.name)}</span>
-        <span style="font-variant-numeric:tabular-nums;">${phoneHtml}</span>
-      </div>`;
-    }).join('');
-    wd.innerHTML=`<div style="background:var(--amber-light);border:1.5px solid var(--amber);border-radius:10px;padding:12px 16px;margin-bottom:14px;">
-      <div onclick="toggleWatchdogList()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700;color:var(--amber);">
-        <span>${svgIcon('alert-triangle','icon-lead')}${missing.length} driver${missing.length!==1?'s have':' has'} not submitted this week</span>
-        <span id="watchdogArrow" class="drv-watchdog-toggle" style="font-size:11px;">${watchdogToggleHtml()}</span>
-      </div>
-      <div id="watchdogList" style="display:${watchdogOpen?'block':'none'};margin-top:8px;">${listRows}</div>
-    </div>`;
+    // D-9a (board TabDrv2): the sheet's to-do band — the count chip, "Out of <N> active drivers", [Show them] = the
+    // table filtered to these drivers (no name / phone list of its own); all sent = the green line
+    _drv.missing=new Set(missing.map(d=>d.id));
+    const active=driversData.filter(d=>d.active).length;
+    wd.innerHTML=missing.length===0
+      ?'<div class="fc-empty drv-allsent"><span class="fc-chip fc-ok">✓</span>Every active driver sent a reading this week.</div>'
+      :`<div class="drv-todo">${naRowHtml('',missing.length,missing.length===1?'Driver sent no odometer reading this week':'Drivers sent no odometer reading this week',`Out of ${active} active driver${active===1?'':'s'}`,'Show them','drvShowMissing()')}</div>`;
+    drvDraw();
   }catch(err){console.error('[FleetDesk] Watchdog error:',err);wd.innerHTML='';}
-}
-
-// icon-pass B: chevron-down, flipped while the list is open (was text arrows)
-function watchdogToggleHtml(){
-  return svgIcon('chevron-down',watchdogOpen?'icon-flip':'')+(watchdogOpen?'Hide':'Show');
-}
-function toggleWatchdogList(){
-  watchdogOpen=!watchdogOpen;
-  const list=document.getElementById('watchdogList');
-  const arrow=document.getElementById('watchdogArrow');
-  if(list)list.style.display=watchdogOpen?'block':'none';
-  if(arrow)arrow.innerHTML=watchdogToggleHtml();
 }
 
 // ── PER-DRIVER SUBMISSION HISTORY (paged, DB only — never localStorage) ──────
@@ -14661,7 +14726,7 @@ async function openDriverHistory(id){
   if(!d)return;
   _dhCode=d.personal_code;
   _dhRows=[];
-  document.getElementById('dhTitle').innerHTML=`${svgIcon('book','icon-lead')}${escapeHtml(d.name)}${canWrite()?' — '+escapeHtml(d.personal_code):''}`; // code hidden from viewers
+  document.getElementById('dhTitle').innerHTML=`${svgIcon('book','icon-lead')}${escapeHtml(d.name)}${isOwner()?' — '+escapeHtml(d.personal_code):''}`; // D-9a (Q5 A): the code for the owner only (was owner + manager)
   document.getElementById('dhList').innerHTML='<div class="notif-empty">Loading history…</div>';
   document.getElementById('dhMoreBtn').style.display='none';
   document.getElementById('dhFootNote').textContent='';
