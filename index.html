@@ -990,6 +990,34 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .perf-lines p { margin:0 0 4px; }
 .perf-lines:empty { display:none; }
 .na-row.mf-nolink { cursor:default; } /* D-10a: a Red flags row with no vehicle to open (bad parts batch) */
+/* D-10b (board TabMaint2): Red flags (1) | Jobs (1.6), same height, stacked on narrower screens; the job list rows,
+   the job card opened under its row (today's card markup, new-look styling only), the vehicle picker, the Add form host */
+.maint-row { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); }
+@media (max-width:1399px) { .maint-row { grid-template-columns:minmax(0,1fr); } } /* measured (maintpage probe): the jobs table (dates on one line) fits its panel from 1400 px */
+.mj-acts { display:inline-flex; gap:8px; align-items:center; }
+.mj-row { cursor:pointer; }
+.mj-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.mj-row.mj-on td { background:var(--accent-light); }
+.mj-job { max-width:260px; }
+.mj-table th.vtd-num { text-align:right; } /* the Cost heading over its right-aligned figures */
+.mj-date { white-space:nowrap; }
+.mj-job-t { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; color:var(--text); }
+.mj-job .badge { margin-top:3px; }
+.mj-w-on { color:var(--amber); font-weight:800; white-space:nowrap; }
+.mj-w-off { color:var(--text3); font-weight:600; }
+.mj-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:12px; flex-wrap:wrap; }
+.mj-filter { font-family:var(--font); font-size:13px; padding:7px 10px; border:1.5px solid var(--border2); border-radius:8px; background:#fff; color:var(--text); margin:4px 0 10px; max-width:100%; }
+.mj-back { display:inline-block; margin:2px 0 8px; }
+.mj-card-row > td { padding:10px 12px 14px; background:var(--surface2); }
+.mj-card-row .maint-job { border:1px solid #EEF2F7; border-left:none; box-shadow:none; animation:none; }
+.mj-card-row .maint-job-header, .mj-card-row .maint-job-footer { background:#fff; }
+.mj-card-row .maint-job-title { font-size:15px; font-weight:800; }
+.mj-card-row .maint-job-desc, .mj-card-row .maint-job-meta { font-size:13px; }
+.mj-card-row .maint-parts-table th { font-size:11px; }
+.mj-card-row .maint-parts-table td { font-size:12px; }
+.mj-pick { margin-bottom:0; border:none; border-bottom:1px solid #EEF2F7; border-radius:0; }
+.mj-search { display:block; width:100%; max-width:320px; margin:4px 0 8px; padding:8px 12px; border:1.5px solid var(--border2); border-radius:8px; font-family:var(--font); font-size:13px; color:var(--text); background:#fff; }
+.mj-form-host > :not(#maintAddForm) { display:none !important; } /* only today's Add form shows from today's vehicle panel */
 /* D-8b the comparison as a two-line list per row (the row + this month, then the two changes) where the six-column
    table does not fit: phones and up to 860 px (measured: the table fits from 850 px; 861 = the vehicle page's table width) */
 @media (max-width:860px) {
@@ -2262,12 +2290,21 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="tab-panel" id="tab-maint">
       <!-- D-10a (board TabMaint2): four tiles + the Red flags to-do panel; the plate strip + vehicle panel below stay until D-10b -->
       <div class="fc-tiles" id="maintTiles"></div>
-      <section class="fc-panel" id="maintFlagsPanel">
-        <div class="fc-head"><span class="fc-title">Red flags</span><span class="fc-note" id="maintFlagsNote"></span></div>
-        <div id="maintFlagsList"></div>
-      </section>
-      <div class="tyre-plate-strip" id="maintPlateStrip"></div>
-      <div id="maintVehiclePanel"><p class="tyre-empty">Select a vehicle above to view its maintenance history.</p></div>
+      <!-- D-10b (board TabMaint2): Red flags (1) beside the Jobs panel (1.6); the job list, All jobs, the Add job picker.
+           #maintVehiclePanel = today's vehicle panel, kept only as the host of today's Add form (renderMaintVehiclePanel /
+           toggleAddJobForm / submitMaintJob unchanged): only its form is shown, inside the Jobs panel. -->
+      <div class="ov-row maint-row">
+        <section class="fc-panel" id="maintFlagsPanel">
+          <div class="fc-head"><span class="fc-title">Red flags</span><span class="fc-note" id="maintFlagsNote"></span></div>
+          <div id="maintFlagsList"></div>
+        </section>
+        <section class="fc-panel" id="maintJobsPanel">
+          <div class="fc-head"><span class="fc-title" id="maintJobsTitle">Jobs</span><span class="mj-acts" id="maintJobsActs"></span></div>
+          <div id="maintJobsBody"></div>
+          <div class="mj-form-host hidden" id="maintVehiclePanel"></div>
+        </section>
+      </div>
+      <div class="tyre-plate-strip hidden" id="maintPlateStrip"></div>
     </div>
 
     <!-- TAB 9: REPORTS -->
@@ -13878,6 +13915,7 @@ function renderMaintTiles(){
   const open=maintJobs.filter(j=>!j.date_out),veh=new Set(open.map(j=>plateKey(canonPlate(j.plate)))).size;
   const t4=maintTile('maintTileShop','In workshop',String(veh),open.length?[`Longest ${Math.max(...open.map(j=>daysSince(j.date_in)))} days`,`Jobs open ${open.length}`]:['Longest —','Jobs open —']);
   el.innerHTML=t1+t2+t3+t4;
+  renderMaintJobs(); // D-10b: the Jobs panel follows the same month / scope (a month change, the period switch)
 }
 // The Red flags panel: one to-do row per flag — "!" chip (red / orange), a short title by type, the flag's own
 // sentence without its leading bold label as the grey line, "View" = that vehicle in the plate strip + its panel.
@@ -13898,8 +13936,109 @@ function renderMaintFlags(){
   }).join('');
 }
 function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
-// View: today's behaviour for that vehicle — selected in the plate strip, its panel scrolled into view.
-function maintFlagView(plate){selectMaintPlate(canonPlate(plate));document.getElementById('maintVehiclePanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
+// View (D-10b): All jobs filtered to that vehicle, scrolled into view (a vehicle with no jobs: "No jobs for … yet." + Add job).
+function maintFlagView(plate){_mj={view:'all',plate:mjKey(plate),pname:canonPlate(plate),open:'',add:''};renderMaintJobs();document.getElementById('maintJobsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
+
+// ── D-10b THE JOBS PANEL (board TabMaint2, Greg 31 Oct Q3) ─────────────────────
+// view 'month' = "Jobs in <Month>" (date_in in the month shown) | 'all' = "All jobs" (+ a vehicle filter); the All time
+// scope always shows All jobs. plate = the filter (one key per vehicle across a plate change), open = the job whose
+// card shows under its row, add = '' | 'pick' (the vehicle picker) | 'form' (today's Add form for selectedMaintPlate).
+let _mj={view:'month',plate:'',pname:'',open:'',add:''};
+function mjKey(p){return plateKey(canonPlate(p));}
+// Warranty (Greg Q3 c): a part's warranty runs from the job's date_out (else date_in) for warranty_months, and from the
+// job's odometer for warranty_km against today's last odometer (vehLastOdo); both set → running only while both run;
+// km only with no odometer known → not running. 'on' (any part running) | 'ended' (had a warranty, none running) | ''.
+function maintWarranty(j){
+  const ps=(maintPartsByJob[j.id]||[]).filter(p=>(Number(p.warranty_months)||0)>0||(Number(p.warranty_km)||0)>0);
+  if(!ps.length)return'';
+  const today=isoLocal(new Date()),start=String(j.date_out||j.date_in||'').slice(0,10),lo=vehLastOdo(canonPlate(j.plate)),odo=lo?Number(lo.odometer):null;
+  const run=p=>{const wm=Number(p.warranty_months)||0,wk=Number(p.warranty_km)||0;
+    const m=wm>0?(()=>{const end=addMonthsIso(start,wm);return!!end&&today<=end;})():true;
+    const k=wk>0?(odo!=null&&Number(j.odometer)>0&&odo-Number(j.odometer)<=wk):true;
+    return m&&k;};
+  return ps.some(run)?'on':'ended';
+}
+function maintMonthName(){const m=maintMonth();return m?monthLabel(m).split(' ')[0]:'';}
+function renderMaintJobs(){
+  const title=document.getElementById('maintJobsTitle'),acts=document.getElementById('maintJobsActs'),body=document.getElementById('maintJobsBody'),host=document.getElementById('maintVehiclePanel');
+  if(!body||!title||!acts)return;
+  if(host){host.classList.toggle('hidden',_mj.add!=='form');if(!host.__mjCancel){host.__mjCancel=true;host.addEventListener('click',ev=>{ // today's form Cancel (toggleAddJobForm) closed the form → back to the list
+    if(ev.target?.closest?.('button[onclick="toggleAddJobForm()"]')&&!document.getElementById('maintAddForm')?.classList.contains('open')&&_mj.add==='form'){_mj.add='';renderMaintJobs();}});}}
+  const e=escapeHtml,J=x=>escAttr(JSON.stringify(x));
+  if(_mj.add==='pick'){title.textContent='Add job';acts.innerHTML='<button type="button" class="pa-btn" onclick="maintAddCancel()">Cancel</button>';body.innerHTML=maintPickerHtml();return;}
+  if(_mj.add==='form'){title.textContent=`Add job · ${vehicleLabel(selectedMaintPlate)}`;acts.innerHTML='';body.innerHTML='';return;}
+  const all=maintScope==='all'||_mj.view==='all',month=maintMonth(),mname=maintMonthName();
+  acts.innerHTML='<button type="button" class="pa-btn" data-role="write" onclick="maintAddStart()">Add job</button>';
+  let jobs,top='',empty;
+  if(all){
+    title.textContent='All jobs';
+    const opts=new Map();maintJobs.forEach(j=>{const k=mjKey(j.plate);if(!opts.has(k))opts.set(k,vehicleLabel(canonPlate(j.plate)));});
+    if(_mj.plate&&!opts.has(_mj.plate))opts.set(_mj.plate,vehicleLabel(_mj.pname||_mj.plate));
+    const list=[...opts].sort((a,b)=>a[1].localeCompare(b[1]));
+    if(maintScope!=='all'&&month)top+=`<button type="button" class="cpk-why mj-back" onclick="maintJobsView('month')">← Jobs in ${e(mname)}</button>`;
+    top+=`<div><select class="mj-filter" aria-label="Vehicle" onchange="maintJobsFilter(this.value)"><option value="">All vehicles</option>${list.map(([k,l])=>`<option value="${escAttr(k)}"${k===_mj.plate?' selected':''}>${e(l)}</option>`).join('')}</select></div>`;
+    jobs=_mj.plate?maintJobs.filter(j=>mjKey(j.plate)===_mj.plate):maintJobs;
+    const vp=_mj.plate?(list.find(x=>x[0]===_mj.plate)||[])[1]:'';
+    empty=_mj.plate?`<p class="fc-note">No jobs for ${e(vp)} yet.</p><div class="pa-btns"><button type="button" class="pa-btn" data-role="write" onclick="maintAddFor(${J(_mj.pname||canonPlate(_mj.plate))})">Add job</button></div>`:'<p class="fc-note">No jobs yet.</p>';
+  }else if(!month){
+    title.textContent='Jobs';jobs=null;
+    empty='<p class="fc-note">No statement month to show.</p>';
+  }else{
+    title.textContent=`Jobs in ${mname}`;
+    jobs=maintJobsIn(month);
+    empty=`<p class="fc-note">No jobs in ${e(mname)}.</p>`;
+  }
+  const foot=(n,total)=>`<div class="mj-foot fc-note"><span class="cpk-num">${n!=null?`${n} job${n===1?'':'s'} · ${e(fmtRand(total))}`:''}</span>${all?'':'<button type="button" class="cpk-why" onclick="maintJobsView(\'all\')">All jobs</button>'}</div>`;
+  if(!jobs||!jobs.length){body.innerHTML=top+empty+foot(null,0);return;}
+  const rows=jobs.map(j=>{
+    const open=_mj.open===j.id,w=maintWarranty(j),job=j.component||j.description||'—',full=j.component&&j.description?`${j.component} — ${j.description}`:job;
+    const sup=j.workshop==='internal'?'In-house':(j.supplier||'—'),cost=j.total_cost!=null&&j.total_cost!==''?fmtTotalR(j.total_cost):'—';
+    const tog=`maintJobToggle(${J(j.id)})`;
+    return`<tr class="mj-row${open?' mj-on':''}" tabindex="0" role="button" aria-expanded="${open}" onclick="${tog}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${tog};}">`+
+      `<td class="cpk-num mj-date">${e(fmtDayMonYear(j.date_in))}</td><td>${e(vehicleLabel(canonPlate(j.plate)))}</td>`+
+      `<td class="mj-job"><span class="mj-job-t" title="${escAttr(full)}">${e(job)}</span>${j.date_out?'':'<span class="badge badge-warn">In workshop</span>'}</td>`+
+      `<td>${e(sup)}</td><td class="vtd-num">${cost}</td><td>${w==='on'?'<span class="mj-w-on">Under warranty</span>':w==='ended'?'<span class="mj-w-off">Ended</span>':'—'}</td></tr>`+
+      (open?`<tr class="mj-card-row"><td colspan="6">${renderMaintJobCard(j,0)}</td></tr>`:'');
+  }).join('');
+  body.innerHTML=top+`<div class="vehicles-table-wrap"><table class="vehicles-table mj-table"><thead><tr><th>Date</th><th>Vehicle</th><th>Job</th><th>Supplier</th><th class="vtd-num">Cost</th><th>Warranty</th></tr></thead><tbody>${rows}</tbody></table></div>`+foot(jobs.length,maintSpent(jobs));
+}
+function maintJobsView(v){_mj.view=v;_mj.open='';if(v==='month'){_mj.plate='';_mj.pname='';}renderMaintJobs();}
+function maintJobsFilter(k){_mj.plate=k;_mj.pname='';_mj.open='';renderMaintJobs();}
+function maintJobToggle(id){_mj.open=_mj.open===id?'':id;renderMaintJobs();}
+// The vehicle picker (Greg Q3 b): the Vehicles page's own list (live rows, never archived), by vehicleLabel; a search box
+// when more than 8. Picking = today's Add form for that plate.
+function maintPickerHtml(){
+  const e=escapeHtml,vs=vehRows().filter(r=>r.kind==='live').map(r=>({p:canonPlate(r.plate),l:r.label})).sort((a,b)=>a.l.localeCompare(b.l));
+  if(!vs.length)return'<p class="fc-note">No vehicles on the list yet.</p>';
+  return(vs.length>8?'<input type="search" class="veh-search mj-search" placeholder="Search plate or fleet no." aria-label="Search plate or fleet no." oninput="maintPickFilter(this.value)">':'')+
+    vs.map(x=>`<button type="button" class="pa-row fc-row na-row mj-pick" data-q="${escAttr((x.l+' '+x.p).toLowerCase())}" onclick="maintAddFor(${escAttr(JSON.stringify(x.p))})"><span class="na-text"><span class="pa-main">${e(x.l)}</span></span><span class="pa-btn">Pick</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('');
+}
+function maintPickFilter(q){q=String(q||'').toLowerCase().trim();document.querySelectorAll('#maintJobsBody .mj-pick').forEach(b=>{b.classList.toggle('hidden',!!q&&!b.dataset.q.includes(q));});}
+function maintAddStart(){if(!guardWrite())return;_mj.add='pick';renderMaintJobs();}
+function maintAddCancel(){_mj.add='';renderMaintJobs();}
+// Today's Add form for the chosen plate, untouched: selectedMaintPlate = the plate (what submitMaintJob saves for),
+// today's vehicle panel drawn into its host (only the form shows), then today's toggleAddJobForm opens it.
+function maintAddFor(plate){
+  if(!guardWrite())return;
+  selectedMaintPlate=plate;maintInvoiceFile=null;_mj.add='form';
+  renderMaintJobs();renderMaintVehiclePanel();toggleAddJobForm();
+  document.getElementById('maintJobsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+// D-10b (Greg's go 31 Oct): the delete question in the app's own in-page box (Check before saving's look, D-7c);
+// resolves true for "Delete", false for "Keep". Nothing is sent by asking.
+function maintAsk(title,text,keep,go){
+  return new Promise(res=>{
+    document.querySelector('.mj-ask')?.remove();
+    const e=escapeHtml,box=document.createElement('div');box.className='up-leave mj-ask';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','mjAskT');box.setAttribute('aria-describedby','mjAskS');
+    box.innerHTML=`<div class="up-leave-card"><div class="up-leave-t" id="mjAskT">${e(title)}</div><div class="up-leave-s" id="mjAskS">${e(text)}</div><div class="up-leave-b"><button type="button" class="up-btn up-cancel" data-ask="keep">${e(keep)}</button><button type="button" class="up-btn up-save" data-ask="go">${e(go)}</button></div></div>`;
+    box.addEventListener('click',ev=>{const b=ev.target?.closest?.('[data-ask]');if(!b)return;box.remove();res(b.dataset.ask==='go');});
+    document.body.appendChild(box);box.querySelector('[data-ask="keep"]').focus();
+  });
+}
+function maintDeleteAsk(job){
+  const what=job?`${vehicleLabel(canonPlate(job.plate))} · ${job.component||job.description||'Job'} · ${fmtDayMonYear(job.date_in)}`:'This job';
+  return maintAsk('Delete this job?',`${what}. It moves to Recently deleted and can be restored.`,'Keep','Delete');
+}
 
 async function renderMaintTab(){
   await fetchMaintData();
@@ -13907,21 +14046,21 @@ async function renderMaintTab(){
   if(Object.keys(complianceData).length===0)await fetchCompliance();
   maintFlags=computeMaintFlags();
   renderMenu(); // D-1: the Maintenance count (red flags) is known from here on
-  const plates=getMaintPlates();
+
+  // D-10b: the Jobs panel replaces the plate strip + the per-vehicle panel. A redraw while the Add form was open
+  // = submitMaintJob's after-save redraw (a failed save never redraws): back to the list, the new job shown open
+  // (in All jobs filtered to its vehicle when it is not in the month shown).
+  if(_mj.add==='form'){
+    const p=selectedMaintPlate,k=p?mjKey(p):'',j=k?maintJobs.find(x=>mjKey(x.plate)===k):null;
+    if(j&&maintScope!=='all'&&isoMonthKey(j.date_in)!==maintMonth()){_mj.view='all';_mj.plate=k;_mj.pname=p;}
+    _mj.open=j?j.id:'';
+  }
+  _mj.add='';
 
   // D-10a (board TabMaint2): the four tiles + the Red flags to-do panel (the old summary strip and
-  // "Needs Attention" boxes are gone)
+  // "Needs Attention" boxes are gone); D-10b: renderMaintTiles also draws the Jobs panel
   renderMaintTiles();
   renderMaintFlags();
-
-  if(plates.length===0){
-    document.getElementById('maintPlateStrip').innerHTML='';
-    document.getElementById('maintVehiclePanel').innerHTML='<p class="tyre-empty">Upload a fuel report first to populate the vehicle list.</p>';
-    return;
-  }
-  if(selectedMaintPlate&&!plates.includes(selectedMaintPlate))selectedMaintPlate=null;
-  renderMaintPlateStrip(plates);
-  renderMaintVehiclePanel();
 }
 
 function renderMaintPlateStrip(plates){
@@ -14240,7 +14379,7 @@ async function deleteMaintJob(id){
   if(!guardWrite())return;
   const job=maintJobs.find(j=>j.id===id);
   const label=job?`${job.plate} — ${(MAINT_CATEGORIES[job.category]||MAINT_CATEGORIES.other).label}, ${fmtDayMonYear(job.date_in)}`:'this job';
-  if(!confirm(`Delete this maintenance job (${label})?\n\nIt moves to Recently deleted (History tab) and can be restored from there.`))return;
+  if(!await maintDeleteAsk(job))return; // D-10b (Greg's go 31 Oct): the app's in-page ask instead of the browser's confirm()
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/maintenance_jobs?id=eq.${id}&deleted_at=is.null&select=id`,{
       method:'PATCH',
