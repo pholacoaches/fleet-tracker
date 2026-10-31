@@ -989,6 +989,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .perf-lines { padding-top:12px; font-size:13px; font-weight:600; color:var(--text2); overflow-wrap:break-word; }
 .perf-lines p { margin:0 0 4px; }
 .perf-lines:empty { display:none; }
+.na-row.mf-nolink { cursor:default; } /* D-10a: a Red flags row with no vehicle to open (bad parts batch) */
 /* D-8b the comparison as a two-line list per row (the row + this month, then the two changes) where the six-column
    table does not fit: phones and up to 860 px (measured: the table fits from 850 px; 861 = the vehicle page's table width) */
 @media (max-width:860px) {
@@ -2259,12 +2260,12 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
     <!-- TAB 8: MAINTENANCE -->
     <div class="tab-panel" id="tab-maint">
-      <div class="section-header">
-        <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-tool"/></svg>Maintenance</div>
-        <div style="font-size:12px;color:var(--text3);margin-left:8px;">Job history, warranties and automatic red flags</div>
-      </div>
-      <div class="disc-summary-strip" id="maintSummaryStrip"></div>
-      <div id="maintRedFlags"></div>
+      <!-- D-10a (board TabMaint2): four tiles + the Red flags to-do panel; the plate strip + vehicle panel below stay until D-10b -->
+      <div class="fc-tiles" id="maintTiles"></div>
+      <section class="fc-panel" id="maintFlagsPanel">
+        <div class="fc-head"><span class="fc-title">Red flags</span><span class="fc-note" id="maintFlagsNote"></span></div>
+        <div id="maintFlagsList"></div>
+      </section>
       <div class="tyre-plate-strip" id="maintPlateStrip"></div>
       <div id="maintVehiclePanel"><p class="tyre-empty">Select a vehicle above to view its maintenance history.</p></div>
     </div>
@@ -3677,6 +3678,7 @@ function renderBand(){
   if(t!=='reports'){ // Reports: the period is picked in Set up (decided)
     if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
     else if(t==='performance'&&perfScope==='all'&&hasRep)period='All time'; // D-8b: Performance's own All time, as Cost per km's
+    else if(t==='maint'&&maintScope==='all')period='All time'; // D-10a: Maintenance's own All time (jobs need no statement)
     else if(hasRep&&rep)period=fmtPeriod(rep.scheduleDate)||'';
     else if(readingsOnly)period='Driver readings';
   }
@@ -3685,7 +3687,7 @@ function renderBand(){
   // with (no numbers); Cost per km's All time keeps "all periods"; readings-only
   // mode keeps its own line (_bandLine).
   const vsLine=hasRep&&rep?bandVsLine(reportPeriod(rep)):'';
-  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:hasRep&&perfScope==='all'?'Fuel · all periods':vsLine /* D-8a: Month — the months the figures are compared with, as Overview; D-8b: All time, as Cost per km */,vehicles:vehBandLine(),drivers:'Driver profiles, personal links and weekly readings',maint:'Job history, warranties and red flags',reports:'PDFs to keep, print or email',
+  const lines={overview:_bandLine||vsLine,cpk:hasRep?(cpkScope==='overall'?'Fuel cost per km · all periods':vsLine):'',performance:hasRep&&perfScope==='all'?'Fuel · all periods':vsLine /* D-8a: Month — the months the figures are compared with, as Overview; D-8b: All time, as Cost per km */,vehicles:vehBandLine(),drivers:'Driver profiles, personal links and weekly readings',maint:maintScope==='all'?'Maintenance · all periods':vsLine /* D-10a: Month — the months compared with, as Performance; All time */,reports:'PDFs to keep, print or email',
     fuelchecks:isOwner()?'Every change is logged · the original is always kept':`Signed in as ${PROFILE.full_name||'you'} · every change is logged`,
     vehicle:t==='vehicle'?vpBandLine():''}; // D-6a: the make (board VehPage3)
   set('bandLine',lines[t]||'');
@@ -3693,10 +3695,10 @@ function renderBand(){
   // All time = the CPK page's Overall scope; no other page has an all-time view yet.
   const sw=document.getElementById('periodSwitch');
   if(sw){
-    const allOn=(t==='cpk'||t==='performance')&&hasRep,cur=(t==='cpk'&&cpkScope==='overall')||(t==='performance'&&perfScope==='all')?'all':'month'; // D-8b: + Performance
+    const allOn=(t==='cpk'||t==='performance')&&hasRep||t==='maint',cur=(t==='cpk'&&cpkScope==='overall')||(t==='performance'&&perfScope==='all')||(t==='maint'&&maintScope==='all')?'all':'month'; // D-8b: + Performance; D-10a: + Maintenance (live with no statements too)
     sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
-    sw.classList.toggle('hidden',!hasRep||t==='reports'||t==='fuelchecks'||t==='vehicle'); // D-2: the page follows the month picker only (D-6a: the vehicle page too)
-    sw.classList.toggle('ps-cpk',t==='cpk'||t==='performance'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time); D-8b: + Performance
+    sw.classList.toggle('hidden',(!hasRep&&t!=='maint')||t==='reports'||t==='fuelchecks'||t==='vehicle'); // D-2: the page follows the month picker only (D-6a: the vehicle page too); D-10a: Maintenance keeps it with no statements (All time = every job)
+    sw.classList.toggle('ps-cpk',t==='cpk'||t==='performance'||t==='maint'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time); D-8b: + Performance; D-10a: + Maintenance
   }
   document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
   document.querySelector('.band-more-wrap')?.classList.toggle('hidden',t==='vehicle'); // D-6c (decided A): no band ⋯ (Export CSV / Edit all dates / Print) on the vehicle page only
@@ -3743,6 +3745,7 @@ function setBandPeriod(k){
     else if(k==='all'&&cpkScope!=='overall')setCpkScope('overall');
   }
   else if(currentDashTab==='performance'&&(k==='month'||k==='all')&&perfScope!==k)setPerfScope(k); // D-8b: Performance's own scope
+  else if(currentDashTab==='maint'&&(k==='month'||k==='all')&&maintScope!==k)setMaintScope(k); // D-10a: Maintenance's own scope
   renderBand();
 }
 // Avatar initials + the menu's who-line (role/name arrive with loadMyProfile)
@@ -7572,6 +7575,7 @@ function renderDashboard(){
   renderComparison();
   // cpk-tab: lazy tab, but it must track period switches while it is open
   if(currentDashTab==='cpk')renderCpkTab(_fc,_figs); // D-3b: the counts computed above — one list pass shared; D-4b: + the months the Overview tile borrowed
+  if(currentDashTab==='maint')renderMaintTiles(); // D-10a: a month change redraws the Maintenance tiles from the jobs already read (no fetch)
 }
 
 // D-6c: the hidden per-vehicle fuel blocks (#vehiclesGrid in #vehStore) are
@@ -8242,6 +8246,7 @@ function perfOtherMonths(period){
 // D-8b: the Performance page's own period — 'month' (the month picker) | 'all' (every loaded month). Kept while
 // switching pages and months, back to Month on a reload — as Cost per km's cpkScope (never shared with it).
 let perfScope='month';
+let maintScope='month'; // D-10a: the Maintenance page's own period, as perfScope (setMaintScope with the Maintenance tiles)
 function setPerfScope(s){perfScope=s;renderPerformance(currentReport);renderComparison();renderBand();}
 // A tile in the Overview tile's markup (label · number · grey rows; the first row = the one a phone shows, .ov-one).
 // Only Fuel spend is a button — "See fills →" opens the Vehicles list; the other three are plain tiles.
@@ -13828,6 +13833,74 @@ function getMaintPlates(){
   return[...plates].sort();
 }
 
+// ── D-10a MAINTENANCE TILES + RED FLAGS (board TabMaint2, Greg 31 Oct) ─────────
+// The month = the band's month picker (reportPeriod of the month shown); a job's month = the month of its date_in.
+// maintScope = the page's own period ('month' | 'all'), kept while switching pages and months, back to Month on a
+// reload — as Performance's perfScope (never shared with it or cpkScope). Display only: nothing here writes.
+function setMaintScope(s){maintScope=s;renderMaintTiles();renderBand();}
+function maintMonth(){const r=state.reports.length?state.reports[activeReportIndex]:null;return r?reportPeriod(r):'';}
+function maintSpent(jobs){return jobs.reduce((s,j)=>s+(Number(j.total_cost)||0),0);} // blank cost = 0
+function maintJobsIn(period){return maintJobs.filter(j=>isoMonthKey(j.date_in)===period);}
+// A tile in the Performance tile's markup (label · number · grey rows, the first row = the one a phone shows).
+// link + act → the whole tile is a button with the link at its foot; vcls = a class on the number. value is markup.
+function maintTile(id,label,value,rows,link,act,vcls){
+  const e=escapeHtml,inner=`<span class="fc-tile-l">${e(label)}</span><span class="fc-tile-v cpk-num${vcls?' '+vcls:''}">${value}</span>`+rows.filter(Boolean).map((s,i)=>`<span class="fc-tile-s${i===0?' ov-one':''}">${e(s)}</span>`).join('');
+  return link?`<button type="button" class="fc-tile" id="${id}" onclick="${act}">${inner}<span class="fc-tile-s ov-open"><span class="cpk-why">${e(link)}</span></span></button>`:`<div class="fc-tile cpk-tile" id="${id}">${inner}</div>`;
+}
+// Services due (Greg Q2 A): the vehicle page's own rule over the Vehicles page's list (live rows, never archived) —
+// the same plate, service set-up and odometer as its Service box (vpDrawTyreSvc): Overdue = serviceDue overdue,
+// Due soon = not overdue and ≤ 2,000 km to go. null until the vehicle list + documents are read.
+function maintServicesDue(){
+  if(!_ovVehReady||_compFailed)return null;
+  let soon=0,over=0;
+  vehRows().forEach(r=>{
+    if(r.kind!=='live'||!r.odo)return;
+    const svc=loadServiceData()[r.v?r.v.plate:canonPlate(r.plate)],d=serviceDue(svc,r.odo.odometer);
+    if(!d)return;if(d.overdue)over++;else if(d.kmRemaining<=2000)soon++;
+  });
+  return{soon,over};
+}
+function renderMaintTiles(){
+  const el=document.getElementById('maintTiles');if(!el)return;
+  const all=maintScope==='all',month=maintMonth();
+  // 1. Spent on maintenance — the month's jobs (or every job in All time)
+  let t1;
+  if(all){const n=maintJobs.length;t1=maintTile('maintTileSpent','Spent on maintenance',fmtTotalR(maintSpent(maintJobs)),[`Jobs ${n}`]);}
+  else if(!month)t1=maintTile('maintTileSpent','Spent on maintenance','—',[]);
+  else{const jobs=maintJobsIn(month),spent=maintSpent(jobs);t1=maintTile('maintTileSpent','Spent on maintenance',fmtTotalR(spent),[monthCompareRows(month,spent,p=>maintSpent(maintJobsIn(p)))[0],`Jobs this month ${jobs.length}`]);}
+  // 2. Red flags — the menu's count (red severity); its two rows add up to it
+  const red=(maintFlags||[]).filter(f=>f.severity==='red'),parts=red.filter(f=>['warranty','repeat','cluster'].includes(f.type)).length,due=red.filter(f=>['service','cof'].includes(f.type)).length;
+  const t2=maintTile('maintTileFlags','Red flags',String(red.length),[`Parts problems ${parts}`,`Overdue (service, COF) ${due}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':'');
+  // 3. Services due — now (both scopes)
+  const sd=maintServicesDue();
+  const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —']);
+  // 4. In workshop — vehicles with an open job (one per vehicle across a plate change), now (both scopes)
+  const open=maintJobs.filter(j=>!j.date_out),veh=new Set(open.map(j=>plateKey(canonPlate(j.plate)))).size;
+  const t4=maintTile('maintTileShop','In workshop',String(veh),open.length?[`Longest ${Math.max(...open.map(j=>daysSince(j.date_in)))} days`,`Jobs open ${open.length}`]:['Longest —','Jobs open —']);
+  el.innerHTML=t1+t2+t3+t4;
+}
+// The Red flags panel: one to-do row per flag — "!" chip (red / orange), a short title by type, the flag's own
+// sentence without its leading bold label as the grey line, "View" = that vehicle in the plate strip + its panel.
+const MAINT_FLAG_TITLE={warranty:'Repair inside warranty: check before paying',repeat:'Same part replaced too soon',cluster:'Possible bad parts batch',service:'Service overdue',stuck:'Still in workshop',cost:'High maintenance cost',fuel:'Fuel use got worse'};
+function maintFlagTitle(f){return f.type==='cof'?(f.severity==='red'?'COF overdue':'COF due soon'):MAINT_FLAG_TITLE[f.type]||f.type;}
+// The grey line: the flag's html (built with escapeHtml) minus its first <strong>…</strong> label, as plain text
+// (stripTags removes the tags and decodes the entities); the row escapes it again.
+function maintFlagLine(f){return stripTags(String(f.html).replace(/^<strong>[\s\S]*?<\/strong>\s*/,'')).trim();}
+function renderMaintFlags(){
+  const list=document.getElementById('maintFlagsList'),note=document.getElementById('maintFlagsNote');if(!list)return;
+  const flags=maintFlags||[],e=escapeHtml;
+  if(note)note.textContent=flags.length?`${flags.length} to check`:'';
+  if(!flags.length){list.innerHTML='<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>None</div>';return;}
+  list.innerHTML=flags.map(f=>{
+    const chip=`<span class="fc-chip${f.severity==='red'?' fc-red':''}">!</span>`,text=`<span class="na-text"><span class="pa-main">${e(maintFlagTitle(f))}</span><span class="pa-sub">${e(maintFlagLine(f))}</span></span>`;
+    return f.plate?`<button type="button" class="pa-row fc-row na-row" onclick="maintFlagView(${escAttr(JSON.stringify(f.plate))})">${chip}${text}<span class="pa-btn">View</span><span class="fc-chev" aria-hidden="true">›</span></button>`
+      :`<div class="pa-row fc-row na-row mf-nolink">${chip}${text}</div>`;
+  }).join('');
+}
+function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
+// View: today's behaviour for that vehicle — selected in the plate strip, its panel scrolled into view.
+function maintFlagView(plate){selectMaintPlate(canonPlate(plate));document.getElementById('maintVehiclePanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
+
 async function renderMaintTab(){
   await fetchMaintData();
   // Stage 2: COF flags read vehicle_compliance — make sure it is loaded
@@ -13836,27 +13909,10 @@ async function renderMaintTab(){
   renderMenu(); // D-1: the Maintenance count (red flags) is known from here on
   const plates=getMaintPlates();
 
-  // Summary strip
-  const svcCount=maintFlags.filter(f=>f.type==='service').length;
-  const cofCount=maintFlags.filter(f=>f.type==='cof').length;
-  const inWorkshop=new Set(maintJobs.filter(j=>!j.date_out).map(j=>j.plate)).size;
-  const redCount=maintFlags.filter(f=>f.severity==='red').length;
-  document.getElementById('maintSummaryStrip').innerHTML=`
-    <div class="disc-summary-card ${svcCount>0?'ds-red':'ds-green'}"><div class="disc-summary-label">Overdue Services</div><div class="disc-summary-val">${svcCount}</div></div>
-    <div class="disc-summary-card ${cofCount>0?'ds-amber':'ds-green'}"><div class="disc-summary-label">COFs Due / Expired</div><div class="disc-summary-val">${cofCount}</div></div>
-    <div class="disc-summary-card ${inWorkshop>0?'ds-amber':'ds-green'}"><div class="disc-summary-label">In Workshop</div><div class="disc-summary-val">${inWorkshop}</div></div>
-    <div class="disc-summary-card ${redCount>0?'ds-red':'ds-green'}"><div class="disc-summary-label">Red Flags</div><div class="disc-summary-val">${redCount}</div></div>
-  `;
-
-  // Fleet-wide flags
-  const flagsEl=document.getElementById('maintRedFlags');
-  if(maintFlags.length===0){
-    flagsEl.innerHTML=maintJobs.length>0?'<div class="maint-flag mf-ok"><span class="maint-flag-icon">'+svgIcon('circle-check')+'</span><div>No red flags detected — the fleet looks healthy.</div></div>':'';
-  }else{
-    flagsEl.innerHTML=`<div class="maint-flags-title">${svgIcon('flag','icon-lead')}Needs Attention (${maintFlags.length})</div><div class="maint-flags">${
-      maintFlags.map(f=>`<div class="maint-flag mf-${f.severity}"><span class="maint-flag-icon">${svgIcon('alert-triangle')}</span><div>${f.html}</div></div>`).join('')
-    }</div>`;
-  }
+  // D-10a (board TabMaint2): the four tiles + the Red flags to-do panel (the old summary strip and
+  // "Needs Attention" boxes are gone)
+  renderMaintTiles();
+  renderMaintFlags();
 
   if(plates.length===0){
     document.getElementById('maintPlateStrip').innerHTML='';
