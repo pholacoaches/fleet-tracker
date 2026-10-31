@@ -1018,6 +1018,28 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .mj-pick { margin-bottom:0; border:none; border-bottom:1px solid #EEF2F7; border-radius:0; }
 .mj-search { display:block; width:100%; max-width:320px; margin:4px 0 8px; padding:8px 12px; border:1.5px solid var(--border2); border-radius:8px; font-family:var(--font); font-size:13px; color:var(--text); background:#fff; }
 .mj-form-host > :not(#maintAddForm) { display:none !important; } /* only today's Add form shows from today's vehicle panel */
+/* D-10c (Greg A): the ask's Delete in the job card's danger style (red outline, as its Delete button); Keep unchanged */
+.mj-ask .up-save[data-ask="go"] { background:transparent; color:var(--red); border:1.5px solid var(--red); }
+/* D-10c the jobs as a two-line list where the six-column table does not fit (measured): date · vehicle · cost,
+   then job · supplier · warranty; the card under its row full width, its parts table scrolls inside its own box.
+   Measured (maintpage probe2): the stacked table fits from 970 px; the list runs to 1023 px (the tiles' 2 × 2 line, ~50 px spare) */
+@media (max-width:1023px) {
+  #maintJobsBody .vehicles-table-wrap { overflow-x:visible; }
+  #maintJobsBody .mj-table { border:none; box-shadow:none; background:none; }
+  #maintJobsBody .mj-table, #maintJobsBody .mj-table tbody { display:block; width:100%; }
+  #maintJobsBody .mj-table thead { display:none; }
+  #maintJobsBody tr.mj-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; grid-template-areas:"date veh cost" "job sup war"; column-gap:10px; row-gap:4px; padding:10px 6px; border-bottom:1px solid #EEF2F7; }
+  #maintJobsBody tr.mj-row td { display:block; padding:0; border:none; min-width:0; overflow-wrap:break-word; }
+  #maintJobsBody tr.mj-row td:nth-child(1) { grid-area:date; }
+  #maintJobsBody tr.mj-row td:nth-child(2) { grid-area:veh; font-weight:700; }
+  #maintJobsBody tr.mj-row td:nth-child(3) { grid-area:job; max-width:none; }
+  #maintJobsBody tr.mj-row td:nth-child(4) { grid-area:sup; color:var(--text2); }
+  #maintJobsBody tr.mj-row td:nth-child(5) { grid-area:cost; }
+  #maintJobsBody tr.mj-row td:nth-child(6) { grid-area:war; text-align:right; }
+  #maintJobsBody tr.mj-card-row, #maintJobsBody tr.mj-card-row > td { display:block; width:100%; }
+  #maintJobsBody tr.mj-card-row > td { padding:8px 0 12px; }
+  .mj-card-row .maint-job-body { overflow-x:auto; }
+}
 /* D-8b the comparison as a two-line list per row (the row + this month, then the two changes) where the six-column
    table does not fit: phones and up to 860 px (measured: the table fits from 850 px; 861 = the vehicle page's table width) */
 @media (max-width:860px) {
@@ -1729,7 +1751,7 @@ input[type=file] { display: none; }
   .fc-tile { padding:12px; gap:4px; }
   .fc-tile-v { font-size:20px; }
   .fc-tiles:not(.up-tiles) .fc-tile-v { font-size:min(20px,18cqi); } /* D-8b: the phone forms are shorter (rounded, no cents) — 18% keeps 20px on today's phones */
-  #ovTiles .fc-tile-s:not(.ov-one), #perfTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-4b: an Overview tile = label · number · ONE line (status, else the first row); D-8b: Performance the same */
+  #ovTiles .fc-tile-s:not(.ov-one), #perfTiles .fc-tile-s:not(.ov-one), #maintTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-10c: + Maintenance */ /* D-4b: an Overview tile = label · number · ONE line (status, else the first row); D-8b: Performance the same */
   /* D-4c: one column on a phone, same order; a Highest cost per km row = rank · vehicle · rate, the bar under it */
   .ov-row-a, .ov-row-b, .ov-row-c { grid-template-columns:minmax(0,1fr); }
   /* D-4d: the 6-month chart on a phone: narrower bars, the label in two lines (month / value) */
@@ -2304,6 +2326,11 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <div class="mj-form-host hidden" id="maintVehiclePanel"></div>
         </section>
       </div>
+      <!-- D-10c (Greg A): the Services due list (renderMaintSvc), shown only when at least one service is due -->
+      <section class="fc-panel hidden" id="maintSvcPanel">
+        <div class="fc-head"><span class="fc-title">Services due</span></div>
+        <div id="maintSvcList"></div>
+      </section>
       <div class="tyre-plate-strip hidden" id="maintPlateStrip"></div>
     </div>
 
@@ -7487,8 +7514,14 @@ function ovComingUpHtml(){
   if(!_ovVehReady)return'<div class="fc-tile-v">—</div>';
   if(_compFailed)return'<div class="vc-note note-warn veh-err"><span>Couldn’t load documents</span><button type="button" class="pa-btn" onclick="vehRetry()">Try again</button></div>'; // D-5a (decision 5)
   const items=ovComingUpItems(),e=escapeHtml;
-  if(!items.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due in the next 45 days</div>';
-  return items.slice(0,5).map(x=>`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
+  // D-10c (Greg A): + one row per service due (maintServicesDueList — the Maintenance tile's vehicles, no new maths):
+  // overdue documents (by days, as before), overdue services (most km past first), due-soon documents (by days, as
+  // before), due-soon services (fewest km to go first); the first 5. A service row opens that vehicle's page.
+  const sv=maintServicesDueList()||[],D=x=>({x}),S=s=>({s});
+  const rows=[...items.filter(x=>x.status==='overdue').map(D),...sv.filter(s=>s.overdue).map(S),...items.filter(x=>x.status!=='overdue').map(D),...sv.filter(s=>!s.overdue).map(S)];
+  if(!rows.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due in the next 45 days</div>';
+  return rows.slice(0,5).map(({x,s})=>x?`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`
+    :`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(s.plate))})"><span class="na-text"><span class="pa-main">Service</span><span class="pa-sub">${e(s.label)}</span></span><span class="ov-cu-d ${s.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(maintSvcLine(s))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
     `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('vehicles')">See all on Vehicles →</button></div>`;
 }
 // Coming up alone, when compliance changes after the draw (renderAlertBanner);
@@ -13910,12 +13943,13 @@ function renderMaintTiles(){
   const t2=maintTile('maintTileFlags','Red flags',String(red.length),[`Parts problems ${parts}`,`Overdue (service, COF) ${due}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':'');
   // 3. Services due — now (both scopes)
   const sd=maintServicesDue();
-  const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —']);
+  const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —'],sd&&sd.soon+sd.over>0?'View →':'',"maintSvcGo()"); // D-10c (Greg A): "View →" only when at least one is due — the Services due list below
   // 4. In workshop — vehicles with an open job (one per vehicle across a plate change), now (both scopes)
   const open=maintJobs.filter(j=>!j.date_out),veh=new Set(open.map(j=>plateKey(canonPlate(j.plate)))).size;
   const t4=maintTile('maintTileShop','In workshop',String(veh),open.length?[`Longest ${Math.max(...open.map(j=>daysSince(j.date_in)))} days`,`Jobs open ${open.length}`]:['Longest —','Jobs open —']);
   el.innerHTML=t1+t2+t3+t4;
   renderMaintJobs(); // D-10b: the Jobs panel follows the same month / scope (a month change, the period switch)
+  renderMaintSvc(); // D-10c: the Services due list (the same vehicles as tile 3)
 }
 // The Red flags panel: one to-do row per flag — "!" chip (red / orange), a short title by type, the flag's own
 // sentence without its leading bold label as the grey line, "View" = that vehicle in the plate strip + its panel.
@@ -13936,6 +13970,29 @@ function renderMaintFlags(){
   }).join('');
 }
 function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
+// D-10c (Greg A): the vehicles maintServicesDue counts, one row each — the same live rows, service set-up, odometer and
+// serviceDue as the tile (and the vehicle page's Service box): overdue first (most km past on top), then due soon (fewest
+// km to go on top). null until the vehicle list + documents are read. Shared with the Overview's Coming up.
+function maintServicesDueList(){
+  if(!_ovVehReady||_compFailed)return null;
+  const out=[];
+  vehRows().forEach(r=>{
+    if(r.kind!=='live'||!r.odo)return;
+    const svc=loadServiceData()[r.v?r.v.plate:canonPlate(r.plate)],d=serviceDue(svc,r.odo.odometer);
+    if(!d)return;if(d.overdue||d.kmRemaining<=2000)out.push({plate:r.plate,label:r.label,km:Math.abs(d.kmRemaining),overdue:d.overdue});
+  });
+  return out.sort((a,b)=>a.overdue!==b.overdue?(a.overdue?-1:1):(a.overdue?b.km-a.km:a.km-b.km)||a.label.localeCompare(b.label));
+}
+function maintSvcLine(x){return`${x.km.toLocaleString('en-US')} km ${x.overdue?'past its service':'to go'}`;}
+// The Services due panel (full width, below Red flags | Jobs): a to-do row per vehicle — "!" red (overdue) / orange (due
+// soon) · the vehicle · the km line · "Open" = its vehicle page. Shown only when at least one is due.
+function renderMaintSvc(){
+  const p=document.getElementById('maintSvcPanel'),list=document.getElementById('maintSvcList');if(!p||!list)return;
+  const sv=maintServicesDueList()||[],e=escapeHtml;
+  p.classList.toggle('hidden',!sv.length);
+  list.innerHTML=sv.map(x=>`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(x.plate))})"><span class="fc-chip${x.overdue?' fc-red':''}">!</span><span class="na-text"><span class="pa-main">${e(x.label)}</span><span class="pa-sub">${e(maintSvcLine(x))}</span></span><span class="pa-btn">Open</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('');
+}
+function maintSvcGo(){document.getElementById('maintSvcPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
 // View (D-10b): All jobs filtered to that vehicle, scrolled into view (a vehicle with no jobs: "No jobs for … yet." + Add job).
 function maintFlagView(plate){_mj={view:'all',plate:mjKey(plate),pname:canonPlate(plate),open:'',add:''};renderMaintJobs();document.getElementById('maintJobsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
 
