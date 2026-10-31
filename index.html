@@ -1671,6 +1671,29 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .drv-mask { font-variant-numeric:tabular-nums; letter-spacing:0.04em; color:var(--text2); white-space:nowrap; border-radius:4px; }
 .drv-acts { display:inline-flex; }
 @media (hover:hover) { .drv-touch { display:none; } }
+/* D-9c: in the table every cell but the name stays on one line (the name column takes the wrap); below the width
+   where the table fits (measured) each driver is a two-line row — line 1 name · Last reading sent · ⋯, line 2
+   licence · PrDP (owner: + phone · code), each with its small label; nothing scrolls sideways */
+.drv-table td:not(.drv-c-name) { white-space:nowrap; }
+#drvSeg { flex-wrap:wrap; } /* the pills wrap when the sheet is narrow (601 px: the side menu still shown) */
+@media (max-width:1199px) { /* measured: the owner's 7-column table fits from 1200 (a name on at most 2 lines) */
+  .drv-table, .drv-table tbody { display:block; width:100%; }
+  .drv-table thead { display:none; }
+  .drv-table tbody tr { display:flex; flex-wrap:wrap; align-items:center; column-gap:14px; row-gap:4px; padding:10px 4px; border-bottom:1px solid var(--border); }
+  .drv-table tbody tr:last-child { border-bottom:none; }
+  .drv-table tbody tr::after { content:""; order:3; flex-basis:100%; height:0; }
+  .drv-table td { display:block; padding:0; border:none; background:none !important; }
+  .drv-table td.drv-c-name { order:0; flex:1 1 0; min-width:0; }
+  .drv-table td.drv-c-last { order:1; }
+  .drv-table td.drv-c-acts { order:2; width:auto; }
+  .drv-table td.drv-c-lic, .drv-table td.drv-c-prdp, .drv-table td.drv-c-sec { order:4; font-size:12px; }
+  .drv-table td[data-l]::before { content:attr(data-l); font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; margin-right:6px; }
+}
+@media (max-width:600px) {
+  .drv-search { width:100%; }
+  .drv-acts { flex:0 0 auto; } /* the phone rule makes every ⋯ menu an in-line block (Fuel checks); here it opens over the list, as the vehicle page's */
+  .drv-acts .fc-menu { position:absolute; top:40px; right:0; left:auto; width:auto; box-shadow:var(--shadow-lg); margin-top:0; }
+}
 
 /* REPORTS TAB */
 .rep-type-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px; }
@@ -14694,9 +14717,9 @@ function drvDraw(){
   if(q)shown=shown.filter(d=>String(d.name||'').toLowerCase().includes(q)||(owner&&qd.length>=3&&String(d.phone||'').replace(/\D/g,'').includes(qd)));
   const row=d=>{
     const id=a(d.id),rev=owner&&_drv.shown.has(d.id);
-    const sec=k=>`<td class="drv-c-sec">${k==='phone'&&!d.phone?'<span class="drv-exp-blank">Not set</span>':`<span class="drv-mask" tabindex="0" data-k="${k}">${rev?e(k==='phone'?d.phone:d.personal_code):'••••'}</span>`}</td>`;
+    const sec=k=>`<td class="drv-c-sec drv-c-${k}" data-l="${k==='phone'?'Phone':'Code'}">${k==='phone'&&!d.phone?'<span class="drv-exp-blank">Not set</span>':`<span class="drv-mask" tabindex="0" data-k="${k}">${rev?e(k==='phone'?d.phone:d.personal_code):'••••'}</span>`}</td>`;
     const items=[['View history',`drvCloseMenus();openDriverHistory(${id})`,true,''],['Edit',`drvCloseMenus();openDriverForm(${id})`,write,''],['Copy link',`drvCopyLink(${id},this)`,owner,''],[rev?'Hide phone and code':'Show phone and code',`drvReveal(${id})`,owner,' drv-touch'],[d.active?'Deactivate':'Reactivate',`drvCloseMenus();toggleDriverActive(${id},'${d.active?'false':'true'}')`,write,'']].filter(x=>x[2]);
-    return`<tr data-id="${e(d.id)}"${d.active?'':' class="drv-off"'}><td><button type="button" class="drv-name" onclick="openDriverHistory(${id})">${e(d.name)}</button></td>${owner?sec('phone')+sec('code'):''}<td>${drvDateCell(d.licence_expiry)}</td><td>${drvDateCell(d.prdp_expiry)}</td><td>${drvLastCell(d)}</td><td class="drv-c-acts"><span class="fc-acts drv-acts"><button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for '+d.name)}" onclick="drvMenu(this)">⋯</button><div class="fc-menu" role="menu">${items.map(([l,act,,cls])=>`<button type="button" class="pa-btn${cls}" role="menuitem" onclick="${act}">${l}</button>`).join('')}</div></span></td></tr>`;
+    return`<tr data-id="${e(d.id)}"${d.active?'':' class="drv-off"'}><td class="drv-c-name"><button type="button" class="drv-name" onclick="openDriverHistory(${id})">${e(d.name)}</button></td>${owner?sec('phone')+sec('code'):''}<td class="drv-c-lic" data-l="Licence">${drvDateCell(d.licence_expiry)}</td><td class="drv-c-prdp" data-l="PrDP">${drvDateCell(d.prdp_expiry)}</td><td class="drv-c-last">${drvLastCell(d)}</td><td class="drv-c-acts"><span class="fc-acts drv-acts"><button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for '+d.name)}" onclick="drvMenu(this)">⋯</button><div class="fc-menu" role="menu">${items.map(([l,act,,cls])=>`<button type="button" class="pa-btn${cls}" role="menuitem" onclick="${act}">${l}</button>`).join('')}</div></span></td></tr>`;
   };
   list.innerHTML=shown.length
     ?`<div class="drv-table-wrap"><table class="drv-table"><thead><tr><th>Driver</th>${owner?'<th>Phone</th><th>Code</th>':''}<th>Driver's licence</th><th>PrDP</th><th>Last reading sent</th><th class="drv-c-acts"></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`
@@ -14989,7 +15012,7 @@ async function submitDriver(){
     const headers={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'};
     let res;
     if(editing){
-      const body={name,...(phoneEl?{phone:phone||null}:{}), // D-9b: no field = phone left out of the PATCH (a stored phone is never blanked)
+      const body={name,...(phoneEl?{phone:phone||null}:{}), // D-9b: no field = no phone key in the PATCH (a stored phone is never blanked)
         licence_expiry:document.getElementById('df-licence').value||null,
         prdp_expiry:document.getElementById('df-prdp').value||null};
       res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?id=eq.${driverFormMode}&select=id`,{method:'PATCH',headers,body:JSON.stringify(body)});
