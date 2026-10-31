@@ -1679,6 +1679,41 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .rep-generate-btn { display:inline-flex; align-items:center; gap:8px; }
 .rep-generate-btn .icon { width:15px; height:15px; }
 .rep-hint { font-size:12px; color:var(--text3); }
+/* D-11a (board TabRep2): doorway tiles (real buttons; blue ring + "✓ Selected" on the chosen one; Per-driver faded),
+   the "Set up the report" panel (two pickers, the ticks in two columns, Preview / Create PDF under a thin line) */
+.rep-doors { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+.rep-door { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:18px 20px; border-radius:var(--radius); background:#fff; border:2px solid transparent; box-shadow:var(--shadow); font-family:var(--font); color:var(--text); text-align:left; cursor:pointer; min-width:0; }
+.rep-door:hover { border-color:var(--border2); }
+.rep-door.active { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-light), var(--shadow); }
+.rep-door:focus-visible { outline:none; box-shadow:0 0 0 3px var(--accent-light), var(--shadow); border-color:var(--accent); }
+.rep-door-ico { width:38px; height:38px; border-radius:10px; background:var(--accent-light); color:var(--accent); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.rep-door-ico .icon { width:20px; height:20px; }
+.rep-door-t { display:flex; align-items:center; flex-wrap:wrap; gap:8px; width:100%; font-size:16px; font-weight:800; }
+.rep-door-sel, .rep-door-soon { margin-left:auto; font-size:12px; font-weight:700; border-radius:999px; padding:2px 10px; white-space:nowrap; }
+.rep-door-sel { display:none; background:var(--accent-light); color:var(--accent); }
+.rep-door.active .rep-door-sel { display:inline-block; }
+.rep-door-soon { background:#EEF1F5; color:var(--text2); }
+.rep-door-d { font-size:13px; font-weight:600; color:var(--text3); line-height:1.5; }
+.rep-door-off { opacity:0.55; cursor:default; box-shadow:none; background:#F6F8FB; }
+.rep-door-off:hover { border-color:transparent; }
+.rep-door-off .rep-door-ico { background:#EEF1F5; color:var(--text3); }
+.rep-setup { padding-bottom:18px; }
+.rep-pickers { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:8px 0 16px; }
+.rep-pick { display:flex; flex-direction:column; min-width:0; }
+.rep-pick-l { display:block; font-size:13px; font-weight:700; color:var(--text2); margin-bottom:6px; }
+.rep-pick select { width:100%; padding:9px 12px; border:1.5px solid var(--border2); border-radius:var(--radius-sm); font-family:var(--font); font-size:14px; color:var(--text); background:#fff; outline:none; }
+.rep-pick select:focus { border-color:var(--accent); }
+.rep-ticks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; }
+.rep-ticks-in { display:contents; }
+.rep-tick { display:flex; align-items:center; gap:10px; padding:9px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:#fff; font-size:13px; font-weight:600; color:var(--text2); cursor:pointer; min-width:0; }
+.rep-tick input { width:16px; height:16px; accent-color:var(--accent); cursor:pointer; flex-shrink:0; margin:0; }
+.rep-tick.on { border-color:var(--accent); background:var(--accent-light); color:var(--text); }
+.rep-tick.rep-tick-off { opacity:0.6; cursor:default; }
+.rep-tick.rep-tick-off input { cursor:default; }
+.rep-go { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #EEF2F7; }
+.rep-go-note { font-size:12px; color:var(--text3); }
+@media (max-width:760px) { .rep-doors { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:600px) { .rep-pickers, .rep-ticks { grid-template-columns:minmax(0,1fr); } }
 .backup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); margin-bottom:8px; }
 .backup-meta { min-width:0; }
 .backup-date { font-size:13px; font-weight:700; color:var(--text); }
@@ -2338,58 +2373,42 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="tab-panel" id="tab-reports">
       <!-- D-1: no sub-tab row — Reports, then History, stacked -->
       <div class="sub-panel" id="sec-reports">
-      <div class="section-header">
-        <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-file-analytics"/></svg>Reports</div>
-        <div style="font-size:12px;color:var(--text3);margin-left:8px;">Generate a print-ready PDF for printing or emailing</div>
-      </div>
-
-      <div class="rep-type-row">
-        <div class="rep-type-card active" id="repTypeFull" onclick="setReportType('full')">
-          <div class="rep-type-title"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg>Full Report</div>
-          <div class="rep-type-desc">Everything in one document — fuel, vehicles, compliance, tyres and maintenance.</div>
-        </div>
-        <div class="rep-type-card" id="repTypeCustom" onclick="setReportType('custom')">
-          <div class="rep-type-title"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Custom Report</div>
-          <div class="rep-type-desc">Choose exactly which sections to include below.</div>
-        </div>
-        <!-- TODO: Per-driver report — not built yet. Driver identity isn't wired into the data
-             until the Drivers tab lands. Build a per-driver report once that exists. -->
-        <div class="rep-type-card" style="opacity:0.55;cursor:not-allowed;" title="Coming soon — requires the Drivers tab">
-          <div class="rep-type-title"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Per-Driver Report <span style="font-size:10px;font-weight:600;color:var(--text3);">· Coming soon</span></div>
-          <div class="rep-type-desc">Per-driver breakdowns will be available once the Drivers tab is added.</div>
+      <!-- D-11a (board TabRep2): the band carries the page title; three doorway tiles, then "Set up the report" -->
+      <div class="rep-doors">
+        <button type="button" class="rep-door active" id="repTypeFull" aria-pressed="true" onclick="repSetType('full')">
+          <span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span>
+          <span class="rep-door-t">Full report<span class="rep-door-sel">✓ Selected</span></span>
+          <span class="rep-door-d">Everything in one PDF: fuel, cost per km, vehicles, licences, tyres and maintenance.</span>
+        </button>
+        <button type="button" class="rep-door" id="repTypeCustom" aria-pressed="false" onclick="repSetType('custom')">
+          <span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span>
+          <span class="rep-door-t">Custom report<span class="rep-door-sel">✓ Selected</span></span>
+          <span class="rep-door-d">Choose which sections go in.</span>
+        </button>
+        <!-- Per-driver report: not built yet (needs complete driver readings) -->
+        <div class="rep-door rep-door-off" aria-disabled="true">
+          <span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span>
+          <span class="rep-door-t">Per-driver report<span class="rep-door-soon">Coming soon</span></span>
+          <span class="rep-door-d">One page per driver, once driver readings are complete.</span>
         </div>
       </div>
 
-      <div class="rep-panel">
-        <div style="display:flex;gap:24px;flex-wrap:wrap;">
-          <div class="rep-field" style="flex:1;min-width:240px;">
-            <label>Vehicle</label>
-            <select id="repVehicle"><option value="__all__">All Vehicles</option></select>
-          </div>
-          <div class="rep-field" style="flex:1;min-width:240px;">
-            <label>Period</label>
-            <select id="repPeriod"><option value="__all__">All Periods</option></select>
-          </div>
+      <section class="fc-panel rep-setup">
+        <div class="fc-head"><span class="fc-title">Set up the report</span></div>
+        <div class="rep-pickers">
+          <label class="rep-pick"><span class="rep-pick-l">Vehicles</span><select id="repVehicle"><option value="__all__">All vehicles</option></select></label>
+          <label class="rep-pick"><span class="rep-pick-l">Period</span><select id="repPeriod"><option value="__all__">All periods</option></select></label>
         </div>
-
-        <div class="rep-field" style="margin-top:4px;">
-          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--text2);">
-            <input type="checkbox" id="repIncludeDetail" style="width:15px;height:15px;cursor:pointer;accent-color:var(--accent);">
-            Include full transaction detail
-          </label>
-          <div style="font-size:11px;color:var(--text3);margin-top:3px;padding-left:23px;">When ticked, per-vehicle transaction tables are appended after the summary. Applies to Full Report and single-vehicle reports.</div>
+        <div class="rep-pick-l">Sections</div>
+        <!-- #repChecksGrid holds only the 9 section ticks (selectedSectionKeys reads it); "Full fill detail" sits beside them in the same grid -->
+        <div class="rep-ticks"><div class="rep-ticks-in" id="repChecksGrid"></div><label class="rep-tick"><input type="checkbox" id="repIncludeDetail" onchange="this.closest('.rep-tick').classList.toggle('on',this.checked)"> Full fill detail</label></div>
+        <div class="hidden" id="repCustomChecks"></div><!-- kept for setReportType (unchanged), which shows / hides it; empty -->
+        <div class="rep-go">
+          <span class="rep-go-note">Opens in a new tab. Create PDF opens the print box — choose Save as PDF.</span>
+          <button type="button" class="up-btn up-cancel" onclick="generateReport()">Preview</button>
+          <button type="button" class="up-btn up-save" onclick="generateReport(true)">Create PDF</button>
         </div>
-
-        <div class="rep-field hidden" id="repCustomChecks" style="margin-bottom:4px;">
-          <label>Sections to include</label>
-          <div class="rep-checks" id="repChecksGrid"></div>
-        </div>
-      </div>
-
-      <div class="rep-generate">
-        <button class="rep-generate-btn" onclick="generateReport()"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg>Generate PDF</button>
-        <span class="rep-hint">Opens in a new browser tab — use your browser's “Save as PDF” to download or print.</span>
-      </div>
+      </section>
 
       <div class="section-header" data-role="owner" style="margin-top:34px;">
         <div class="section-title"><svg class="icon" aria-hidden="true"><use href="#icon-cloud"/></svg>Cloud Backups</div>
@@ -14880,36 +14899,76 @@ async function toggleDriverActive(id,makeActive){
 
 // ── REPORTS TAB ───────────────────────────────────────────────────────────────
 let reportType='full';
+// D-11a: the labels are the ticks' words only (the document's section headings are written in generateReport)
 const REPORT_SECTIONS=[
-  {key:'fuel',     label:'Fuel spend summary'},
-  {key:'blocks',   label:'Vehicle blocks with transactions'},
-  {key:'odo',      label:'Odometer alerts'},
+  {key:'fuel',     label:'Fuel spend'},
+  {key:'blocks',   label:'Each vehicle\'s fills'},
+  {key:'odo',      label:'Odometer checks'},
   {key:'highspend',label:'High spend vehicles'},
-  {key:'cpk',      label:'Cost per km per vehicle'},
-  {key:'compliance',label:'Disc & compliance status'},
-  {key:'tyres',    label:'Tyre inventory'},
-  {key:'maint',    label:'Maintenance history'},
-  {key:'flags',    label:'Red flags only'}
+  {key:'cpk',      label:'Cost per km'},
+  {key:'compliance',label:'Licences and documents'},
+  {key:'tyres',    label:'Tyres'},
+  {key:'maint',    label:'Maintenance'},
+  {key:'flags',    label:'Red flags'}
 ];
 
 function renderReportsTab(){
-  // Vehicle dropdown — every plate across every report
+  // Vehicles picker — every plate across every report (the values, as before), shown by vehicleLabel (D-11a)
   const plates=new Set();
   reportViews().forEach(r=>r.vehicles.forEach(v=>plates.add(v.plate))); // B6 6-11: one entry per vehicle
   const vSel=document.getElementById('repVehicle');
-  vSel.innerHTML='<option value="__all__">All Vehicles</option>'+[...plates].sort().map(p=>`<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+  vSel.innerHTML='<option value="__all__">All vehicles</option>'+[...plates].map(p=>[p,vehicleLabel(p)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([p,l])=>`<option value="${escapeHtml(p)}">${escapeHtml(l)}</option>`).join('');
 
-  // Period dropdown — one per uploaded report
+  // Period picker (D-11a) — every loaded month newest first (value = its report index, as before), then every
+  // calendar quarter holding at least one loaded month, newest first; the month shown in the band is chosen
   const pSel=document.getElementById('repPeriod');
-  pSel.innerHTML='<option value="__all__">All Periods</option>'+state.reports.map((r,i)=>`<option value="${i}">${escapeHtml(fmtPeriod(r.scheduleDate)||'Report '+(i+1))}</option>`).join('');
+  const months=state.reports.map((r,i)=>i).sort((a,b)=>repMonthKey(state.reports[b])-repMonthKey(state.reports[a]));
+  pSel.innerHTML='<option value="__all__">All periods</option>'+months.map(i=>`<option value="${i}">${escapeHtml(fmtPeriod(state.reports[i].scheduleDate)||'Report '+(i+1))}</option>`).join('')+repQuarters().map(q=>`<option value="${q.value}">${escapeHtml(q.label)}</option>`).join('');
+  if(state.reports[activeReportIndex])pSel.value=String(activeReportIndex);
 
-  // Custom checkboxes
+  // Section ticks — Full: every one ticked, read-only; Custom: editable (repSyncTicks)
   document.getElementById('repChecksGrid').innerHTML=REPORT_SECTIONS.map(s=>`
-    <label class="rep-check on"><input type="checkbox" value="${s.key}" checked onchange="this.closest('.rep-check').classList.toggle('on',this.checked)"> ${s.label}</label>
+    <label class="rep-tick on"><input type="checkbox" value="${s.key}" checked onchange="this.closest('.rep-tick').classList.toggle('on',this.checked)"> ${escapeHtml(s.label)}</label>
   `).join('');
+  repSyncTicks();
 
   // Cloud backups list
   renderBackupsList();
+}
+
+// D-11a: a report's month as a sortable number (year*100 + month); -1 when its date cannot be read
+function repMonthKey(r){
+  const[m,y]=getPeriod(r&&r.scheduleDate).split('.').map(Number);
+  return m>=1&&m<=12&&y?y*100+m:-1;
+}
+// D-11a: every calendar quarter holding at least one loaded month, newest first:
+// {value:'q2028-2', label:'Apr to Jun 2028', idx:[report indexes in period order]}
+function repQuarters(){
+  const by={};
+  state.reports.forEach((r,i)=>{
+    const k=repMonthKey(r);if(k<0)return;
+    const y=Math.floor(k/100),q=Math.ceil(k%100/3),v='q'+y+'-'+q;
+    (by[v]||(by[v]={value:v,label:MONTHS_SHORT[q*3-3]+' to '+MONTHS_SHORT[q*3-1]+' '+y,n:y*10+q,idx:[]})).idx.push(i);
+  });
+  return Object.values(by).sort((a,b)=>b.n-a.n).map(g=>({value:g.value,label:g.label,idx:g.idx.sort((a,b)=>repMonthKey(state.reports[a])-repMonthKey(state.reports[b]))}));
+}
+// D-11a: the quarter a Period value stands for (null for a month or All periods)
+function repQuarter(v){return /^q\d{4}-[1-4]$/.test(String(v))?repQuarters().find(q=>q.value===v)||null:null;}
+
+// D-11a: a doorway tile — setReportType (unchanged), then the tiles' pressed state and the ticks
+function repSetType(t){
+  setReportType(t);
+  ['repTypeFull','repTypeCustom'].forEach(id=>{const b=document.getElementById(id);b.setAttribute('aria-pressed',String(b.classList.contains('active')));});
+  repSyncTicks();
+}
+// D-11a: Full = every section ticked and read-only (greyed); Custom = editable (selectedSectionKeys reads them)
+function repSyncTicks(){
+  const full=reportType==='full';
+  document.querySelectorAll('#repChecksGrid input').forEach(c=>{
+    if(full)c.checked=true;
+    c.disabled=full;
+    const l=c.closest('.rep-tick');l.classList.toggle('on',c.checked);l.classList.toggle('rep-tick-off',full);
+  });
 }
 
 function setReportType(t){
@@ -14951,7 +15010,7 @@ function stripTags(s){
   return String(s).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
 }
 
-async function generateReport(){
+async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(); Create PDF = generateReport(true)
   if(state.reports.length===0){alert('Upload a fuel report first — there is no data to report on yet.');return;}
   const sections=selectedSectionKeys();
   if(sections.length===0){alert('Please select at least one section to include.');return;}
@@ -14965,7 +15024,7 @@ async function generateReport(){
   const vehFilter=document.getElementById('repVehicle').value;
   const periodVal=document.getElementById('repPeriod').value;
   // B6 6-11: display copies (the current month's is the same object as currentReport).
-  const reports=periodVal==='__all__'?state.reports.map((r,i)=>({r:reportView(r),i})):[{r:reportView(state.reports[+periodVal]),i:+periodVal}];
+  const reports=periodVal==='__all__'?state.reports.map((r,i)=>({r:reportView(r),i})):repQuarter(periodVal)?repQuarter(periodVal).idx.map(i=>({r:reportView(state.reports[i]),i})):[{r:reportView(state.reports[+periodVal]),i:+periodVal}]; // D-11a (b): a quarter = its loaded months, in period order
   const filterVeh=vs=>vehFilter==='__all__'?vs:vs.filter(v=>v.plate===vehFilter);
   // Approved driver submissions live in the DB, not in stored reports — merge
   // them into the ACTIVE report at export time (same view as the vehicle
@@ -15027,8 +15086,8 @@ async function generateReport(){
       ['Total fuel spend',fmtRand(vSpend)],
       ['Total litres',fmtLitres(vLitres)],
       ['Number of fills',String(vFills)],
-      ['Average km/L',vc.lowData?'Low data':vc.kml!=null?vc.kml.toFixed(2)+' km/L':'—'],
-      ['Cost / km',cpkNoRate(vc)||'R'+vc.rkm.toFixed(2)],
+      ['Average km/L',vc.lowData?'Too few readings':vc.kml!=null?vc.kml.toFixed(2)+' km/L':'—'],
+      ['Cost / km',(cpkNoRate(vc)||'R'+vc.rkm.toFixed(2)).replace('Low data','Too few readings')], // D-11a (a, Greg's go): the words only
       ['Average cost / litre',fmtRand(avgCPL)],
       ['Odometer range',vc.lowData?'—':vc.firstOdo.toLocaleString('en-US')+' → '+vc.lastOdo.toLocaleString('en-US')+' km'],
       ['Distance covered',vc.lowData?'—':vc.km.toLocaleString('en-US')+' km'],
@@ -15045,7 +15104,7 @@ async function generateReport(){
        ['Total litres',fmtLitres(litres)],
        ['Number of fills',String(fills)],
        ['Average cost / litre',fmtRand(avgCPL)],
-       ['Periods covered',periodVal==='__all__'?String(state.reports.length):'1'],
+       ['Periods covered',periodVal==='__all__'?String(state.reports.length):String(reports.length)], // D-11a (b, Greg's go): a quarter = its months
        ['Vehicle scope',vehFilter==='__all__'?'All vehicles':vehFilter]])});
   }
 
@@ -15103,7 +15162,7 @@ async function generateReport(){
       const c=repCpk[plate];
       // B6 6-11 (D4): plain text here (the table escapes every cell).
       const name=also[plate]?.size?`${plate} (also printed as ${[...also[plate]].join(', ')})`:plate;
-      return[name,cpkNoRate(c)||'R'+c.rkm.toFixed(2),c.lowData?'Low data':c.kml!=null?c.kml.toFixed(2)+' km/L':'—'];
+      return[name,(cpkNoRate(c)||'R'+c.rkm.toFixed(2)).replace('Low data','Too few readings'),c.lowData?'Too few readings':c.kml!=null?c.kml.toFixed(2)+' km/L':'—'];
     }).sort((a,b)=>a[0].localeCompare(b[0]));
     // Two side-by-side columns when the vehicle list is long enough to be worth splitting
     const cpkHead=['Vehicle','Cost / km','Efficiency'];
@@ -15173,7 +15232,7 @@ async function generateReport(){
   // ── Assemble document ──
   const now=new Date();
   const dateStr=fmtDDMMYYYY(now)+' '+fmtTimeHM(now);
-  const scopeLine=(vehFilter==='__all__'?'All Vehicles':escapeHtml(vehFilter))+' · '+(periodVal==='__all__'?'All Periods':escapeHtml(state.reports[+periodVal].scheduleDate||'Selected Period'));
+  const scopeLine=(vehFilter==='__all__'?'All Vehicles':escapeHtml(vehFilter))+' · '+(periodVal==='__all__'?'All Periods':repQuarter(periodVal)?escapeHtml(repQuarter(periodVal).label):escapeHtml(state.reports[+periodVal].scheduleDate||'Selected Period')); // D-11a (b, Greg's go): a quarter's name
 
   const reportTitle=reportType==='full'?(vehFilter!=='__all__'?'Vehicle Report':'Full Fleet Report'):'Custom Report';
 
@@ -15295,6 +15354,7 @@ async function generateReport(){
   win.document.open();
   win.document.write(doc);
   win.document.close();
+  if(andPrint)win.print(); // D-11a (d): Create PDF — the print box (the browser holds it until the document has loaded)
 }
 
 initApp();
