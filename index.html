@@ -2913,7 +2913,7 @@ async function showDashboard(){
   recomputeAllStats();
   renderDashboard();          // fast paint from the local cache
   if(location.hash==='#fuelchecks')switchDashTab('fuelchecks'); // D-2: reload / bookmark of the Fuel checks page
-  if(currentDashTab==='overview')fetchDriverCounts(); // D-4b: the Overview opens first — its Drivers tile
+  if(currentDashTab==='overview'){fetchDriverCounts();ovDrvLoad();} // D-4b: the Overview opens first — its Drivers tile; D-9b: + the narrow driver list for Coming up
   const fuelSync=syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
   fetchSubmissions().then(()=>startRealtimeListener());
@@ -3736,7 +3736,7 @@ function switchDashTab(tab){
   if(tab==='fuelchecks'){renderFuelChecks();if(location.hash!=='#fuelchecks')location.hash='fuelchecks';}
   else if(location.hash==='#fuelchecks'&&tab!=='vehicle')history.replaceState(null,'',location.pathname+location.search); // D-6d: to a vehicle page the #fuelchecks step stays (vpAddrFollow), so Back returns to it
   vpAddrFollow(from,tab); // D-6d: #vehicle=<plate> on the vehicle page only
-  if(tab==='overview'){fetchManagerActivity().then(renderNaMgrRow);fetchDriverCounts(); // D-4a: the card's row in Needs attention; D-4b: the Drivers tile's counts
+  if(tab==='overview'){fetchManagerActivity().then(renderNaMgrRow);fetchDriverCounts();ovDrvLoad(); // D-4a: the card's row in Needs attention; D-4b: the Drivers tile's counts; D-9b: the narrow driver list (Coming up)
     renderOverview(fcCounts(),new Map(),state.reports.length===0&&hasApprovedReadings());} // D-4c: drawn when opened (a fresh count + figures Map, as the Cost per km page does)
   if(tab==='cpk')renderCpkTab();
   if(tab==='drivers')renderDriversTab();
@@ -3789,6 +3789,7 @@ function menuCounts(){
   }catch(err){console.warn('[FleetDesk] menu count (cost per km) failed:',err);}
   try{const cc=getComplianceAlertCounts();c.vehicles=cc.overdue+cc.week+cc.book;}catch{}
   try{c.maint=(maintFlags||[]).filter(f=>f.severity==='red').length;}catch{}
+  try{const m=typeof _drv!=='undefined'&&_drv.missing?_drv.missing.size:_drvCounts.state==='ok'?Math.max(0,_drvCounts.active-_drvCounts.sent):0;if(m>0)c.drivers=m;}catch{} // D-9b (Q3 A): active drivers with no reading this week, from counts already read (the Drivers page's watchdog set, else the Overview's driver_counts) — never a read of its own
   return c;
 }
 function renderMenu(){
@@ -3903,10 +3904,24 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();docum
 // Compliance list's own box follows it.
 function topSearch(){
   const v=document.getElementById('searchInput')?.value||'';
+  if(v&&drvTopMatch(v))return; // D-9b (Q4 A): a driver's name that matches no vehicle opens Drivers with its search set
   if(v&&currentDashTab!=='vehicles'){switchDashTab('vehicles');switchVehSub('blocks');}
   filterVehicles();
   const ds=document.getElementById('discSearch');
   if(ds&&ds.value!==v){ds.value=v;if(Object.keys(complianceData).length)renderDiscView();}
+}
+
+// D-9b (Q4 A): the top search and driver NAMES (never phones or codes). Only when no vehicle matches the text (the
+// Vehicles list's own fields: plate, documents' plate, name, fleet no) — plates / fleet numbers go where they always
+// did. Names come from lists already read: the Drivers page's (active drivers) or the Overview's narrow list.
+function drvTopMatch(v){
+  const q=String(v||'').trim().toLowerCase();
+  if(!q)return false;
+  try{if(vehRows(vehKinds()).some(r=>[r.plate,r.compPlate,r.label,r.fleetNo].some(x=>String(x||'').toLowerCase().includes(q))))return false;}catch{}
+  const names=[...(driversData||[]).filter(d=>d.active).map(d=>d.name),...((typeof _ovDrv!=='undefined'&&_ovDrv.rows)||[]).map(d=>d.name)];
+  if(!names.some(n=>String(n||'').toLowerCase().includes(q)))return false;
+  drvOpenSearch(String(v).trim());
+  return true;
 }
 
 // Data keys are namespaced per tenant via nsKey() once the tenant is known
@@ -7588,11 +7603,43 @@ function ovComingUpHtml(){
   // overdue documents (by days, as before), overdue services (most km past first), due-soon documents (by days, as
   // before), due-soon services (fewest km to go first); the first 5. A service row opens that vehicle's page.
   const sv=maintServicesDueList()||[],D=x=>({x}),S=s=>({s});
-  const rows=[...items.filter(x=>x.status==='overdue').map(D),...sv.filter(s=>s.overdue).map(S),...items.filter(x=>x.status!=='overdue').map(D),...sv.filter(s=>!s.overdue).map(S)];
+  // D-9b (Q1 A): + active drivers' licence / PrDP expired or within 60 days (ovDrvItems), merged into the documents by
+  // days — documents first on a tie, so the documents keep their own order; a driver row opens Drivers with its name
+  const dv=ovDrvItems(),V=v=>({v}),mg=(a,b)=>{const o=[];let i=0,j=0;while(i<a.length||j<b.length){if(j>=b.length||(i<a.length&&a[i].x.days<=b[j].v.days))o.push(a[i++]);else o.push(b[j++]);}return o;};
+  const rows=[...mg(items.filter(x=>x.status==='overdue').map(D),dv.filter(v=>v.overdue).map(V)),...sv.filter(s=>s.overdue).map(S),...mg(items.filter(x=>x.status!=='overdue').map(D),dv.filter(v=>!v.overdue).map(V)),...sv.filter(s=>!s.overdue).map(S)];
   if(!rows.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due in the next 45 days</div>';
-  return rows.slice(0,5).map(({x,s})=>x?`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`
+  return rows.slice(0,5).map(({x,s,v})=>v?`<button type="button" class="pa-row fc-row na-row" onclick="drvOpenSearch(${escAttr(JSON.stringify(v.name))})"><span class="na-text"><span class="pa-main">${e(v.word)}</span><span class="pa-sub">${e(v.name)}</span></span><span class="ov-cu-d ${v.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(fmtDaysLeft(v.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`:x?`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`
     :`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(s.plate))})"><span class="na-text"><span class="pa-main">Service</span><span class="pa-sub">${e(s.label)}</span></span><span class="ov-cu-d ${s.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(maintSvcLine(s))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
     `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('vehicles')">See all on Vehicles →</button></div>`;
+}
+// D-9b (Q1 A): the Overview's narrow driver list — active drivers' id, name and the two dates; never a code or a phone,
+// never select=*. Asked when the Overview opens (with driver_counts); a failed read = no driver rows in Coming up and a
+// quiet console.warn (status only). Then Coming up and the menu are redrawn.
+let _ovDrv={state:'',rows:[]},_ovDrvGen=0;
+async function ovDrvLoad(){
+  const gen=++_ovDrvGen;
+  const failed=why=>{console.warn('[FleetDesk] Coming up drivers not loaded:',why);_ovDrv={state:'failed',rows:[]};renderOvComingUp();};
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=id,name,licence_expiry,prdp_expiry&active=eq.true`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    if(gen!==_ovDrvGen)return;
+    if(!res.ok)return failed(res.status);
+    const rows=await res.json().catch(()=>null);
+    if(gen!==_ovDrvGen)return;
+    if(!Array.isArray(rows))return failed('unexpected answer');
+    _ovDrv={state:'ok',rows};
+    renderOvComingUp();renderMenu();
+  }catch(err){if(gen===_ovDrvGen)failed(err&&err.name||'network error');}
+}
+// Coming up's driver items: a licence / PrDP expired or within the drivers' 60 days (drvDue = driverExpiryCell's tests),
+// by days (most overdue first), then name, licence before PrDP
+function ovDrvItems(){
+  const items=[];
+  ((typeof _ovDrv!=='undefined'&&_ovDrv.rows)||[]).forEach(d=>[['licence_expiry',"Driver's licence"],['prdp_expiry','PrDP']].forEach(([f,word],i)=>{
+    if(!drvDue(d[f]))return;
+    const st=complianceStatus(d[f]);
+    items.push({name:String(d.name||''),word,i,days:st.days,overdue:st.status==='overdue'});
+  }));
+  return items.sort((a,b)=>a.days-b.days||a.name.localeCompare(b.name)||a.i-b.i);
 }
 // Coming up alone, when compliance changes after the draw (renderAlertBanner);
 // only once the Overview has drawn it.
@@ -14568,7 +14615,49 @@ async function renderDriversTab(){
     return;
   }
   renderDriverWatchdog();
+  drvLastLoad(); // D-9b (Q7 A): the Last reading sent column
   drvDraw();
+}
+// D-9b (Q7 A): "Last reading sent" — driver_last_reading() (Greg's SQL): one row per driver of the caller's company,
+// (driver_id, last_at), no codes / phones; last_at null = never (readings sent under an older code don't count).
+// One call each time the Drivers page opens. A failed read shows "—"; only the status is warned (no alert).
+let _drvLast={state:'',map:new Map()},_drvLastGen=0;
+async function drvLastLoad(){
+  const gen=++_drvLastGen;
+  _drvLast={state:'',map:new Map()};
+  const failed=why=>{console.warn('[FleetDesk] last readings not loaded:',why);_drvLast={state:'failed',map:new Map()};drvDraw();};
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/driver_last_reading`,{method:'POST',headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json'},body:'{}'});
+    if(gen!==_drvLastGen)return;
+    if(!res.ok)return failed(res.status);
+    const rows=await res.json().catch(()=>null);
+    if(gen!==_drvLastGen)return;
+    if(!Array.isArray(rows))return failed('unexpected answer');
+    _drvLast={state:'ok',map:new Map(rows.map(r=>[r&&r.driver_id,r&&r.last_at||null]))};
+    drvDraw();
+  }catch(err){if(gen===_drvLastGen)failed(err&&err.name||'network error');}
+}
+// The cell: Today · Yesterday · N days ago · Never (calendar days, this browser's dates); orange bold for a driver in
+// the watchdog's "no reading this week" set (the colour always agrees with the to-do band); deactivated = grey
+function drvLastCell(d){
+  if(_drvLast.state!=='ok')return'<span class="drv-exp-blank">—</span>';
+  const at=_drvLast.map.get(d.id)||null;
+  let t='Never';
+  if(at){
+    const a=new Date(at),t0=new Date();
+    if(isNaN(a))return'<span class="drv-exp-blank">—</span>';
+    a.setHours(0,0,0,0);t0.setHours(0,0,0,0);
+    const n=Math.max(0,Math.round((t0-a)/864e5));
+    t=n===0?'Today':n===1?'Yesterday':`${n} days ago`;
+  }
+  if(!d.active)return`<span class="drv-exp-blank">${t}</span>`;
+  return _drv.missing&&_drv.missing.has(d.id)?`<span class="drv-exp-amber">${t}</span>`:`<span>${t}</span>`;
+}
+// D-9b (Q4 A / Q1 A): open the Drivers page (Active) with its search set to a driver's name
+function drvOpenSearch(name){
+  _drv.pill='active';_drv.show=false;
+  const s=document.getElementById('drvSearch');if(s)s.value=name;
+  if(currentDashTab==='drivers')drvDraw();else menuGo('drivers');
 }
 // The band line, once the drivers have been read ('' until then)
 function drvBandLine(){
@@ -14607,10 +14696,10 @@ function drvDraw(){
     const id=a(d.id),rev=owner&&_drv.shown.has(d.id);
     const sec=k=>`<td class="drv-c-sec">${k==='phone'&&!d.phone?'<span class="drv-exp-blank">Not set</span>':`<span class="drv-mask" tabindex="0" data-k="${k}">${rev?e(k==='phone'?d.phone:d.personal_code):'••••'}</span>`}</td>`;
     const items=[['View history',`drvCloseMenus();openDriverHistory(${id})`,true,''],['Edit',`drvCloseMenus();openDriverForm(${id})`,write,''],['Copy link',`drvCopyLink(${id},this)`,owner,''],[rev?'Hide phone and code':'Show phone and code',`drvReveal(${id})`,owner,' drv-touch'],[d.active?'Deactivate':'Reactivate',`drvCloseMenus();toggleDriverActive(${id},'${d.active?'false':'true'}')`,write,'']].filter(x=>x[2]);
-    return`<tr data-id="${e(d.id)}"${d.active?'':' class="drv-off"'}><td><button type="button" class="drv-name" onclick="openDriverHistory(${id})">${e(d.name)}</button></td>${owner?sec('phone')+sec('code'):''}<td>${drvDateCell(d.licence_expiry)}</td><td>${drvDateCell(d.prdp_expiry)}</td><td class="drv-c-acts"><span class="fc-acts drv-acts"><button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for '+d.name)}" onclick="drvMenu(this)">⋯</button><div class="fc-menu" role="menu">${items.map(([l,act,,cls])=>`<button type="button" class="pa-btn${cls}" role="menuitem" onclick="${act}">${l}</button>`).join('')}</div></span></td></tr>`;
+    return`<tr data-id="${e(d.id)}"${d.active?'':' class="drv-off"'}><td><button type="button" class="drv-name" onclick="openDriverHistory(${id})">${e(d.name)}</button></td>${owner?sec('phone')+sec('code'):''}<td>${drvDateCell(d.licence_expiry)}</td><td>${drvDateCell(d.prdp_expiry)}</td><td>${drvLastCell(d)}</td><td class="drv-c-acts"><span class="fc-acts drv-acts"><button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for '+d.name)}" onclick="drvMenu(this)">⋯</button><div class="fc-menu" role="menu">${items.map(([l,act,,cls])=>`<button type="button" class="pa-btn${cls}" role="menuitem" onclick="${act}">${l}</button>`).join('')}</div></span></td></tr>`;
   };
   list.innerHTML=shown.length
-    ?`<div class="drv-table-wrap"><table class="drv-table"><thead><tr><th>Driver</th>${owner?'<th>Phone</th><th>Code</th>':''}<th>Driver's licence</th><th>PrDP</th><th class="drv-c-acts"></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`
+    ?`<div class="drv-table-wrap"><table class="drv-table"><thead><tr><th>Driver</th>${owner?'<th>Phone</th><th>Code</th>':''}<th>Driver's licence</th><th>PrDP</th><th>Last reading sent</th><th class="drv-c-acts"></th></tr></thead><tbody>${shown.map(row).join('')}</tbody></table></div>`
     :'<p class="fc-note veh-empty">No drivers match this search or filter.</p>';
   foot.innerHTML=total.length?`<span>Showing ${shown.length} of ${total.length}${missingOn?' · sent no reading this week':''}</span>${missingOn||q?'<button type="button" class="cpk-why" onclick="drvShowAll()">Show all</button>':''}`:'';
   drvHoverInit();
@@ -14713,7 +14802,7 @@ async function renderDriverWatchdog(){
     wd.innerHTML=missing.length===0
       ?'<div class="fc-empty drv-allsent"><span class="fc-chip fc-ok">✓</span>Every active driver sent a reading this week.</div>'
       :`<div class="drv-todo">${naRowHtml('',missing.length,missing.length===1?'Driver sent no odometer reading this week':'Drivers sent no odometer reading this week',`Out of ${active} active driver${active===1?'':'s'}`,'Show them','drvShowMissing()')}</div>`;
-    drvDraw();
+    drvDraw();renderMenu(); // D-9b: the Last reading colours and the Drivers menu count follow this set
   }catch(err){console.error('[FleetDesk] Watchdog error:',err);wd.innerHTML='';}
 }
 
@@ -14859,11 +14948,11 @@ function openDriverForm(mode){
   const d=editing?driversData.find(x=>x.id===mode):null;
   if(editing&&!d){driverFormMode=null;return;}
   form.innerHTML=`
-    <div class="tyre-form-title">${editing?svgIcon('pencil')+'Edit Driver — '+escapeHtml(d.personal_code):svgIcon('plus')+'Add Driver'}</div>
+    <div class="tyre-form-title">${/* D-9b (Q5 / Edit form A): the code in the title for the owner only */editing?svgIcon('pencil')+'Edit Driver'+(isOwner()?' — '+escapeHtml(d.personal_code):''):svgIcon('plus')+'Add Driver'}</div>
     <div class="tyre-form-err" id="driverFormErr"></div>
     <div class="tf-grid">
       <div class="tf-field"><label>Name *</label><input type="text" id="df-name" value="${editing?escapeHtml(d.name):''}" placeholder="e.g. Thabo Nkosi"></div>
-      <div class="tf-field"><label>Phone</label><input type="text" id="df-phone" value="${editing&&d.phone?escapeHtml(d.phone):''}" placeholder="e.g. 082 123 4567"></div>
+      ${/* D-9b (Edit form A): no phone field in a manager's Edit; Add unchanged */!editing||isOwner()?`<div class="tf-field"><label>Phone</label><input type="text" id="df-phone" value="${editing&&d.phone?escapeHtml(d.phone):''}" placeholder="e.g. 082 123 4567"></div>`:''}
       ${editing?`
       <div class="tf-field"><label>Licence Expiry</label><input type="date" id="df-licence" value="${d.licence_expiry||''}"></div>
       <div class="tf-field"><label>PrDP Expiry</label><input type="date" id="df-prdp" value="${d.prdp_expiry||''}"></div>`:''}
@@ -14891,7 +14980,7 @@ async function submitDriver(){
   const btn=document.getElementById('dfSaveBtn');
   errEl.classList.remove('show');
   const name=document.getElementById('df-name').value.trim();
-  const phone=document.getElementById('df-phone').value.trim();
+  const phoneEl=document.getElementById('df-phone'),phone=phoneEl?phoneEl.value.trim():''; // D-9b (Edit form A): a manager's Edit has no phone field
   if(!name){errEl.textContent='Please enter the driver\'s name.';errEl.classList.add('show');return;}
   const editing=driverFormMode!=='add';
   btn.disabled=true;btn.textContent='Saving...';
@@ -14900,7 +14989,7 @@ async function submitDriver(){
     const headers={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'};
     let res;
     if(editing){
-      const body={name,phone:phone||null,
+      const body={name,...(phoneEl?{phone:phone||null}:{}), // D-9b: no field = phone left out of the PATCH (a stored phone is never blanked)
         licence_expiry:document.getElementById('df-licence').value||null,
         prdp_expiry:document.getElementById('df-prdp').value||null};
       res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?id=eq.${driverFormMode}&select=id`,{method:'PATCH',headers,body:JSON.stringify(body)});
