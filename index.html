@@ -169,7 +169,23 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .band-period { font-size:26px; font-weight:700; color:#A9C8EE; }
 .band-line { font-size:15px; font-weight:600; color:#C6D6EA; min-height:18px; }
 .band-controls { display:flex; align-items:center; gap:10px; flex-shrink:1; min-width:0; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; } /* D-5c: may shrink, so its buttons wrap inside the band — with flex-shrink:0 the ⋯ sat outside the band (clipped) at 601–1100 px */
-@media (min-width:601px) and (max-width:900px) { .band-inner { flex-wrap:wrap; } } /* D-5c: on narrow desktops the controls move under the title instead of off the band */
+/* D-13a (C7): the controls fill from the ⋯ backwards — order 1 … 5 = ⋯, picker, switch, Edit vehicle,
+   the page's buttons; row-reverse draws them right to left, so they read left to right as before — and
+   the first row is the bottom one (wrap-reverse): the ⋯ never drops to a row of its own, it keeps the
+   month picker (or the control before it) beside it, and what does not fit (the page's buttons) goes to
+   the row above. One row looks exactly as before: flex-start = the right edge in row-reverse. */
+.band-controls { flex-direction:row-reverse; flex-wrap:wrap-reverse; justify-content:flex-start; }
+.band-controls > .band-more-wrap { order:1; }
+.band-controls > #monthPicker { order:2; }
+.band-controls > .period-switch { order:3; }
+.band-controls > .band-veh-edit { order:4; }
+/* the page's two buttons join the row one by one (the box itself drops out of the layout; .hidden still
+   hides it), the white one (Add vehicle / Add driver) nearest the ⋯ — so on a narrow band the ⋯ keeps a
+   button beside it and the other button goes to the row above */
+.band-controls > .band-acts { display:contents; }
+.band-controls .band-act.band-act-white { order:5; }
+.band-controls .band-act:not(.band-act-white) { order:6; }
+@media (min-width:901px) and (max-width:1023px) { .band-inner { flex-wrap:wrap; } } /* D-5c: on narrow desktops the controls move under the title instead of off the band. D-13a: moved from 601–900 (the side menu now starts at 901) — measured: beside the title the period switch wraps "All time" to a second line up to 980 px; it fits from 1000 */
 .period-switch { display:flex; flex-wrap:wrap; max-width:100%; padding:4px; gap:4px; border-radius:12px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.22); }
 .ps-pill { height:34px; padding:0 14px; border-radius:9px; border:none; background:transparent; color:#fff; font-family:var(--font); font-size:14px; font-weight:600; cursor:pointer; white-space:nowrap; }
 .ps-pill:hover { background:rgba(255,255,255,0.12); }
@@ -181,6 +197,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .band-more:hover { background:rgba(255,255,255,0.2); }
 .band-more-menu { display:none; position:absolute; right:0; top:48px; min-width:180px; background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); padding:6px; z-index:50; }
 .band-more-menu.open { display:block; }
+.band-more-menu.flip { left:auto; right:0; } /* D-13a: set by toggleBandMenu when the menu would run past the window — it opens to the left of the ⋯ instead */
 /* Deep links scroll a section or card under the sticky top bar */
 .sub-panel, [id^="vc-"], #cpkLists { scroll-margin-top:76px; }
 
@@ -922,7 +939,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
    tiles, e.g. the Overview at 1440, keep 28px). Not the Check before saving boxes (.up-tiles: own content-sized rule). */
 .fc-tiles:not(.up-tiles) > .fc-tile { container-type:inline-size; }
 .fc-tiles:not(.up-tiles) .fc-tile-v { white-space:nowrap; font-size:min(28px,13cqi); }
-@media (max-width:1023px) { .fc-tiles:not(.up-tiles) { grid-template-columns:repeat(2,minmax(0,1fr)); } } /* 2 × 2 below 1024, as the vehicle page's boxes: four in a row left ~80 px per tile at 768 */
+@media (max-width:1240px) { .fc-tiles:not(.up-tiles) { grid-template-columns:repeat(2,minmax(0,1fr)); } } /* 2 × 2 up to 1240, four in a row from 1241 (D-13a, Greg 1 Nov Q4 = A; was 1023: at 1024–1200 the numbers shrank to ~17 px and the headings wrapped). The 28px cap above keeps the numbers at 28px in 2 × 2 */
 #ovTiles .ov-open, #perfTiles .ov-open { margin-top:auto; } /* D-4b: "Open …" at the foot of each Overview tile, level across the row (D-8a: "See fills →" on Performance) */
 /* D-4c: the Overview rows (board "Overview — FINAL"): A = Needs attention | Fuel in
    cost per km, C = Highest cost per km | Fuel by supplier; the tile gap between columns */
@@ -931,6 +948,10 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .ov-row-c { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
 /* D-4d row B: Cost per km · last 6 months (2fr) | Coming up (1fr), both from the top */
 .ov-row-b { grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:start; }
+/* D-13a (N1): the three rows stack (one column, same order, as on a phone) wherever Needs attention would be
+   under 260 px beside Fuel in cost per km — measured: below 700 px (phone frame) and 901–947 px (the side
+   menu back, the content 248 px narrower) */
+@media (max-width:699px), (min-width:901px) and (max-width:947px) { .ov-row-a, .ov-row-b, .ov-row-c { grid-template-columns:minmax(0,1fr); } }
 .ov-c6-key { white-space:nowrap; }
 .ov-c6-sq { display:inline-block; width:10px; height:10px; border-radius:2px; background:var(--accent); margin:0 6px 0 12px; vertical-align:-1px; }
 .ov-c6-sq.ov-c6-ly, .ov-c6-b.ov-c6-ly { background:var(--strip-border); }
@@ -1295,6 +1316,35 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .veh-table tr.veh-arch td { color:var(--text3); }
 .veh-table td .cpk-left { white-space:normal; }
 .veh-table th, .veh-table td.veh-c-next, .veh-table td.veh-c-st, .veh-table td.veh-c-odo, .veh-table td.veh-c-odo .cpk-left { white-space:nowrap; } /* one line per cell; the vehicle name column takes the wrap */
+/* D-13a (N2, the Drivers D-9c pattern): below the width where the 7-column table fits (measured 1200) each
+   vehicle is a two-line row — line 1 vehicle · status, line 2 next renewal · last odometer (· where) · km/L ·
+   fills · tyres, each with its small label; no column hidden, nothing scrolls inside the box. Phones keep
+   their own block (600 px). The red overdue box never breaks a word: the text keeps at least 12em beside
+   the chip, else its button goes under it. */
+.veh-alert .pa-main, .veh-alert .pa-sub { overflow-wrap:break-word; }
+@media (min-width:601px) {
+  .veh-alert .na-row { flex-wrap:wrap; }
+  .veh-alert .na-text { flex:1 1 12em; }
+}
+@media (min-width:601px) and (max-width:1199px) {
+  #vehList .veh-table-wrap { overflow-x:visible; }
+  #vehList .veh-table, #vehList .veh-table tbody { display:block; width:100%; }
+  #vehList .veh-table thead { display:none; }
+  #vehList tr.veh-row { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:14px; row-gap:4px; padding:10px 14px; border-bottom:1px solid var(--border); }
+  #vehList tr.veh-row:last-child { border-bottom:none; }
+  #vehList tr.veh-row::after { content:""; order:3; flex-basis:100%; height:0; }
+  #vehList tr.veh-row:hover { background:var(--surface2); }
+  #vehList tr.veh-hl { box-shadow:inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+  #vehList tr.veh-row td { display:block; padding:0; border:none; background:none !important; box-shadow:none !important; min-width:0; }
+  #vehList td.veh-c-veh { order:0; flex:1 1 0; overflow-wrap:break-word; }
+  #vehList td.veh-c-veh .cpk-left { display:inline; margin-left:8px; }
+  #vehList td.veh-c-st { order:1; text-align:right; white-space:normal; }
+  #vehList td.veh-c-next, #vehList td.veh-c-odo, #vehList td.veh-c-km, #vehList td.veh-c-fills, #vehList td.veh-c-ty { order:4; font-size:12px; }
+  #vehList td.veh-c-odo, #vehList td.veh-c-odo .cpk-left { white-space:normal; }
+  #vehList td.veh-c-odo .cpk-left { display:inline; font-size:inherit; }
+  #vehList td.veh-c-odo .cpk-left::before { content:" · "; }
+  #vehList tr.veh-row td[data-label]::before { content:attr(data-label); font-size:11px; font-weight:700; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; margin-right:6px; }
+}
 /* D-6a: the vehicle page — the fills table full width, the ⋯ full size with a
    light border, a fill with no odometer grey with an orange "No odometer" */
 #vpFillsPanel .fc-head { align-items:baseline; }
@@ -1753,7 +1803,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .rep-tick.rep-tick-off input { cursor:default; }
 .rep-go { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #EEF2F7; }
 .rep-go-note { font-size:12px; color:var(--text3); }
-@media (max-width:760px) { .rep-doors { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:729px), (min-width:901px) and (max-width:979px) { .rep-doors { grid-template-columns:minmax(0,1fr); } } /* D-13a (N5): three across only where each tile is ≥ 218 px — measured: from there "✓ Selected" stays on the title row (at 200–215 px it drops under the title); = 730–900 px (phone frame) and from 980 px (side menu); stacked elsewhere (was ≤ 760) */
 @media (max-width:600px) { .rep-pickers, .rep-ticks { grid-template-columns:minmax(0,1fr); } }
 /* D-11b: Set up | Made before (1.4 : 1) where both fit, else stacked; the Made before rows; the history panels; phone */
 .rep-row { display:grid; grid-template-columns:minmax(0,1fr); gap:0 18px; align-items:start; }
@@ -1794,17 +1844,13 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
    the phone media query below can re-flow the bar. Desktop is identical. */
 .hidden { display: none !important; }
 input[type=file] { display: none; }
-/* PHONE LAYOUT (mobile-layout, 2026-09-06). Everything in here is phone-only;
-   desktop rules above are untouched. */
-@media (max-width: 600px) {
-  .main { padding: 16px 12px; }
-  .vehicles-grid { grid-template-columns: 1fr; }
-  .top-vehicles { grid-template-columns: 1fr; }
-
-  /* D-1 frame on a phone (Phone2 board): white top bar (☰ · FleetDesk · bell ·
-     avatar, the search on its own row below), the menu as a navy drawer with
-     Upload statement at the top and Settings + Log out at the bottom, a short
-     band. The period switch stays off phones for now (D-13). */
+/* D-13a (Greg 1 Nov, Q1 = A): THE FRAME of a phone up to and including 900 px — the
+   side menu shows from 901 px. Moved unchanged out of the 600 px block below (D-1, Phone2
+   board): white top bar (☰ · FLEETRIX · bell · avatar, the search on its own row below),
+   the menu as a navy drawer with Upload statement at the top and Settings + Log out at the
+   bottom, a short band. Only the frame moved: the page content keeps its 600 px rules, and
+   the period switch / the band's control sizes stay phone-only (the 600 px block). */
+@media (max-width:900px) {
   .frame { display:block; }
   .side-menu {
     position:fixed; left:0; top:0; bottom:0; width:300px; max-width:85vw; height:auto;
@@ -1836,10 +1882,20 @@ input[type=file] { display: none; }
   .band-title { font-size:26px; }
   .band-period { font-size:16px; }
   .band-line { font-size:12px; }
-  .band-controls { justify-content:flex-start; margin-left:0; } /* D-5c: the desktop margin-left:auto would push them right in this column */
+  .band-controls { justify-content:flex-end; margin-left:0; } /* D-5c: the desktop margin-left:auto would push them right in this column; D-13a: flex-end = the left edge, as the controls run row-reverse */
   /* D-5b: the band clips what hangs below it (overflow:hidden for the photo) and on a phone
      the ⋯ sits at its bottom-left — the menu opens upward and to the right, inside the band */
   .band-more-menu { top:auto; bottom:48px; right:auto; left:0; }
+  .band-veh-edit .fc-menu { position:absolute; left:0; right:auto; width:auto; min-width:240px; max-width:calc(100vw - 32px); box-shadow:var(--shadow-lg); margin-top:0; } /* on a phone the button sits at the left: the menu opens to the right (D-13a: moved with the band, up to 900 px) */
+  .notif-panel { top:62px; }
+}
+/* PHONE LAYOUT (mobile-layout, 2026-09-06). Everything in here is phone-only;
+   desktop rules above are untouched. (D-13a: the frame rules moved to the 900 px block above.) */
+@media (max-width: 600px) {
+  .main { padding: 16px 12px; }
+  .vehicles-grid { grid-template-columns: 1fr; }
+  .top-vehicles { grid-template-columns: 1fr; }
+  /* The period switch stays off phones for now (D-1; D-13). */
   .period-switch { display:none; }
   /* D-3a: Cost per km keeps its switch on a phone — the two live pills only */
   .period-switch.ps-cpk { display:flex; align-self:flex-start; }
@@ -1847,7 +1903,6 @@ input[type=file] { display: none; }
   .ps-pill { height:32px; font-size:13px; }
   .band-month { height:32px; font-size:13px; }
   .band-more { width:32px; height:32px; font-size:16px; }
-  .notif-panel { top:62px; }
   /* D-2 Fuel checks on a phone (Phone2 rules): 2×2 tiles, two-line rows, the
      ⋯ choices under the row, nothing sideways. */
   .fc-tiles { grid-template-columns:1fr 1fr; gap:10px; }
@@ -1943,8 +1998,7 @@ input[type=file] { display: none; }
   .vp-two { grid-template-columns:1fr; gap:10px; } /* D-6c: Tyres + Service stacked on a phone */
   /* D-6a: the vehicle page's fills on a phone — the short block per fill (D-6d: the rules
      moved to the max-width:860px block, so they apply up to 860 px too) */
-  /* D-6b: the band's Edit vehicle menu stays a drop-down; the warning's button under its text */
-  .band-veh-edit .fc-menu { position:absolute; left:0; right:auto; width:auto; min-width:240px; max-width:calc(100vw - 32px); box-shadow:var(--shadow-lg); margin-top:0; } /* on a phone the button sits at the left: the menu opens to the right */
+  /* D-6b: the band's Edit vehicle menu stays a drop-down (D-13a: its rule moved to the 900 px block); the warning's button under its text */
   #vpWarn .vc-note { flex-wrap:wrap; }
   #vpLic .comp-item-label { flex-basis:100%; }
   /* D-6d: the licence row's ⋯ stays on the row's line (the phone .fc-acts rule put it on a
@@ -3916,7 +3970,7 @@ function renderFrameIdentity(){
 function openDrawer(){document.getElementById('frame')?.classList.add('drawer-open');document.body.classList.add('drawer-lock');}
 function closeDrawer(){document.getElementById('frame')?.classList.remove('drawer-open');document.body.classList.remove('drawer-lock');}
 function toggleAvatarMenu(){document.getElementById('avatarMenu')?.classList.toggle('open');}
-function toggleBandMenu(){document.getElementById('bandMoreMenu')?.classList.toggle('open');}
+function toggleBandMenu(){const m=document.getElementById('bandMoreMenu');if(!m)return;m.classList.toggle('open');m.classList.remove('flip');if(m.classList.contains('open')&&m.getBoundingClientRect().right>document.documentElement.clientWidth)m.classList.add('flip');} // D-13a: on a narrow band the ⋯ can sit far right — the menu then opens to its left (.flip)
 document.addEventListener('click',e=>{
   if(!e.target.closest('.tb-avatar-wrap'))document.getElementById('avatarMenu')?.classList.remove('open');
   if(!e.target.closest('.band-more-wrap'))document.getElementById('bandMoreMenu')?.classList.remove('open');
