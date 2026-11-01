@@ -948,10 +948,11 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .ov-row-c { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
 /* D-4d row B: Cost per km · last 6 months (2fr) | Coming up (1fr), both from the top */
 .ov-row-b { grid-template-columns:minmax(0,2fr) minmax(0,1fr); align-items:start; }
-/* D-13a (N1): the three rows stack (one column, same order, as on a phone) wherever Needs attention would be
-   under 260 px beside Fuel in cost per km — measured: below 700 px (phone frame) and 901–947 px (the side
-   menu back, the content 248 px narrower) */
-@media (max-width:699px), (min-width:901px) and (max-width:947px) { .ov-row-a, .ov-row-b, .ov-row-c { grid-template-columns:minmax(0,1fr); } }
+/* D-13a (N1) / D-13b (Greg 1 Nov: 340 px): the three rows stack (one column, same order, as on a phone) wherever
+   Needs attention would be under 340 px beside Fuel in cost per km — measured: 339 px at 893–894, 340 at 895 (phone
+   frame); 339 at 1141–1142, 340 at 1143 (the side menu back, the content 248 px narrower) — stacked up to 894 and
+   at 901–1142 */
+@media (max-width:894px), (min-width:901px) and (max-width:1142px) { .ov-row-a, .ov-row-b, .ov-row-c { grid-template-columns:minmax(0,1fr); } }
 .ov-c6-key { white-space:nowrap; }
 .ov-c6-sq { display:inline-block; width:10px; height:10px; border-radius:2px; background:var(--accent); margin:0 6px 0 12px; vertical-align:-1px; }
 .ov-c6-sq.ov-c6-ly, .ov-c6-b.ov-c6-ly { background:var(--strip-border); }
@@ -1396,11 +1397,11 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
    800 to the narrowest width where the owner's table fits its panel with no
    scroll inside the box — measured 861 px (860 px: 1 px over). Tyres + Service
    stack at 600 and below. */
-@media (max-width:1023px) { /* the phone's 2 × 2 boxes (gap 10, padding 12, number 20 px); minmax(0,…) as the 4-column rule keeps the two columns equal in the narrow 601–700 px content area */
+@media (max-width:1023px) { /* the phone's 2 × 2 boxes (gap 10, padding 12); minmax(0,…) as the 4-column rule keeps the two columns equal in the narrow 601–700 px content area */
   #vpTiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   #vpTiles .fc-tile { padding:12px; gap:4px; }
-  #vpTiles .fc-tile-v { font-size:20px; }
 }
+@media (max-width:600px) { #vpTiles .fc-tile-v { font-size:20px; } } /* D-13b (Greg 1 Nov): numbers 20 px on phones only — 28 px whenever the boxes are 2 × 2 (601–1240), as the shared tiles */
 @media (max-width:860px) {
   .vp-fills .tx-table-wrap { overflow-x:visible; }
   .vp-fills .tx-table, .vp-fills .tx-table tbody { display:block; width:100%; }
@@ -2077,6 +2078,20 @@ input[type=file] { display: none; }
 body:not(.role-write) [data-role="write"],
 body:not(.role-owner) [data-role="owner"],
 body.role-write [data-role="readonly"] { display: none !important; }
+/* D-13b (Q3, Greg 1 Nov: 44 px): tap targets in the phone frame (up to 900 px). Buttons, pills, pickers, the band ⋯,
+   the period switch, Previous / Next, row ⋯ and tick-box labels are at least 44 px tall (min-height: their text stays
+   centred, nothing else moves). Text links get a 44 px tap area from padding that a negative margin of the same size
+   cancels, so they look and sit exactly as before. Measured on every page at 360 / 390 / 600 / 768 / 900 (d13b_proof). */
+@media (max-width:900px) {
+  .ps-pill, .band-month, .band-act, .view-btn, .pa-btn, .btn, .up-mbtn, .up-btn, .def-save, .vsf-save, .rep-tick, .ov-hi-btn, .up-row-main, .fx-btn, .nc-line, select, #rdFilters button, #rdList button { min-height:44px; }
+  .band-more, .mf-part-del, .vp-fills .fx-btn { min-width:44px; min-height:44px; }
+  .fc-more { min-height:44px; } /* a row ⋯: taller, its width kept (the licence row keeps the ⋯ beside the chip at 601) */
+  .fc-more + .fc-menu, #vpLic .fc-more + .fc-menu { top:48px; } /* its menu opens under the 44 px ⋯ (was 40 under 36) */
+  .history-del { width:44px; height:44px; top:-6px; right:-6px; } /* the same centre as the 22 px button it was */
+  .cpk-why, .band-back, .cpk-open-b, .drv-name { padding-top:16px; padding-bottom:16px; margin-top:-16px; margin-bottom:-16px; }
+  .rep-made-more { padding-top:16px; padding-bottom:16px; margin-top:-6px; margin-bottom:-16px; } /* its 10 px top margin kept: −16 + 10 */
+  .login-forgot { padding-top:16px; padding-bottom:16px; margin-top:-2px; margin-bottom:-16px; } /* its 14 px top margin kept: −16 + 14 */
+}
 </style>
 <!-- Self-hosted SheetJS 0.20.3 (CVE-2023-30533 + CVE-2024-22363 patched) from cdn.sheetjs.com — npm/jsdelivr stop at vulnerable 0.18.5 -->
 <script src="xlsx.full.min.js"></script>
@@ -7566,10 +7581,10 @@ function hasApprovedReadings(){
 
 // mobile-layout (2026-09-06): money and litre TOTALS render twice — the exact
 // figure in .sv-desk (desktop, unchanged text) and a rounded one in .sv-phone
-// (nearest rand / whole litre, narrow no-break space between thousands). The
+// (nearest rand / whole litre, comma between thousands — D-13b Q5). The
 // 600px CSS rule shows one or the other; nothing is recalculated. Rates
 // (R/L, R/km, km/L, L/fill) and per-fill rows never go through these.
-function _grp(n){return Math.round(n).toLocaleString('en-US').replace(/,/g,'\u202F');}
+function _grp(n){return Math.round(n).toLocaleString('en-US'); /* D-13b (Q5 = A): comma thousands on phones too ("R149,750", "12,000 L"); was the near-invisible U+202F */}
 function fmtTotalR(x){
   if(x==null||x==='')return '—';
   return `<span class="sv-desk">R${Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span><span class="sv-phone">R${_grp(x)}</span>`;
