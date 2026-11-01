@@ -309,7 +309,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .ma-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: var(--accent); }
 .ma-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .ma-head .stat-label { margin-bottom: 0; }
-.ma-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; }
 .ma-since { font-size: 11px; color: var(--text3); flex-basis: 100%; }
 .ma-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--text); }
 .ma-row .icon { width: 15px; height: 15px; flex-shrink: 0; }
@@ -706,6 +705,7 @@ body.up-open .sm-item.active { background:transparent; color:#E6EDF6; font-weigh
 body.up-open .sm-item.active:hover { background:rgba(141,184,240,0.12); color:#fff; }
 body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 .up-band .band-line { overflow-wrap:anywhere; }
+@media (max-width:900px) { .up-band .band-inner, .up-band .band-text { min-width:0; max-width:100%; } .up-band .band-company, .up-band .band-line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; } } /* D-13b (C10): one line each on phones, the full text in the title */
 .fc-tiles.up-tiles { display:flex; flex-wrap:wrap; } /* 5 in a row where they fit; numbers never split: a box too narrow for its number takes a row of its own */
 .up-tile { flex:1 1 130px; min-width:max-content; cursor:default; }
 @media (max-width:1023px) { .up-tiles .fc-tile { padding:12px; gap:4px; } .up-tiles .fc-tile-v { font-size:20px; } } /* the phone's box rule (as the vehicle page below 1024): two boxes a row on narrow screens */
@@ -997,6 +997,10 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 @media (max-width:1149px) { .perf-row { grid-template-columns:minmax(0,1fr); } } /* measured (perfpage probe): from 1150 px no vehicle name wraps that does not wrap at 1440 */
 .perf-top .badge { margin-left:8px; vertical-align:1px; }
 .perf-top .pa-sub { display:block; margin-top:2px; font-size:12px; font-weight:600; color:var(--text3); }
+@media (min-width:601px) { /* D-13b (A4): the grey line (litres · fills + the High spend chip) runs under the name AND the bar, so the chip stays on it — measured: the name column alone is 121 px at 1200 / 180 px at 1440, the line + chip needs 179 */
+  .perf-top .ov-hi-v { display:contents; }
+  .perf-top .ov-hi-v > .pa-sub { grid-column:2 / 4; grid-row:2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+}
 .ov-hfill.perf-fill { background:var(--accent); }
 .perf-bars { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); column-gap:6px; padding-top:6px; }
 .perf-bg { min-width:0; }
@@ -1013,7 +1017,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .na-row.mf-nolink { cursor:default; } /* D-10a: a Red flags row with no vehicle to open (bad parts batch) */
 /* D-10b (board TabMaint2): Red flags (1) | Jobs (1.6), same height, stacked on narrower screens; the job list rows,
    the job card opened under its row (today's card markup, new-look styling only), the vehicle picker, the Add form host */
-.maint-row { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); }
+.maint-row { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); align-items:start; } /* D-13b (A5): each panel keeps its own height, as .ov-row-a / -b */
 @media (max-width:1399px) { .maint-row { grid-template-columns:minmax(0,1fr); } } /* measured (maintpage probe): the jobs table (dates on one line) fits its panel from 1400 px */
 .mj-acts { display:inline-flex; gap:8px; align-items:center; }
 .mj-row { cursor:pointer; }
@@ -1369,6 +1373,13 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .vp-hist-h .fc-note { font-weight:600; }
 .vp-fills tr.vp-hist-row { cursor:pointer; }
 .vp-fills tr.vp-hist-row:hover td { background:var(--surface2); }
+@media (min-width:861px) { /* D-13b (C4): every Full history month's table shares the same column widths, so the columns line up */
+  .vp-hist-h + .tx-table-wrap .tx-table { table-layout:fixed; width:100%; }
+  .vp-hist-h + .tx-table-wrap .tx-table th:nth-child(1) { width:16%; }
+  .vp-hist-h + .tx-table-wrap .tx-table th:nth-child(3) { width:14%; }
+  .vp-hist-h + .tx-table-wrap .tx-table th:nth-child(4) { width:18%; }
+  .vp-hist-h + .tx-table-wrap .tx-table th:nth-child(5) { width:16%; }
+}
 .vp-two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
 .vp-two .vp-small { margin-bottom:0; padding:18px 20px; display:flex; flex-direction:column; gap:6px; }
 .vp-small .pa-btns { margin-top:6px; }
@@ -1419,6 +1430,8 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 #vpLic .comp-row { padding:10px 0; gap:12px; }
 #vpLic .comp-date { flex:0 0 auto; min-width:96px; font-size:12px; }
 .vp-lic-no { flex:1; min-width:0; overflow-wrap:anywhere; }
+@media (min-width:601px) { .vp-lic-no { flex:1 1 auto; min-width:auto; white-space:nowrap; overflow-wrap:normal; } } /* D-13b (C8, 768 / 1024): a licence number never breaks mid-number — the row wraps it whole instead; phones keep their measured row (the ⋯ beside the chip) */
+#vpTiles .fc-tile-v { white-space:nowrap; } /* D-13b (C8): a box's number never wraps */
 #vpLic .comp-chip { font-size:10px; }
 #vpLic .fc-acts { display:flex; }
 #vpLic .disc-renew-form, #vpLic .disc-edit-form, #vpLic .disc-sync-strip { border-radius:var(--radius-sm); margin-top:10px; }
@@ -1674,6 +1687,11 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .mf-parts-head { display:grid; grid-template-columns:2fr 1fr 1fr 60px 1fr 1fr 1fr 30px; gap:6px; margin-bottom:4px; }
 .mf-parts-head span { font-size:9px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text3); font-weight:700; }
 @media (max-width:700px){ .mf-part-row, .mf-parts-head { grid-template-columns:1fr 1fr 1fr; } .mf-parts-head { display:none; } }
+/* D-13b (B10, Greg's go 1 Nov): each part box sits in its own label; the small label shows only below 701 px,
+   where the column heads are hidden — same look as .mf-parts-head span */
+.mf-pf { display:block; min-width:0; margin:0; }
+.mf-pl { display:none; }
+@media (max-width:700px){ .mf-pl { display:block; margin-bottom:2px; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text3); font-weight:700; } }
 
 /* DRIVERS TAB */
 .drivers-table-wrap { overflow-x:auto; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); margin-top:14px; }
@@ -1709,6 +1727,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .drv-todo { background:var(--amber-light); border-radius:var(--radius-sm); padding:0 14px; margin-bottom:12px; }
 .drv-todo .na-row { border-bottom:none; }
 .drv-allsent { padding:2px 0 12px; }
+.fc-empty.drv-none { color:var(--text3); } /* D-13b (A12): 0 active drivers — a grey line, not the green one */
 .drv-table { width:100%; border-collapse:collapse; font-family:var(--font); }
 .drv-table th { padding:10px 14px; font-size:10px; text-transform:uppercase; letter-spacing:0.8px; color:var(--text3); font-weight:700; text-align:left; background:var(--surface2); border-bottom:1px solid var(--border); white-space:nowrap; }
 .drv-table td { padding:10px 14px; font-size:13px; border-bottom:1px solid var(--border); vertical-align:middle; }
@@ -2046,7 +2065,9 @@ input[type=file] { display: none; }
   body.print-veh tr.veh-row { break-inside: avoid; }
   body.print-veh .veh-table-wrap, body.print-veh .tx-table-wrap { overflow: visible !important; }
   body.print-veh #vehOverdue .pa-btn, body.print-veh #vehOverdue .fc-chev, body.print-veh .veh-edit-wrap { display: none !important; } /* D-5d: "Show them", "Edit vehicle ⌄" */
-  body.print-veh .veh-print-head { display: block !important; font-size: 14px; font-weight: 700; color: var(--text); margin: 0 0 10px; }
+  body.print-veh .veh-print-head { display: block !important; font-size: 14px; font-weight: 700; color: var(--text); margin: 16px 0 10px; } /* D-13b (G2): + a top margin */
+  body.print-veh, body.print-veh .frame, body.print-veh .main, body.print-veh #tab-vehicles, body.print-veh .veh-sheet, body.print-veh .veh-table thead tr, body.print-veh .veh-table th, body.print-veh .veh-table td, body.print-veh tr.veh-row { background: var(--surface) !important; box-shadow: none !important; } /* D-13b (G2): no grey background prints */
+  body.print-veh .veh-foot-hint { display: none !important; } /* D-13b (G2): "click a vehicle to open its page" is not for paper */
   body.print-veh #tab-vehicles * { animation: none !important; } /* D-5d: printing does not run the cards' fade-in, so they printed at its first frame (invisible) */
   body.print-veh .veh-table th, body.print-veh .veh-table td, body.print-veh .veh-table td .cpk-left { white-space: normal; } /* every column fits the paper */
   .vehicle-card { break-inside: avoid; }
@@ -2449,7 +2470,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
            today's tyre panel (renderTyreVehiclePanel, unchanged) full width under them -->
       <div class="vp-two" id="vpTwo"><section class="fc-panel vp-small" id="vpTyreBox"></section><section class="fc-panel vp-small" id="vpSvcBox"></section></div>
       <section class="fc-panel hidden" id="vpTyrePanel">
-        <div class="fc-head"><span class="fc-title">Tyres</span><button type="button" class="pa-btn" onclick="vpTyres(false)">Close</button></div>
+        <div class="fc-head"><span class="fc-title">Tyres</span></div><!-- D-13b (C1): one close only — the box's "Close tyres" -->
         <div id="tyreVehiclePanel"></div>
       </section>
     </div>
@@ -6776,9 +6797,9 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   const fbg=document.getElementById('bandBg'),band=document.createElement('div');
   band.className='band up-band';band.id='upBand';
   band.innerHTML=`<div class="band-bg${fbg?.classList.contains('own')?' own':''}"></div><div class="band-inner"><div class="band-text">
-      <div class="band-company">${e((typeof TENANT!=='undefined'&&TENANT?.display_name)||'')} · new statement</div>
+      <div class="band-company" title="${a(((typeof TENANT!=='undefined'&&TENANT?.display_name)||'')+' · new statement')}">${e((typeof TENANT!=='undefined'&&TENANT?.display_name)||'')} · new statement</div>
       <div class="band-title-row"><span class="band-title" id="upTitle">Check before saving</span><span class="band-period">${e(preview.source)}${preview.periodLabel?' · '+e(preview.periodLabel):''}</span></div>
-      <div class="band-line"><span class="up-file">${e(preview.filename)}</span> · nothing is saved until you press Save</div></div>
+      <div class="band-line" title="${a(preview.filename+' · nothing is saved until you press Save')}"><span class="up-file">${e(preview.filename)}</span> · nothing is saved until you press Save</div></div>
     <div class="band-controls"><button type="button" class="band-act" data-act="cancel">Cancel upload</button></div></div>`;
   if(fbg?.style.backgroundImage)band.firstElementChild.style.backgroundImage=fbg.style.backgroundImage; // the company's own photo, as the frame band shows it
   // D-7b (board Check2): the things to decide as a LIST on the left and the OPEN
@@ -6819,8 +6840,8 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const s=previewSummary(preview,choices);
     // D-7a: the board's 5 boxes (display only, from previewSummary and the statement's printed total).
     const mt=upMatched(preview,s),st=upStatementTotal(preview);
-    $('#upTiles').innerHTML=[['Matched',`${mt.n} of ${mt.m}`,'fills'],['Amount',fmtRand(s.counts.amount),''],['Litres',fmtLitres(s.counts.litres),''],['Vehicles',String(s.counts.vehicles),''],['Statement total',st==null?'Not printed':fmtRand(st),'']]
-      .map(([l,v,sub])=>`<div class="fc-tile up-tile"><span class="fc-tile-l">${l}</span><span class="fc-tile-v cpk-num${v==='Not printed'?' up-np':''}">${e(v)}</span>${sub?`<span class="fc-tile-s">${sub}</span>`:''}</div>`).join('');
+    $('#upTiles').innerHTML=[['Matched',mt.m?`${mt.n} of ${mt.m}`:'No fills to match',mt.m?'fills':''],['Amount',fmtRand(s.counts.amount),''],['Litres',fmtLitres(s.counts.litres),''],['Vehicles',String(s.counts.vehicles),''],['Statement total',st==null?'Not printed':fmtRand(st),'']]
+      .map(([l,v,sub])=>`<div class="fc-tile up-tile"><span class="fc-tile-l">${l}</span><span class="fc-tile-v cpk-num${v==='Not printed'||v==='No fills to match'?' up-np':''}">${e(v)}</span>${sub?`<span class="fc-tile-s">${sub}</span>`:''}</div>`).join('');
     $('#upMonths').innerHTML=s.months.length?s.months.map(m=>`<div class="up-line"><span>${e(m.label)}</span><span>${m.fills} fill${m.fills===1?'':'s'} · ${e(fmtRand(m.amount))}</span></div>`).join(''):'<div class="up-note">No fills.</div>';
     // Plates that don't match their SUBTOTAL — redone live from the plate choices.
     $('#upMism').innerHTML=s.mismatches.map(m=>`<div class="up-item up-item-off"><div class="up-item-why">${e(m)} doesn't match the statement<span class="up-tag up-tag-off">Blocks saving</span></div></div>`).join('');
@@ -7684,7 +7705,7 @@ function ovComingUpHtml(){
   // days — documents first on a tie, so the documents keep their own order; a driver row opens Drivers with its name
   const dv=ovDrvItems(),V=v=>({v}),mg=(a,b)=>{const o=[];let i=0,j=0;while(i<a.length||j<b.length){if(j>=b.length||(i<a.length&&a[i].x.days<=b[j].v.days))o.push(a[i++]);else o.push(b[j++]);}return o;};
   const rows=[...mg(items.filter(x=>x.status==='overdue').map(D),dv.filter(v=>v.overdue).map(V)),...sv.filter(s=>s.overdue).map(S),...mg(items.filter(x=>x.status!=='overdue').map(D),dv.filter(v=>!v.overdue).map(V)),...sv.filter(s=>!s.overdue).map(S)];
-  if(!rows.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due in the next 45 days</div>';
+  if(!rows.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due soon.</div>'; // D-13b (A11): the list mixes 45-day documents and 60-day driver items
   return rows.slice(0,5).map(({x,s,v})=>v?`<button type="button" class="pa-row fc-row na-row" onclick="drvOpenSearch(${escAttr(JSON.stringify(v.name))})"><span class="na-text"><span class="pa-main">${e(v.word)}</span><span class="pa-sub">${e(v.name)}</span></span><span class="ov-cu-d ${v.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(fmtDaysLeft(v.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`:x?`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`
     :`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(s.plate))})"><span class="na-text"><span class="pa-main">Service</span><span class="pa-sub">${e(s.label)}</span></span><span class="ov-cu-d ${s.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(maintSvcLine(s))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
     `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('vehicles')">See all on Vehicles →</button></div>`;
@@ -8567,7 +8588,7 @@ function renderPerformance(r){
 function perfTopHtml(list){
   const top=list.slice().sort((a,b)=>b.amt-a.amt).slice(0,6),e=escapeHtml,max=top.length?top[0].amt:0;
   if(!top.length)return'<p class="fc-note">No fuel fills this month.</p>';
-  return top.map((v,i)=>`<button type="button" class="ov-hi ov-hi-btn" onclick="vehOpenPlate(${escAttr(JSON.stringify(v.plate))})"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v">${e(vehicleLabel(v.plate))}${v.hi?`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`:''}<span class="pa-sub cpk-num">${ovLitres(v.l)} · ${v.n} fill${v.n===1?'':'s'}</span></span><span class="ov-hbar"><span class="ov-hfill perf-fill" style="width:${max>0?Math.max(0,Math.min(100,v.amt/max*100)).toFixed(1):'0'}%"></span></span><span class="ov-hi-r cpk-num">${fmtTotalR(v.amt)}</span></button>`).join('');
+  return top.map((v,i)=>`<button type="button" class="ov-hi ov-hi-btn" onclick="vehOpenPlate(${escAttr(JSON.stringify(v.plate))})"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v">${e(vehicleLabel(v.plate))}<span class="pa-sub cpk-num">${ovLitres(v.l)} · ${v.n} fill${v.n===1?'':'s'}${/* D-13b (A4): the chip on the detail line, never a line of its own */v.hi?`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`:''}</span></span><span class="ov-hbar"><span class="ov-hfill perf-fill" style="width:${max>0?Math.max(0,Math.min(100,v.amt/max*100)).toFixed(1):'0'}%"></span></span><span class="ov-hi-r cpk-num">${fmtTotalR(v.amt)}</span></button>`).join('');
 }
 // FUEL SPEND · LAST 12 MONTHS (board TabPerf2, Greg 31 Oct): 12 bars, the calendar months ending at `month`, value =
 // monthFuelSpend; the month shown in brand blue, the others light blue; the amount above each bar in R thousands;
@@ -8586,7 +8607,7 @@ function perfChartHtml(month){
   }).join('')}</div>`;
 }
 
-function switchReport(i){ activeReportIndex=i; recomputeAllStats(); renderDashboard(); window.scrollTo({top:0,behavior:'smooth'}); }
+function switchReport(i){ if(i!==activeReportIndex){_cpkWhy.clear();_vp.why=false;} /* D-13b (H3): an open Why? box closes when the month changes */ activeReportIndex=i; recomputeAllStats(); renderDashboard(); window.scrollTo({top:0,behavior:'smooth'}); }
 
 // ── COST PER KM TAB ──────────────────────────────────────────────────────────
 // All maths is cpkCalc's (tank-to-tank, see computeVehicleStats). "Overall"
@@ -8595,7 +8616,7 @@ function switchReport(i){ activeReportIndex=i; recomputeAllStats(); renderDashbo
 let cpkCost='fuel';    // 'fuel' | 'all' (Block 2)
 let cpkScope='period'; // 'period' | 'overall'
 function setCpkCost(m){cpkCost=m;renderCpkTab();}
-function setCpkScope(s){cpkScope=s;renderCpkTab();renderBand();} // D-1: the band's period switch shows the same scope
+function setCpkScope(s){if(s!==cpkScope)_cpkWhy.clear(); /* D-13b (H3): the open Why? boxes close when the period changes */ cpkScope=s;renderCpkTab();renderBand();} // D-1: the band's period switch shows the same scope
 
 // cpk-tab Block 2: maintenance + tyre costs for the All costs mode. Reuses
 // the Maintenance tab's maintJobs cache (fetchMaintData); tyres get their own
@@ -9509,9 +9530,10 @@ function renderManagerActivity(data){
     const actors=(Array.isArray(c.actors)?c.actors:[]).map(a=>`${escapeHtml(a&&a.name||'Unknown')} (${Number(a&&a.count)||0})`).join(', ');
     return`<div class="ma-row ${cat.cls}">${svgIcon(cat.icon)}<span class="ma-name">${cat.label}</span><span class="ma-count">${n}</span><span class="ma-actors">${actors?'— '+actors:''}</span><button type="button" class="btn btn-outline ma-view" onclick="viewManagerActivity('${cat.key}')">View</button></div>`;
   }).join('');
-  el.innerHTML=`<div class="ma-head"><div class="stat-label">Manager activity</div><span class="ma-badge">${total>99?'99+':total}</span><div class="ma-since">Since you last looked${since?' · '+escapeHtml(since):''}</div></div>
+  el.innerHTML=`<div class="ma-head"><div class="stat-label">Manager activity</div><span class="fc-chip up-chip ma-badge">${total>99?'99+':total}</span><div class="ma-since">Since you last looked${since?' · '+escapeHtml(since):''}</div></div>
 ${rows}
-<div class="ma-foot"><button type="button" class="btn btn-outline" onclick="openChangeLog()">${svgIcon('list')}Open full Change log</button><button type="button" class="btn btn-primary" id="maSeenBtn" onclick="markManagerActivitySeen()">${svgIcon('check')}Mark as seen</button></div>`;
+<div class="ma-foot"><button type="button" class="btn btn-outline" onclick="openChangeLog()">${svgIcon('list')}Open full Change log</button><button type="button" class="btn btn-primary" id="maSeenBtn" onclick="markManagerActivitySeen()">${svgIcon('check')}Mark as seen</button></div>
+<div class="pa-err hidden" id="maSeenErr" role="alert"></div>`; // D-13b (H1): the new-look count chip (.ma-badge stays as the Needs attention row's hook); (H2): the in-page error line
   el.classList.remove('hidden');
 }
 
@@ -9529,6 +9551,8 @@ async function markManagerActivitySeen(){
   if(_maData.test){hideManagerActivity();return;} // console sample: never touch the DB
   const btn=document.getElementById('maSeenBtn');
   if(btn)btn.disabled=true;
+  const errEl=document.getElementById('maSeenErr'),say=t=>{if(errEl){errEl.textContent=t;errEl.classList.toggle('hidden',!t);}}; // D-13b (H2): an in-page line, no alert()
+  say('');
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/mark_activity_seen`,{
       method:'POST',
@@ -9539,7 +9563,7 @@ async function markManagerActivitySeen(){
       markDenied(res.status);
       console.error('[FleetDesk] mark_activity_seen failed:',res.status,await res.text().catch(()=>''));
       try{FleetDesk.reportError('mark_activity_seen failed',{endpoint:'/rest/v1/rpc/mark_activity_seen',status:res.status});}catch{}
-      alert(failMsg('Could not mark as seen. Please check your connection and try again.'));
+      say(failMsg('Could not mark as seen. Please check your connection and try again.'));
       if(btn)btn.disabled=false;
       return;
     }
@@ -9547,7 +9571,7 @@ async function markManagerActivitySeen(){
     hideManagerActivity();
   }catch(err){
     console.error('[FleetDesk] mark_activity_seen error:',err);
-    alert('Could not mark as seen. Please check your connection and try again.');
+    say('Could not mark as seen. Please check your connection and try again.');
     if(btn)btn.disabled=false;
   }
 }
@@ -12389,7 +12413,7 @@ function renderDiscViewBody(){
   const elsewhere=q&&!shown.length?Object.keys(TAB).filter(k=>k!==cur&&(k!=='unlisted'||n.unlisted>0)).map(k=>[k,pick(k).length]).filter(([,m])=>m>0):[];
   foot.innerHTML=elsewhere.length
     ?`<span class="veh-elsewhere">No match in ${e(TAB[cur])}${elsewhere.map(([k,m])=>` · ${m} ${m===1?'match':'matches'} in <button type="button" class="cpk-why" onclick="vehSetSeg('${k}')">${e(TAB[k])}</button>`).join('')}</span><button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>`
-    :total.length?`<span>Showing ${shown.length} of ${total.length} · click a vehicle to open its page</span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
+    :total.length?`<span>Showing ${shown.length} of ${total.length}<span class="veh-foot-hint"> · click a vehicle to open its page</span></span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
   // D-5c (Greg 26 Oct, option b): while the documents failed to load, the
   // document writes in the list act on the last good copy — switched off until
   // Try again: Edit vehicle ⌄ (Edit details · Archive), ✓ / — on the cards,
@@ -12608,7 +12632,7 @@ function vpDrawTyreSvc(r){
   const value=!o?'No odometer yet':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
   const subs=[set?`Last service ${fmt(svc.lastServiceOdo)} km · every ${fmt(svc.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
   const btn=arch?'':`<div class="pa-btns" data-role="owner"><button type="button" class="pa-btn" onclick="editVehicleService(${pj})">${set?'Edit service':'Set up service'}</button></div>`;
-  const form=arch?'':`<div class="vc-service-form" data-role="owner" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><button class="vsf-save" onclick="saveVehicleService(${pj})">Save</button></div>`;
+  const form=arch?'':`<div class="vc-service-form" data-role="owner" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><div class="pa-btns"><button class="vsf-save" onclick="saveVehicleService(${pj})">Save</button><button type="button" class="pa-btn" onclick="vpSvcCancel()">Cancel</button></div></div>`; // D-13b (C3): + Cancel
   sb.innerHTML=`<span class="fc-tile-l">Service</span><span class="fc-tile-v cpk-num${d&&set?' '+d.cls:''}">${e(value)}</span>${subs.map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('')}${btn}${form}`;
   if(kept&&!arch){const f=document.getElementById('vsf-'+id);if(f){f.classList.add('open');if(kept.odo!=null)document.getElementById('vs-odo-'+id).value=kept.odo;if(kept.int!=null)document.getElementById('vs-int-'+id).value=kept.int;}}
   // the tyre panel (today's renderTyreVehiclePanel), drawn when opened or when the vehicle changed
@@ -12618,6 +12642,8 @@ function vpDrawTyreSvc(r){
     if(_vp.tyres&&tp.dataset.plate!==r.plate){selectedTyrePlate=r.plate;tyreInvoiceFile=null;renderTyreVehiclePanel();tp.dataset.plate=r.plate;}
   }
 }
+// D-13b (C3): the service form's Cancel — closes it without saving; the redraw puts the saved values back in its boxes
+function vpSvcCancel(){document.querySelector('#vpSvcBox .vc-service-form')?.classList.remove('open');vpDrawTyreSvc(vpRow());}
 function vpTyres(on){
   _vp.tyres=!!on;
   const tp=document.getElementById('vpTyrePanel');if(tp&&!on){document.getElementById('tyreVehiclePanel').innerHTML='';delete tp.dataset.plate;}
@@ -12815,7 +12841,7 @@ function vehAddrNote(p){
 async function vpAddrStart(ready){
   const p=vpAddrPlate();if(p===null)return;
   const tab=currentDashTab;
-  await ready;
+  try{await ready;}catch{} // D-13b (C9): a FAILED first load still opens the page from what is in memory, or the "No vehicle" fallback — never nothing
   if(currentDashTab!==tab||vpAddrPlate()!==p)return;
   if(document.getElementById('uploadPreview'))return; // D-7c: a check was opened meanwhile — the app never moves away from it by itself (skipped)
   vpAddrGo(p,null);
@@ -13042,12 +13068,12 @@ function renderDiscBulk(plates){
       <button class="def-save" data-role="write" onclick="saveDiscBulk()" id="discBulkSaveBtn">${svgIcon('device-floppy')}Save All</button>
     </div>
     <table class="disc-bulk-table">
-      <thead><tr><th>Plate</th><th>Make / Model</th><th>Disc Expiry</th><th>Disc No.</th><th>COF Expiry</th><th>Op. Lic. Expiry</th><th>Op. Lic. No.</th></tr></thead>
+      <thead><tr><th>Vehicle</th><th>Make / Model</th><th>Disc Expiry</th><th>Disc No.</th><th>COF Expiry</th><th>Op. Lic. Expiry</th><th>Op. Lic. No.</th></tr></thead>
       <tbody>${list.map(p=>{
         const r=complianceData[p]||{};
         const id=plateDomId(p);
         return`<tr data-plate="${escapeHtml(p)}">
-          <td class="bp">${escapeHtml(p)}</td>
+          <td class="bp">${escapeHtml(vehicleLabel(p))}</td>
           <td><input type="text" id="bk-make-${id}" value="${escapeHtml(r.make_model||'')}"></td>
           <td><input type="date" id="bk-dexp-${id}" value="${escAttr(r.licence_disc_expiry||'')}"></td>
           <td><input type="text" id="bk-dno-${id}" value="${escapeHtml(r.licence_disc_no||'')}"></td>
@@ -13667,14 +13693,14 @@ function renderTyreVehiclePanel(){
 
   panel.innerHTML=`
     <div class="section-header">
-      <div class="section-title" style="font-size:15px;">${svgIcon('bus')}${escapeHtml(plate)} — ${tyres.length} tyre${tyres.length!==1?'s':''} fitted</div>
+      <div class="section-title" style="font-size:15px;">${svgIcon('bus')}${escapeHtml(vehicleLabel(plate))} — ${tyres.length} tyre${tyres.length!==1?'s':''} fitted</div>
       <div class="section-actions">
         <button class="btn hero-upload-btn" style="padding:8px 18px;font-size:12px;box-shadow:var(--shadow);" data-role="write" onclick="toggleAddTyreForm()">${svgIcon('plus')}Add Tyre</button>
       </div>
     </div>
     ${cards}
     <div class="tyre-add-form" id="tyreAddForm">
-      <div class="tyre-form-title">${svgIcon('plus')}Add Tyre — ${escapeHtml(plate)}</div>
+      <div class="tyre-form-title">${svgIcon('plus')}Add Tyre — ${escapeHtml(vehicleLabel(plate))}</div>
       <div class="tyre-form-err" id="tyreFormErr"></div>
       <div class="tf-grid">
         <div class="tf-field"><label>Vehicle Plate</label><input type="text" id="tf-plate" value="${escAttr(plate)}" readonly style="background:var(--surface2);"></div>
@@ -14433,13 +14459,13 @@ function maintCategoryChanged(sel){
 function addMaintPartRow(){
   document.getElementById('mfPartsRows').insertAdjacentHTML('beforeend',`
     <div class="mf-part-row">
-      <input type="text" class="mp-name" placeholder="Part name">
-      <input type="text" class="mp-brand" placeholder="Brand">
-      <input type="text" class="mp-pn" placeholder="Part no.">
-      <input type="number" class="mp-qty" value="1" min="1">
-      <input type="number" class="mp-cost" min="0" step="0.01" placeholder="0.00">
-      <input type="number" class="mp-wm" min="0" placeholder="mo">
-      <input type="number" class="mp-wkm" min="0" placeholder="km">
+      <label class="mf-pf"><span class="mf-pl">Part name</span><input type="text" class="mp-name" placeholder="Part name"></label>
+      <label class="mf-pf"><span class="mf-pl">Brand</span><input type="text" class="mp-brand" placeholder="Brand"></label>
+      <label class="mf-pf"><span class="mf-pl">Part no.</span><input type="text" class="mp-pn" placeholder="Part no."></label>
+      <label class="mf-pf"><span class="mf-pl">Qty</span><input type="number" class="mp-qty" value="1" min="1"></label>
+      <label class="mf-pf"><span class="mf-pl">Unit cost R</span><input type="number" class="mp-cost" min="0" step="0.01" placeholder="0.00"></label>
+      <label class="mf-pf"><span class="mf-pl">Warranty mo</span><input type="number" class="mp-wm" min="0" placeholder="mo"></label>
+      <label class="mf-pf"><span class="mf-pl">Warranty km</span><input type="number" class="mp-wkm" min="0" placeholder="km"></label>
       <button class="mf-part-del" title="Remove part" aria-label="Remove part" onclick="this.closest('.mf-part-row').remove()">${svgIcon('x')}</button>
     </div>`);
 }
@@ -14850,6 +14876,7 @@ async function fetchDriverCounts(){
     const a=Number(row?.active_drivers),s=Number(row?.sent_this_week);
     if(!row||!Number.isInteger(a)||!Number.isInteger(s))return failed('unexpected answer');
     _drvCounts={state:'ok',active:a,sent:s};renderOvDrivers();
+    renderMenu(); // D-13b (B15, Greg's go): the Drivers menu count follows the counts just set (display only)
   }catch(err){if(gen===_drvGen)failed(err&&err.name||'network error');}
 }
 
@@ -14876,7 +14903,8 @@ async function renderDriverWatchdog(){
     // table filtered to these drivers (no name / phone list of its own); all sent = the green line
     _drv.missing=new Set(missing.map(d=>d.id));
     const active=driversData.filter(d=>d.active).length;
-    wd.innerHTML=missing.length===0
+    wd.innerHTML=active===0?'<div class="fc-empty drv-allsent drv-none"><span class="fc-chip fc-grey">0</span>No active drivers yet.</div>' // D-13b (A12): no green line without active drivers
+      :missing.length===0
       ?'<div class="fc-empty drv-allsent"><span class="fc-chip fc-ok">✓</span>Every active driver sent a reading this week.</div>'
       :`<div class="drv-todo">${naRowHtml('',missing.length,missing.length===1?'Driver sent no odometer reading this week':'Drivers sent no odometer reading this week',`Out of ${active} active driver${active===1?'':'s'}`,'Show them','drvShowMissing()')}</div>`;
     drvDraw();renderMenu(); // D-9b: the Last reading colours and the Drivers menu count follow this set
@@ -15179,7 +15207,11 @@ function renderReportsTab(){
   // calendar quarter holding at least one loaded month, newest first; the month shown in the band is chosen
   const pSel=document.getElementById('repPeriod');
   const months=state.reports.map((r,i)=>i).sort((a,b)=>repMonthKey(state.reports[b])-repMonthKey(state.reports[a]));
-  pSel.innerHTML='<option value="__all__">All periods</option>'+months.map(i=>`<option value="${i}">${escapeHtml(fmtPeriod(state.reports[i].scheduleDate)||'Report '+(i+1))}</option>`).join('')+repQuarters().map(q=>`<option value="${q.value}">${escapeHtml(q.label)}</option>`).join('');
+  // D-13b (B4): two reports of one month show the upload date too — in the option's label only (what the picker
+  // shows); its text, which the Made before record stores as period_label, stays the month as before
+  const mName=i=>fmtPeriod(state.reports[i].scheduleDate)||'Report '+(i+1),seen={};months.forEach(i=>{seen[mName(i)]=(seen[mName(i)]||0)+1;});
+  const mUp=i=>{const d=fmtDayMonYear(state.reports[i].uploadedAt);return seen[mName(i)]>1&&d!=='—'?` label="${escAttr(mName(i)+' · uploaded '+d.replace(/ \d{4}$/,''))}"`:'';};
+  pSel.innerHTML='<option value="__all__">All periods</option>'+months.map(i=>`<option value="${i}"${mUp(i)}>${escapeHtml(mName(i))}</option>`).join('')+repQuarters().map(q=>`<option value="${q.value}">${escapeHtml(q.label)}</option>`).join('');
   if(state.reports[activeReportIndex])pSel.value=String(activeReportIndex);
 
   // Section ticks — Full: every one ticked, read-only; Custom: editable (repSyncTicks)
@@ -15213,8 +15245,12 @@ function repQuarters(){
 function repQuarter(v){return /^q\d{4}-[1-4]$/.test(String(v))?repQuarters().find(q=>q.value===v)||null:null;}
 
 // D-11a: a doorway tile — setReportType (unchanged), then the tiles' pressed state and the ticks
+let _repCustom=null; // D-13b (B3): the Custom ticks while Full is shown (this visit, in memory only)
 function repSetType(t){
+  const ticks=[...document.querySelectorAll('#repChecksGrid input')];
+  if(reportType==='custom'&&t!=='custom')_repCustom=ticks.filter(c=>c.checked).map(c=>c.value);
   setReportType(t);
+  if(t==='custom'&&_repCustom)ticks.forEach(c=>{c.checked=_repCustom.includes(c.value);});
   ['repTypeFull','repTypeCustom'].forEach(id=>{const b=document.getElementById(id);b.setAttribute('aria-pressed',String(b.classList.contains('active')));});
   repSyncTicks();
 }
