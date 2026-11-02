@@ -1432,6 +1432,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 #vpLic .comp-date { flex:0 0 auto; min-width:96px; font-size:12px; }
 .vp-lic-no { flex:1; min-width:0; overflow-wrap:anywhere; }
 @media (min-width:601px) { .vp-lic-no { flex:1 1 auto; min-width:auto; white-space:nowrap; overflow-wrap:normal; } } /* D-13b (C8, 768 / 1024): a licence number never breaks mid-number — the row wraps it whole instead; phones keep their measured row (the ⋯ beside the chip) */
+@media (max-width:600px) { .vp-lic-no { order:5; flex:1 1 100%; white-space:nowrap; overflow-wrap:normal; overflow:hidden; text-overflow:ellipsis; } .vp-lic-no:empty { display:none; } #vpLic .comp-row > .comp-chip { margin-left:auto; } #vpLic .comp-row > .fc-acts { margin-left:0; } } /* D-13c (L): on phones the licence "No. …" gets its own line under the date / chip / ⋯ and never breaks mid-number (the C8 rule); the chip stays at the right edge (the number no longer fills the row), the ⋯ right after it */
 #vpTiles .fc-tile-v { white-space:nowrap; } /* D-13b (C8): a box's number never wraps */
 #vpLic .comp-chip { font-size:10px; }
 #vpLic .fc-acts { display:flex; }
@@ -2317,7 +2318,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="empty-sub" data-role="write">Upload your fuel supplier statement (PDF or Excel) and the dashboard will build automatically — vehicle blocks, spend analysis, odometer checks, and fuel consumption all in one place.</div>
     <div class="drop-zone" id="dropZone" data-role="write" onclick="document.getElementById('fileInput').click()">
       <div style="font-size:32px">📄</div>
-      <div style="font-weight:700;margin-top:10px;font-size:14px;">Click to upload or drag & drop your file here</div>
+      <div style="font-weight:700;margin-top:10px;font-size:14px;">Choose a file to upload, or drag & drop it here</div>
       <div class="drop-zone-text">PDF or Excel fuel statement</div>
     </div>
   </div>
@@ -2584,7 +2585,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <!-- D-11b (Q4b A): the history panels stay on Reports as white panels (their renderers unchanged) -->
       <section class="fc-panel rep-hist" data-role="owner">
         <div class="fc-head"><span class="fc-title">Cloud backups</span><button class="btn btn-outline" style="font-size:11px;padding:6px 12px;" onclick="renderBackupsList()"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh</button></div>
-        <div class="rep-hist-note">Automatic JSON snapshots saved to Supabase when you clear data — newest first</div>
+        <div class="rep-hist-note">Copies saved when you clear data — newest first</div>
         <div id="backupsList"><p class="backups-empty">Loading cloud backups…</p></div>
       </section>
       </div>
@@ -3169,7 +3170,7 @@ function handleRecoveryRedirect(){
     clearHash();
     showLogin();
     document.getElementById('loginErr').textContent=expired
-      ?'That password reset link has expired or was already used. Click “Forgot password?” to request a new one.'
+      ?'That password reset link has expired or was already used. Use “Forgot password?” to request a new one.'
       :'That link is invalid or has expired. Please log in, or request a new password reset link.';
     return true;
   }
@@ -3968,7 +3969,7 @@ function vehBandLine(){
   const rep=state.reports[activeReportIndex],fuel=rep&&state.reports.length?` · fuel columns show ${monthLabel(reportPeriod(rep))}`:'';
   if(_compFailed)return`Couldn’t load documents${fuel}`; // D-5a (decision 5): no counts from a failed read
   const{active,archived,unlisted}=vehCounts(); // D-5b: the one count rule (vehKinds), the same as the tile and the list
-  return`${active+archived} vehicle${active+archived===1?'':'s'} · ${active} active · ${archived} archived${unlisted>0?` · +${unlisted} not in the vehicle list`:''}${fuel}`; // D-5c (option c)
+  return`${active+archived} vehicle${active+archived===1?'':'s'} · ${active} active · ${archived} archived${unlisted>0?` · +${unlisted} not listed`:''}${fuel}`; // D-5c (option c)
 }
 // D-5c: band ⋯ → Print on Vehicles prints the Vehicles list only (print CSS
 // under body.print-veh); the class goes once the print dialog is done.
@@ -4813,7 +4814,7 @@ function cpkMarkFuelMissing(list){
   return list;
 }
 // The text shown instead of a rate, or null when the rate is usable.
-function cpkNoRate(c){return c.lowData?'Low data':c.fuelMissing?'Fuel missing?':null;}
+function cpkNoRate(c){return c.lowData?'Too few readings':c.fuelMissing?'Fuel missing?':null; /* D-13c (I, Greg's go): the words at the source (was 'Low data'; the callers' old .replace calls now do nothing — D-14) */}
 // plate -> 'Low data' / 'Fuel missing?' / null for one report's vehicles
 // (one view), marked against that report's whole fleet.
 function cpkNoRateByPlate(vehicles){
@@ -4826,7 +4827,7 @@ function cpkNoRateByPlate(vehicles){
 // "(16 low data, 2 fuel missing?)" for the "based on" lines.
 function cpkLeftOutNote(list){
   const low=list.filter(c=>c.lowData).length,miss=list.filter(c=>c.fuelMissing).length;
-  const p=[low?low+' low data':'',miss?miss+' fuel missing?':''].filter(Boolean);
+  const p=[low?low+' too few readings':'',miss?miss+' fuel missing?':''].filter(Boolean); // D-13c (I, Greg's go): was ' low data'
   return p.length?' ('+p.join(', ')+')':'';
 }
 
@@ -5120,7 +5121,7 @@ function busListRows(wb){
   const hits=(wb?.SheetNames||[]).map(n=>({n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})}))
     .filter(s=>readBusList(s.rows).header>0);
   if(!hits.length)return{ok:false,reason:'no sheet with "Bus Number" and "Reg nr" columns'};
-  if(hits.length>1)return{ok:false,reason:`${hits.length} sheets look like bus lists — keep only one`};
+  if(hits.length>1)return{ok:false,reason:`${hits.length} sheets look like vehicle lists — keep only one`};
   return{ok:true,sheet:hits[0].n,rows:hits[0].rows};
 }
 // rows (sheet_to_json header:1) -> {ok, header (row no, 0 = not found), buses:[{row, fleet, plates}],
@@ -5147,28 +5148,28 @@ function readBusList(rows){
     // D1: a label row — no plate, and no bus number (or "bus number" text with
     // no digit at all, e.g. a section heading typed in that column).
     if(!plateTxt&&(!fleet||!/\d/.test(fleet))){if(r.some((v,j)=>txt(v)&&head[j]))label.push(row);continue;}
-    if(!fleet){fault(row,`a plate with no bus number ("${plateTxt.slice(0,30)}")`);continue;}
+    if(!fleet){fault(row,`a plate with no fleet number ("${plateTxt.slice(0,30)}")`);continue;}
     const fk=plateKey(fleet);
-    if(byFleet.has(fk))fault(row,`bus ${fleet} is on the list twice (also row ${byFleet.get(fk)})`);else byFleet.set(fk,row);
+    if(byFleet.has(fk))fault(row,`fleet no ${fleet} is on the list twice (also row ${byFleet.get(fk)})`);else byFleet.set(fk,row);
     const plates=[];
     plateTxt.split(/[\/,;&\n]+/).map(s=>s.trim()).filter(Boolean).forEach(p=>{
       const k=plateKey(p);
-      if(!busPlateOk(k)){fault(row,`bus ${fleet}: "${p.slice(0,30)}" is not a plate`);return;}
+      if(!busPlateOk(k)){fault(row,`fleet no ${fleet}: "${p.slice(0,30)}" is not a plate`);return;}
       if(!plates.includes(k))plates.push(k);
     });
-    if(!plates.length)fault(row,`bus ${fleet} has no plate in Reg nr`);
+    if(!plates.length)fault(row,`fleet no ${fleet} has no plate in Reg nr`);
     const ns=plates.filter(p=>BUS_NEW_STYLE.test(p));
-    if(ns.length>1)fault(row,`bus ${fleet} has ${ns.length} new-style plates (${ns.join(', ')}) — keep only the one in use`);
+    if(ns.length>1)fault(row,`fleet no ${fleet} has ${ns.length} new-style plates (${ns.join(', ')}) — keep only the one in use`);
     // D3: a plate written in the Model column ("Model - PLATE", the text after
     // the last dash) that is not in Reg nr. Not a fault when it is a Reg nr
     // plate or the start of one (written without its province letters).
     const tail=model.includes('-')?plateKey(model.slice(model.lastIndexOf('-')+1)):'';
-    if(tail&&busPlateOk(tail)&&!plates.some(p=>p.startsWith(tail)))fault(row,`bus ${fleet}: plate ${tail} is in the Model column but not in Reg nr`);
-    plates.forEach(k=>{const o=byPlate.get(k);if(o&&o.fleet!==fk)fault(row,`plate ${k} is on bus ${fleet} and bus ${o.text} (row ${o.row})`);else if(!o)byPlate.set(k,{fleet:fk,text:fleet,row});});
+    if(tail&&busPlateOk(tail)&&!plates.some(p=>p.startsWith(tail)))fault(row,`fleet no ${fleet}: plate ${tail} is in the Model column but not in Reg nr`);
+    plates.forEach(k=>{const o=byPlate.get(k);if(o&&o.fleet!==fk)fault(row,`plate ${k} is on fleet no ${fleet} and fleet no ${o.text} (row ${o.row})`);else if(!o)byPlate.set(k,{fleet:fk,text:fleet,row});});
     buses.push({row,fleet,plates});
   }
   if(hi>0)notes.push(`row${hi>1?'s':''} above the headings not read (${hi===1?'row 1':`rows 1–${hi}`})`);
-  if(label.length)notes.push(`${label.length} label row${label.length===1?'':'s'} with no bus number and no plate skipped (row${label.length===1?'':'s'} ${label.join(', ')})`);
+  if(label.length)notes.push(`${label.length} label row${label.length===1?'':'s'} with no fleet number and no plate skipped (row${label.length===1?'':'s'} ${label.join(', ')})`);
   faults.sort((a,b)=>a.row-b.row);
   return{ok:!faults.length,header:hi+1,buses,faults,notes,counts:{buses:buses.length,plates:buses.reduce((s,b)=>s+b.plates.length,0)}};
 }
@@ -5190,7 +5191,7 @@ function planBusListLoad(list,vehicles=[],aliases=[]){
     const fk=plateKey(b.fleet),hits=[...new Set(b.plates.map(p=>vk.get(p)).filter(Boolean))];
     hits.forEach(v=>onList.add(v));
     let cur='';
-    if(hits.length>1){fault(b.row,`bus ${b.fleet}: its plates are ${hits.length} different vehicles (${hits.map(v=>v.plate).join(', ')})`);continue;}
+    if(hits.length>1){fault(b.row,`fleet no ${b.fleet}: its plates are ${hits.length} different vehicles (${hits.map(v=>v.plate).join(', ')})`);continue;}
     if(hits.length===1){
       const v=hits[0],f=plateKey(v.fleet_no);cur=plateKey(v.plate);
       if(f&&f!==fk){fault(b.row,`vehicle ${v.plate} has fleet no ${v.fleet_no}, the list says ${b.fleet}`);continue;}
@@ -5199,13 +5200,13 @@ function planBusListLoad(list,vehicles=[],aliases=[]){
     }else{
       const ns=b.plates.filter(p=>BUS_NEW_STYLE.test(p));
       cur=ns.length===1?ns[0]:b.plates.length===1?b.plates[0]:'';
-      if(!cur){fault(b.row,`bus ${b.fleet} has ${b.plates.length} plates and none is new-style — which one is in use?`);continue;}
+      if(!cur){fault(b.row,`fleet no ${b.fleet} has ${b.plates.length} plates and none is new-style — which one is in use?`);continue;}
       const o=vf.get(fk);if(o){fault(b.row,`fleet no ${b.fleet} is already on vehicle ${o.plate}`);continue;}
       add.push({plate:cur,fleet_no:b.fleet,active:false});
     }
     b.plates.filter(p=>p!==cur).forEach(p=>{
       const t=am.get(p);
-      if(t&&t!==cur){fault(b.row,`plate ${p} is remembered for ${t}, the list says bus ${b.fleet} (${cur})`);return;}
+      if(t&&t!==cur){fault(b.row,`plate ${p} is remembered for ${t}, the list says fleet no ${b.fleet} (${cur})`);return;}
       if(t===cur){already++;return;}
       out.push({alias:p,plate:cur,kind:'old_plate',source:'bus_list'});
     });
@@ -6684,7 +6685,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       const newOpt=plateKey(typed)?(owner?`New vehicle — add ${typed} to the vehicle list (archived)`:`Keep as printed (${typed}) — not added to the vehicle list`):'';
       const sel=`<select data-mselect="${a(i.id)}" aria-label="Vehicle for ${n===1?'this fill':'these fills'}"><option value="">${best?'Other choices…':'Choose vehicle…'}</option>`+
         (best?cands.filter(c=>c!==best):[]).map(c=>`<option value="${a(c.plate)}">${e(c.plate)} — ${e(c.reason)}</option>`).join('')+
-        allVeh.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (archived)'}</option>`).join('')+
+        allVeh.map(v=>`<option value="${a(v.plate)}">${e(vehicleLabel(v.plate))}${v.active?'':' (archived)'}</option>`).join('')+
         (newOpt?`<option value="${a(PREVIEW_NEW)}">${e(newOpt)}</option>`:'')+
         // B7 (7-2): replaces "Skip"; owner only, the fills are kept as not counted.
         (owner?`<option value="${a(PREVIEW_SKIP)}">Exclude ${n===1?'fill':'fills'} (not our vehicle)</option>`:'')+'</select>';
@@ -6749,7 +6750,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       const sv=mv.find(v=>samePlate(v.plate,fl.suggest));
       const list=[sv,...allVeh.filter(v=>!samePlate(v.plate,fl.suggest)&&!samePlate(v.plate,f.plateRead))].filter(Boolean);
       const sel=`<select data-oselect="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>`+
-        list.map(v=>`<option value="${a(v.plate)}">${e(v.plate)}${v.fleet_no?' · fleet no '+e(v.fleet_no):''}${v.active?'':' (archived)'}</option>`).join('')+'</select>';
+        list.map(v=>`<option value="${a(v.plate)}">${e(vehicleLabel(v.plate))}${v.active?'':' (archived)'}</option>`).join('')+'</select>';
       return head+text+`<div class="up-mwarn">${e(`Possible match: ${busOf(fl.suggest)}`)}</div>`+err+sel+`<div class="up-mbtns">${btn('oex','Exclude reading')}</div>`;
     }
     const editing=owner&&choices[i.id+'#edit'];
@@ -6793,7 +6794,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const off=i.kind==='mismatch'||i.kind==='period',opt=!i.required;
     return`<div class="up-item${off?' up-item-off':''}${opt?' up-item-opt':''}">
       ${(i.fills||(i.fill?[i.fill]:[])).map(f=>`<div class="up-item-fill">${fillLine(f)}</div>`).join('')}
-      ${i.fees?.length?`<div class="up-item-why">${i.fees.map(f=>`<span class="up-nw">admin fee ${e(f.date)} · ${e(fmtRand(f.amount))}</span>`).join(' · ')}</div>`:''}
+      ${i.fees?.length?`<div class="up-item-why">${i.fees.map(f=>`<span class="up-nw">admin fee ${e(fmtTxDate(f.date))} · ${e(fmtRand(f.amount))}</span>`).join(' · ')}</div>`:''}
       <div class="up-item-why">${e(i.text)}${off?'<span class="up-tag up-tag-off">Blocks saving</span>':''}${opt?'<span class="up-tag up-tag-opt">optional</span>':''}</div>
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
       ${i.kind==='sheet'?`<select data-sheet="1" aria-label="This company's sheet"><option value="">Choose sheet…</option>${i.sheets.map(n=>`<option value="${a(n)}">${e(n)}</option>`).join('')}</select>`:''}
@@ -6870,7 +6871,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     cnt.className='up-count'+(s.pending?'':s.blockingListed?' up-count-block':s.canSave?' up-count-done':'');
     cnt.hidden=!cnt.textContent;
     $('#upAllSum').textContent=`View all fills (${s.counts.fills})`;
-    $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(f.date)}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
+    $('#upAll').innerHTML=s.fills.map(f=>`<div class="up-fill"><span>${e(fmtTxDate(f.date))}${f.time?' '+e(f.time):''}</span><span>${e(f.plateRead)}${f.merchant?' · '+e(f.merchant):''}${f.txnNo?' · '+e(f.txnNo):''}</span><span>${e(fmtLitres(f.litres))}</span><span>${e(fmtRand(f.amount))}</span></div>`).join('');
     preview.items.filter(i=>i.kind==='match').forEach(i=>{
       const el=ov.querySelector(`[data-mitem="${i.id}"]`),st=s.matchStates[i.id];
       if(!el||!st)return;
@@ -7589,7 +7590,7 @@ function fmtTotalR(x){
   if(x==null||x==='')return '—';
   return `<span class="sv-desk">R${Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span><span class="sv-phone">R${_grp(x)}</span>`;
 }
-function fmtTotalL(x){return `<span class="sv-desk">${Number(x).toFixed(2)} L</span><span class="sv-phone">${_grp(x)} L</span>`;}
+function fmtTotalL(x){return `<span class="sv-desk">${Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} L</span><span class="sv-phone">${_grp(x)} L</span>`; /* D-13c (K): the computer form with a thousands separator too ("12,000.00 L") */}
 
 // D-4b: the Overview's four DOORWAY TILES (the Fuel checks tile style): label ·
 // big number · two small grey rows · a red / orange status line when something
@@ -7626,7 +7627,7 @@ function ovVehiclesTile(){
   // D-5a (decision 5): a failed documents read is said, never shown as zeros
   if(_compFailed)return ovTile('ovTileVeh','Vehicles','—',['Active —','Archived —'],{cls:'scan-status-warn',text:'Couldn’t load documents · Try again'},'vehicles','Vehicles');
   const{active,archived,unlisted}=ovVehicleCounts(),od=getComplianceAlertCounts().overdue;
-  return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`,unlisted>0?`+${unlisted} not in the vehicle list`:''],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles',unlisted>0?2:0); // D-5d: a phone shows "+N not in the vehicle list" instead of "Active N"
+  return ovTile('ovTileVeh','Vehicles',String(active+archived),[`Active ${active}`,`Archived ${archived}`,unlisted>0?`+${unlisted} not listed`:''],od>0?{cls:'scan-status-bad',text:`${od} document${od===1?' is':'s are'} overdue`}:null,'vehicles','Vehicles',unlisted>0?2:0); // D-5d: a phone shows "+N not in the vehicle list" instead of "Active N"
 }
 function ovDriversTile(){
   const d=_drvCounts,ok=d.state==='ok',miss=ok?Math.max(0,d.active-d.sent):0,v=n=>ok?String(n):'—';
@@ -7949,7 +7950,7 @@ function renderVehicleBlock(v,vi,noRate){
       tag=fillTagHtml(id,tx,plate); // B7 (7-6d): the one-word tag + its story line
       under=fillTagRow(id,tx,plate)+fxRowsHtml(id,tx,plate);
     }
-    return`<tr${attrs}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${tag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${tx.litres.toFixed(2)} L</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+tx.costPerKm+'/km':'—'}</td>${fx}</tr>${under}`;
+    return`<tr${attrs}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${tag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${fmtLitres(tx.litres)}</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+Number(tx.costPerKm).toFixed(2)+'/km':'—'}</td>${fx}</tr>${under}`;
   }).join('');
 
   // B7 (7-4b): one line per flagged fuel reading, the 7-1 wording.
@@ -8330,7 +8331,7 @@ function renderHistory(){
   // index i still points at the saved report (switch / delete use it).
   document.getElementById('historyGrid').innerHTML=state.reports.map(reportView).map((r,i)=>{
     const total=r.vehicles.reduce((s,v)=>s+v.totalAmount,0);
-    return`<div class="history-card ${i===activeReportIndex?'active':''}" onclick="switchReport(${i})"><button class="history-del" data-role="write" title="Delete this report" onclick="event.stopPropagation();deleteReport(${i})">${svgIcon('x')}</button><div class="history-period">${escapeHtml(fmtPeriod(r.scheduleDate)||'Report '+(i+1))}</div><div class="history-meta">${r.vehicles.length} vehicles· ${fmtDayMonYear(r.uploadedAt)}</div><div class="history-amount">${fmtTotalR(total)}</div></div>`;
+    return`<div class="history-card ${i===activeReportIndex?'active':''}" onclick="switchReport(${i})"><button class="history-del" data-role="write" title="Delete this report" onclick="event.stopPropagation();deleteReport(${i})">${svgIcon('x')}</button><div class="history-period">${escapeHtml(fmtPeriod(r.scheduleDate)||'Report '+(i+1))}</div><div class="history-meta">${r.vehicles.length} vehicle${r.vehicles.length===1?'':'s'} · ${fmtDayMonYear(r.uploadedAt)}</div><div class="history-amount">${fmtTotalR(total)}</div></div>`;
   }).join('');
 }
 
@@ -8413,7 +8414,7 @@ async function renderRecentlyDeleted(){
     renderRdList();
   }catch(err){
     console.error('[FleetDesk] Recently deleted fetch failed:',err);
-    list.innerHTML='<div class="notif-empty">Could not load Recently Deleted. Please check your connection and try again.</div>';
+    list.innerHTML='<div class="notif-empty">Couldn\'t load recently deleted items. Please check your connection and try again.</div>';
   }
 }
 
@@ -8429,7 +8430,7 @@ function renderRdList(){
     .map(([k,lbl])=>`<button onclick="rdSetFilter('${k}')" style="padding:6px 14px;border-radius:20px;font-family:var(--font);font-size:11px;font-weight:700;cursor:pointer;border:1.5px solid ${rdFilter===k?'var(--accent)':'var(--border)'};background:${rdFilter===k?'var(--accent-light)':'transparent'};color:${rdFilter===k?'var(--accent)':'var(--text3)'};">${lbl} (${counts[k]})</button>`).join('');
   const rows=rdFilter==='all'?rdRows:rdRows.filter(r=>r.type===rdFilter);
   if(rows.length===0){
-    list.innerHTML='<div class="notif-empty">Nothing in Recently Deleted.</div>';
+    list.innerHTML='<div class="notif-empty">Nothing deleted recently.</div>';
     return;
   }
   list.innerHTML=rows.map(r=>{
@@ -9361,12 +9362,11 @@ async function renderBackupsList(){
       <div class="backup-row">
         <div class="backup-meta">
           <div class="backup-date">${escapeHtml(prettyBackupDate(o.name))}</div>
-          <div class="backup-name">${escapeHtml(o.name)}</div>
         </div>
         <button class="btn btn-outline backup-dl" style="font-size:11px;padding:6px 12px;" onclick="downloadBackupFromSupabase(${escAttr(JSON.stringify(o.path))})">${svgIcon('download')}Download</button>
       </div>`).join('');
   }catch(err){
-    el.innerHTML='<p class="backups-empty">Could not load backups ('+escapeHtml(String(err.message||err))+'). The “backups” bucket may need a Storage policy that allows the app to list it.</p>';
+    el.innerHTML='<p class="backups-empty">Couldn\'t load backups.</p>';
   }
 }
 
@@ -9603,7 +9603,7 @@ const CL_TABLES={
   vehicle_compliance:'Disc & compliance',fuel_reports:'Fuel report',maintenance_jobs:'Job card',
   maintenance_parts:'Job card part',odometer_readings:'Odometer reading',vehicles:'Vehicle',
   drivers:'Driver',tyres:'Tyre',profiles:'User',tenants:'Company settings',
-  vehicle_service:'Service settings',upload_ids:'Statement upload',bus_directory:'Bus directory',
+  vehicle_service:'Service settings',upload_ids:'Statement upload',bus_directory:'Vehicle list',
   compliance_history:'Renewal history',plate_aliases:'Plate alias'
 };
 const CL_HIDDEN_FIELDS=['id','tenant_id','created_at','updated_at'];
@@ -9680,7 +9680,7 @@ function closeChangeLog(){
 // _paErr = the last Forget failed; _paLoadErr = the list could not be read.
 let _paRows=[],_paNames={},_paAsk=null,_paBusy=false,_paErr='',_paLoadErr='',_paGen=0;
 const PA_KIND={typo:'Typo',old_plate:'Old plate',pair:'Fleet no + plate'};
-const PA_SOURCE={engen:'from an Engen upload',freight:'from a Freight upload',trojan:'from a Trojan upload',bus_list:'from the bus list',manual:'added by hand'};
+const PA_SOURCE={engen:'from an Engen upload',freight:'from a Freight upload',trojan:'from a Trojan upload',bus_list:'from the vehicle list',manual:'added by hand'};
 async function openPlateAliases(){
   if(!isOwner())return;
   closeAccountPanel();
@@ -10607,7 +10607,7 @@ function renderDriverChecks(){
   document.getElementById('dcIntro').innerHTML=`Approved driver readings whose odometer doesn't fit the vehicle's history.${owner?(colLive?' Clear one once you have checked it.':(approvedData||[]).length?' Clearing needs the database update first.':''):' Only the owner can clear one.'}`;
   const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   list.innerHTML=(_dc.err?`<div class="pa-err" role="alert">${e(_dc.err)}</div>`:'')+(rows.length?rows.map(r=>`<div class="pa-row"><div>
-      <div class="pa-main"><span class="up-nw">${e(busOf(r.plate))}</span> · <span class="up-nw">${e(r.driver_name||'—')}</span> · <span class="up-nw">${e(fmtDDMMYYYY(r.created_at))} ${e(fmtTimeHM(r.created_at))}</span> · <span class="up-nw">${e(Number(r.odometer).toLocaleString('en-US'))} km</span></div>
+      <div class="pa-main"><span class="up-nw">${e(busOf(r.plate))}</span> · <span class="up-nw">${e(r.driver_name||'—')}</span> · <span class="up-nw">${e(fmtDayMonYear(r.created_at))} ${e(fmtTimeHM(r.created_at))}</span> · <span class="up-nw">${e(Number(r.odometer).toLocaleString('en-US'))} km</span></div>
       <div class="pa-sub dc-why">${e(historyWarnText(r))}</div></div>${canClear?`<div><button type="button" class="pa-btn" data-dc="clear" data-id="${a(r.id)}"${_dc.busy?' disabled':''}>Clear</button></div>`:''}</div>`).join('')
     :'<div class="pa-note">Nothing to check.</div>');
 }
@@ -10686,7 +10686,7 @@ async function blPickFile(file){
     if(!list.ok){_bl.stage='refused';_bl.faults=list.faults;renderBusList();return;}
     _bl.busy=true;renderBusList();
     const ok=await blReadFleet();_bl.busy=false;
-    if(!ok){_bl.stage='pick';_bl.err="The vehicle list could not be read, so the bus list can't be checked. Please try again.";renderBusList();return;}
+    if(!ok){_bl.stage='pick';_bl.err="The vehicle list could not be read, so the file can't be checked. Please try again.";renderBusList();return;}
     blSetPlan(planBusListLoad(list,fleetVehicles,plateAliases));
   }catch(err){
     console.error('[FleetDesk] bus list file not read:',err);
@@ -10760,7 +10760,7 @@ async function blSwitchOn(plates){
   _bl.busy=true;_bl.allAsk=false;_bl.err='';renderBusList();
   let done=0,failed=0;
   for(const p of plates){if(await patchVehicleActive(plateKey(p),true))done++;else failed++;}
-  if(failed)_bl.err=failMsg(`${failed} vehicle${failed===1?'':'s'} could not be switched on. Please try again.`);
+  if(failed)_bl.err=failMsg(`${failed} vehicle${failed===1?'':'s'} could not be restored. Please try again.`);
   console.log(`[FleetDesk] switched on ${done} vehicle(s)${failed?`, ${failed} failed`:''}`);
   await fetchFleetPlates();
   _bl.busy=false;renderBusList();
@@ -10769,8 +10769,8 @@ function blOffList(){return fleetVehicles.filter(v=>!v.active&&!_bl.archived.has
 function renderBusList(){
   const e=escapeHtml,a=escAttr,b=_bl,p=b.plan;
   const more=(list,line)=>list.length<=3?list.map(line).join(''):list.slice(0,3).map(line).join('')+`<details class="bl-more"><summary>+ ${list.length-3} more</summary>${list.slice(3).map(line).join('')}</details>`;
-  const pick=`<label class="bl-drop">Choose the bus list file (.xlsx, .xls or .csv)<input type="file" id="blFile" accept=".xlsx,.xls,.csv"${b.busy?' disabled':''}></label>`;
-  const fileLine=b.file?`<div class="bl-file">${e(b.file)}${b.sheet?` · sheet "${e(b.sheet)}"`:''}${b.list?` · ${b.list.counts.buses} buses · ${b.list.counts.plates} plates`:''}${b.stage==='plan'||b.stage==='confirm'?' · no faults':''}</div>`:'';
+  const pick=`<label class="bl-drop">Choose the vehicle list file (.xlsx, .xls or .csv)<input type="file" id="blFile" accept=".xlsx,.xls,.csv"${b.busy?' disabled':''}></label>`;
+  const fileLine=b.file?`<div class="bl-file">${e(b.file)}${b.sheet?` · sheet "${e(b.sheet)}"`:''}${b.list?` · ${b.list.counts.buses} vehicle${b.list.counts.buses===1?'':'s'} · ${b.list.counts.plates} plate${b.list.counts.plates===1?'':'s'}`:''}${b.stage==='plan'||b.stage==='confirm'?' · no faults':''}</div>`:'';
   const notes=(b.notes||[]).length?`<div class="pa-note">${b.notes.map(e).join(' · ')}</div>`:'';
   let main='',foot='';
   const btn=(act,label,cls,dis)=>`<button type="button" class="bl-btn ${cls}" data-bl="${act}"${dis||b.busy?' disabled':''}>${label}</button>`;
@@ -10787,9 +10787,9 @@ function renderBusList(){
       (p.setFleet.length?`<div class="pa-h">Kept — fleet no filled in (${p.setFleet.length})</div>${more(p.setFleet,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
       (p.add.length?`<div class="pa-h">Added, archived — not in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
       (p.aliases.length?`<div class="pa-h">Old plates remembered (${p.aliases.length})</div>${more(p.aliases,x=>`<div class="bl-line"><span>${e(x.alias)} → ${e(veh(x.plate))}</span></div>`)}`:'')+
-      (nothing?`<div class="pa-note">Nothing new — every bus on this list is already loaded.</div>`:'')+
+      (nothing?`<div class="pa-note">Nothing new — every vehicle on this list is already loaded.</div>`:'')+
       `<div class="pa-note">${p.unchanged?`${p.unchanged} vehicle${p.unchanged===1?'':'s'} already up to date. `:''}${p.already?`${p.already} old plate${p.already===1?'':'s'} already remembered. `:''}${p.notOnList?`${p.notOnList} vehicle${p.notOnList===1?'':'s'} not on the list ${p.notOnList===1?'is':'are'} left as ${p.notOnList===1?'it is':'they are'}.`:''}</div>`+notes+
-      (b.stage==='confirm'?`<div class="bl-conf"><b>Load this bus list?</b> This fills in ${p.setFleet.length} fleet number${p.setFleet.length===1?'':'s'}, adds ${p.add.length} vehicle${p.add.length===1?'':'s'} archived and remembers ${p.aliases.length} old plate${p.aliases.length===1?'':'s'}. Every change is in the Change log. Nothing is deleted.</div>`:'')+
+      (b.stage==='confirm'?`<div class="bl-conf"><b>Load this vehicle list?</b> This fills in ${p.setFleet.length} fleet number${p.setFleet.length===1?'':'s'}, adds ${p.add.length} vehicle${p.add.length===1?'':'s'} archived and remembers ${p.aliases.length} old plate${p.aliases.length===1?'':'s'}. Every change is in the Change log. Nothing is deleted.</div>`:'')+
       (b.err?`<div class="pa-err" role="alert">${e(b.err)}</div>`:'');
     foot=b.stage==='plan'?`<div class="bl-why">${nothing?'Nothing to load.':'Check the plan, then Load.'}</div>${btn('close','Cancel','bl-cancel')}${btn('load','Load','bl-go',nothing)}`
       :b.stage==='confirm'?`<div class="bl-why"></div>${btn('back','Back','bl-cancel')}${btn('yes','Yes, load it','bl-go')}`
@@ -10807,11 +10807,11 @@ function renderBusList(){
   }
   // Switched-off vehicles: always shown below (except while loading).
   const off=b.stage==='loading'?[]:blOffList();
-  const offHtml=off.length?`<div class="pa-h">Switched-off vehicles (${off.length}) — switch on to show them in the driver app</div>`+
-    off.map(v=>`<div class="bl-tog"><button type="button" class="bl-sw" data-bl="on" data-plate="${a(v.plate)}" aria-label="Switch on ${a(v.plate)}"${b.busy?' disabled':''}></button><span class="bl-nm">${e(v.plate)}</span><span>${v.fleet_no?'fleet no '+e(v.fleet_no):''}</span></div>`).join('')+
-    (off.length>1?(b.allAsk?`<div class="bl-conf">Switch on all ${off.length} vehicles? They will show in the driver app and on Disc &amp; Compliance.<div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" style="background:var(--accent);border-color:var(--accent)" data-bl="allyes"${b.busy?' disabled':''}>Switch all on</button><button type="button" class="pa-btn" data-bl="allno">Cancel</button></div></div>`
-      :`<div class="pa-btns"><button type="button" class="pa-btn" data-bl="allask"${b.busy?' disabled':''}>Switch all on</button></div>`):'')
-    :(b.stage==='loading'?'':'<div class="pa-note">No switched-off vehicles.</div>');
+  const offHtml=off.length?`<div class="pa-h">Archived vehicles (${off.length}) — restore them to show them in the driver app</div>`+
+    off.map(v=>`<div class="bl-tog"><button type="button" class="bl-sw" data-bl="on" data-plate="${a(v.plate)}" aria-label="Restore ${a(vehicleLabel(v.plate))}"${b.busy?' disabled':''}></button><span class="bl-nm">${e(v.plate)}</span><span>${v.fleet_no?'fleet no '+e(v.fleet_no):''}</span></div>`).join('')+
+    (off.length>1?(b.allAsk?`<div class="bl-conf">Restore all ${off.length} vehicles? They will show in the driver app and on Disc &amp; Compliance.<div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" style="background:var(--accent);border-color:var(--accent)" data-bl="allyes"${b.busy?' disabled':''}>Restore all</button><button type="button" class="pa-btn" data-bl="allno">Cancel</button></div></div>`
+      :`<div class="pa-btns"><button type="button" class="pa-btn" data-bl="allask"${b.busy?' disabled':''}>Restore all</button></div>`):'')
+    :(b.stage==='loading'?'':'<div class="pa-note">No archived vehicles.</div>');
   document.getElementById('blBody').innerHTML=main+offHtml;
   document.getElementById('blFoot').innerHTML=foot;
 }
@@ -11480,7 +11480,7 @@ function renderNotifPanel(){
   }
   if(countEl)countEl.textContent=`${notifData.length} submission${notifData.length!==1?'s':''}`;
   list.innerHTML=notifData.map(n=>{
-    const timeStr=fmtDDMMYYYY(n.created_at)+' '+fmtTimeHM(n.created_at);
+    const timeStr=fmtDayMonYear(n.created_at)+' '+fmtTimeHM(n.created_at);
     const statusBadge=n.status==='approved'
       ?subBadgeHtml('approved','Approved')
       :n.status==='flagged'
@@ -11698,7 +11698,7 @@ function approvedReadingBefore(rec){
 }
 function historyWarnText(rec){
   const last=approvedReadingBefore(rec);
-  const lastStr=last?`${last.odometer.toLocaleString('en-US')} km on ${fmtDDMMYYYY(last.created_at)}`:"that reading isn't loaded (only the last 10 per vehicle are)";
+  const lastStr=last?`${last.odometer.toLocaleString('en-US')} km on ${fmtDayMonYear(last.created_at)}`:"that reading isn't loaded (only the last 10 per vehicle are)";
   if(rec.history_flag==='below_last')return`Below the reading approved before it — ${lastStr}`;
   if(rec.history_flag==='jump')return`Over ${MAX_KM_PER_DAY.toLocaleString('en-US')} km/day since the reading approved before it — ${lastStr}`;
   return'';
@@ -11832,7 +11832,7 @@ async function addPlateAliases(list){
   if(!list?.length)return true;
   if(!isOwner()){showErrorBanner('Only the owner can remember plates. Nothing was saved.');return false;}
   const rows=list.map(a=>({alias:plateKey(a.alias),plate:plateKey(a.plate),kind:a.kind,source:a.source}));
-  const fail=()=>{showErrorBanner(failMsg('Could not remember the plate(s). Nothing was saved — please try again.'));return false;};
+  const fail=()=>{showErrorBanner(failMsg(`Could not remember the plate${rows.length===1?'':'s'}. Nothing was saved — please try again.`));return false;};
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?select=id`,{
       method:'POST',
@@ -11866,16 +11866,16 @@ async function addNewVehicles(list){
       body:JSON.stringify(rows)
     });
     if(!res.ok){markDenied(res.status);console.error('[FleetDesk] add new vehicles failed:',res.status);
-      showErrorBanner(failMsg('Could not add the new vehicle(s) to the vehicle list. Nothing was saved — please try again.'));return false;}
+      showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
     // return=representation: fewer rows back than sent = not all were added (204 lies)
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] add new vehicles: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);
-      showErrorBanner(failMsg('Could not add the new vehicle(s) to the vehicle list. Nothing was saved — please try again.'));return false;}
+      showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
     console.log(`[FleetDesk] ${rows.length} new vehicle(s) added to the vehicle list, archived`);
     await fetchFleetPlates();
     return true;
   }catch(err){console.error('[FleetDesk] add new vehicles failed:',err);
-    showErrorBanner('Could not add the new vehicle(s) to the vehicle list. Nothing was saved — please try again.');return false;}
+    showErrorBanner(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`);return false;}
 }
 
 // B6 (6-5): the company's LIVE plate aliases (forgotten ones excluded), for
@@ -12318,7 +12318,7 @@ function vehDocCounts(rows){
 }
 function vehStatusText(r){
   if(r.kind==='fuel')return{t:'—',cls:'fc-by'};
-  if(r.kind==='archived')return{t:r.archivedAt?`Archived ${fmtDayMonYear(r.archivedAt)}`:'Switched off in the vehicle list',cls:'fc-by'};
+  if(r.kind==='archived')return{t:r.archivedAt?`Archived ${fmtDayMonYear(r.archivedAt)}`:'Archived',cls:'fc-by'};
   if(_compFailed)return{t:'—',cls:'fc-by'};
   if(COMP_ALERT_TIERS.includes(r.worst))return{t:fmtDaysLeft(r.days),cls:{overdue:'drv-exp-red',week:'drv-exp-amber',book:'drv-exp-amber',soon:'fc-by'}[r.worst]};
   return{t:r.worst==='unknown'?'Not set':'All valid',cls:'fc-by'};
@@ -12401,7 +12401,7 @@ function renderDiscViewBody(){
   const segRows={all:rows.filter(r=>r.kind==='live'),unlisted:rows.filter(r=>r.kind==='fuel'),nofills:rows.filter(r=>r.kind==='live'&&!r.fills),archived:rows.filter(r=>r.kind==='archived')};
   const segN={all:n.active,unlisted:n.unlisted,nofills:segRows.nofills.length,archived:n.archived};
   if(_veh.seg==='unlisted'&&!n.unlisted)_veh.seg='all';
-  seg.innerHTML=[['all','All'],...(n.unlisted>0?[['unlisted','Not in the vehicle list']]:[]),['nofills','No fills this month'],['archived','Archived']].map(([k,l])=>`<button type="button" class="view-btn${_veh.seg===k?' active':''}" aria-pressed="${_veh.seg===k}" onclick="vehSetSeg('${k}')">${l} · ${segN[k]}</button>`).join('');
+  seg.innerHTML=[['all','All'],...(n.unlisted>0?[['unlisted','Not listed']]:[]),['nofills','No fills this month'],['archived','Archived']].map(([k,l])=>`<button type="button" class="view-btn${_veh.seg===k?' active':''}" aria-pressed="${_veh.seg===k}" onclick="vehSetSeg('${k}')">${l} · ${segN[k]}</button>`).join('');
   // the status choice (documents)
   const sel=document.getElementById('discFilter'),status=sel?sel.value:'all';
   sbtn.textContent=`${(VEH_STATUS.find(s=>s[0]===status)||VEH_STATUS[0])[1].replace(/ \(.*\)$/,'')} ⌄`;
@@ -12424,7 +12424,7 @@ function renderDiscViewBody(){
     :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'}</p>`;
   // D-5d: a search with no match in this tab says where it does match ("No match in All · 1 match in
   // Not in the vehicle list"); the tab name opens that tab, the search text stays
-  const TAB={all:'All',unlisted:'Not in the vehicle list',nofills:'No fills this month',archived:'Archived'},cur=segRows[_veh.seg]?_veh.seg:'all';
+  const TAB={all:'All',unlisted:'Not listed',nofills:'No fills this month',archived:'Archived'},cur=segRows[_veh.seg]?_veh.seg:'all';
   const elsewhere=q&&!shown.length?Object.keys(TAB).filter(k=>k!==cur&&(k!=='unlisted'||n.unlisted>0)).map(k=>[k,pick(k).length]).filter(([,m])=>m>0):[];
   foot.innerHTML=elsewhere.length
     ?`<span class="veh-elsewhere">No match in ${e(TAB[cur])}${elsewhere.map(([k,m])=>` · ${m} ${m===1?'match':'matches'} in <button type="button" class="cpk-why" onclick="vehSetSeg('${k}')">${e(TAB[k])}</button>`).join('')}</span><button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>`
@@ -12555,8 +12555,8 @@ function vpFillsHtml(r,fig){
       under=fillTagRow(id,tx,plate,6)+fxRowsHtml(id,tx,plate,6);
     }
     const odo=Number(tx.odometer)>0?`${tx.odometer.toLocaleString('en-US')}${tx.odometerFlag?svgIcon('alert-triangle'):''}`:tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
-    const cons=tx.kmPerLitre||tx.costPerKm?`<div class="cpk-left">${tx.kmPerLitre?e(tx.kmPerLitre+' km/L'):'—'} · ${tx.costPerKm?e('R'+tx.costPerKm+'/km'):'—'}</div>`:'';
-    return`<tr class="${cls.trim()}"${attrs}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverified}${tag}${photo}${src}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(Number(tx.litres).toFixed(2)+' L')}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num${tx.odometerFlag?' flagged':''}">${odo}${cons}${add}</td>${fx}</tr>${under}`;
+    const cons=tx.kmPerLitre||tx.costPerKm?`<div class="cpk-left">${tx.kmPerLitre?e(tx.kmPerLitre+' km/L'):'—'} · ${tx.costPerKm?e('R'+Number(tx.costPerKm).toFixed(2)+'/km'):'—'}</div>`:'';
+    return`<tr class="${cls.trim()}"${attrs}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverified}${tag}${photo}${src}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num${tx.odometerFlag?' flagged':''}">${odo}${cons}${add}</td>${fx}</tr>${under}`;
   }).reverse().join('');
   const head='<thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th><th class="td-fx" data-role="owner"></th></tr></thead>';
   // the grey line + Why? box: ONLY the classifier's fills (fuelWithoutKm) — a
@@ -12598,7 +12598,7 @@ function vpHistoryHtml(r){
       const noOdo=!tx.driverSubmission&&!(Number(tx.odometer)>0),st=tx.driverSubmission?null:fillStory(tx,v?v.plate:r.plate);
       const odo=Number(tx.odometer)>0?tx.odometer.toLocaleString('en-US'):tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
       const go=`data-period="${a(period)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}"${tx.driverSubmission?'':` data-n="${twin.get(tx)}"`} onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`;
-      return`<tr class="vp-hist-row${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(Number(tx.litres).toFixed(2)+' L')}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
+      return`<tr class="vp-hist-row${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
     }).join('');
     html+=`<div class="vp-hist-h"><span>${e(monthLabel(period))}</span><span class="fc-note cpk-num">${fuel.length} fill${fuel.length===1?'':'s'} · ${e(money(sum))}</span></div><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   });
@@ -12696,7 +12696,7 @@ function vpDrawDocs(r){
   if(note)note.innerHTML=_veh.loading?'':_compFailed?`Couldn’t load the document dates <button type="button" class="cpk-why" onclick="vehRetry()">Try again</button>`:r.kind==='live'?e(r.worst==='ok'?'All valid':COMP_TIER_LABEL[r.worst]||''):archived?e(`Archived ${fmtDayMonYear(rec.archived_at)}`):'';
   if(_veh.loading){lic.innerHTML='<p class="fc-note veh-loading">Loading…</p>';return;}
   if(r.kind==='fuel'){lic.innerHTML='<p class="fc-note">Not in the vehicle list. Add it with “Add vehicle” to track its documents.</p>';return;}
-  if(r.kind==='archived'&&!rec){lic.innerHTML='<p class="fc-note">Switched off in the vehicle list. No document dates are kept for it.</p>';return;}
+  if(r.kind==='archived'&&!rec){lic.innerHTML='<p class="fc-note">Archived. No document dates are kept for it.</p>';return;}
   const rc=rec||{plate:p};
   const info=`${rc.make_model?`<div class="disc-info-row vp-lic-info"><span class="disc-info-label">Make / Model</span><span class="disc-info-val">${e(rc.make_model)}</span></div>`:''}${rc.notes?`<div class="disc-note" style="font-size:11px;color:var(--amber);font-style:italic;margin-top:4px;">${svgIcon('note')}${e(rc.notes)}</div>`:''}`;
   if(r.kind==='archived'){ // read-only, as the archived card: dates for reference, Restore in the band
@@ -12890,7 +12890,7 @@ function compEditFormHtml(rec,id,pj){
           <div><label>COF Cost (R)</label><input type="number" id="ce-ccost-${id}" min="0" step="0.01" value="${escAttr(rec.cof_cost||'')}"></div>
         </div>
         <div class="def-row">
-          <div><label>Operating Licence Expiry</label><input type="date" id="ce-oexp-${id}" value="${escAttr(rec.operating_licence_expiry||'')}">${nrBox(COMP_ITEMS[2])}</div>
+          <div><label>Operating licence expiry</label><input type="date" id="ce-oexp-${id}" value="${escAttr(rec.operating_licence_expiry||'')}">${nrBox(COMP_ITEMS[2])}</div>
           <div><label>Op. Licence No.</label><input type="text" id="ce-ono-${id}" value="${escapeHtml(rec.operating_licence_no||'')}"></div>
           <div><label>Op. Licence Cost (R)</label><input type="number" id="ce-ocost-${id}" min="0" step="0.01" value="${escAttr(rec.operating_licence_cost||'')}"></div>
         </div>
@@ -12999,7 +12999,7 @@ function openRenewForm(plate,key){
   const suggested=addMonthsIso(cur,COMP_RENEW_MONTHS)||'';
   const pj=escAttr(JSON.stringify(plate));
   box.innerHTML=`
-    <div class="drf-title">${svgIcon('refresh')}Renew ${escapeHtml(item.label)} — ${escapeHtml(plate)}</div>
+    <div class="drf-title">${svgIcon('refresh')}Renew ${escapeHtml(item.label)} — ${escapeHtml(vehicleLabel(plate))}</div>
     <div class="def-row">
       <div><label>Current expiry</label><input type="text" value="${cur?escAttr(fmtDayMonYear(cur)):'Not set'}" disabled></div>
       <div><label>New expiry</label><input type="date" id="rf-exp-${id}" value="${escAttr(suggested)}">
@@ -13686,7 +13686,7 @@ function renderTyreVehiclePanel(){
   tyres.sort((a,b)=>(posOrder[a.position]??99)-(posOrder[b.position]??99));
 
   const cards=tyres.length===0
-    ?'<p class="tyre-empty">No tyres recorded for this vehicle yet. Click "Add Tyre" to record the first one.</p>'
+    ?'<p class="tyre-empty">No tyres recorded for this vehicle yet. Use "Add tyre" to record the first one.</p>'
     :`<div class="tyres-grid">${tyres.map((t,i)=>`
       <div class="tyre-card ${t.is_retread?'tc-retread':''}" style="animation-delay:${i*0.03}s">
         <div class="tyre-card-header">
@@ -13710,15 +13710,15 @@ function renderTyreVehiclePanel(){
     <div class="section-header">
       <div class="section-title" style="font-size:15px;">${svgIcon('bus')}${escapeHtml(vehicleLabel(plate))} — ${tyres.length} tyre${tyres.length!==1?'s':''} fitted</div>
       <div class="section-actions">
-        <button class="btn hero-upload-btn" style="padding:8px 18px;font-size:12px;box-shadow:var(--shadow);" data-role="write" onclick="toggleAddTyreForm()">${svgIcon('plus')}Add Tyre</button>
+        <button class="btn hero-upload-btn" style="padding:8px 18px;font-size:12px;box-shadow:var(--shadow);" data-role="write" onclick="toggleAddTyreForm()">${svgIcon('plus')}Add tyre</button>
       </div>
     </div>
     ${cards}
     <div class="tyre-add-form" id="tyreAddForm">
-      <div class="tyre-form-title">${svgIcon('plus')}Add Tyre — ${escapeHtml(vehicleLabel(plate))}</div>
+      <div class="tyre-form-title">${svgIcon('plus')}Add tyre — ${escapeHtml(vehicleLabel(plate))}</div>
       <div class="tyre-form-err" id="tyreFormErr"></div>
       <div class="tf-grid">
-        <div class="tf-field"><label>Vehicle Plate</label><input type="text" id="tf-plate" value="${escAttr(plate)}" readonly style="background:var(--surface2);"></div>
+        <div class="tf-field"><label>Vehicle</label><input type="text" id="tf-plate" value="${escAttr(plate)}" readonly style="background:var(--surface2);"></div>
         <div class="tf-field"><label>Position *</label><select id="tf-position">${TYRE_POSITIONS.map(p=>`<option value="${p}">${p}</option>`).join('')}</select></div>
         <div class="tf-field"><label>Brand *</label>
           <select id="tf-brand" onchange="tyreBrandChanged(this)">${TYRE_BRANDS.map(b=>`<option value="${b}">${b}</option>`).join('')}</select>
@@ -14192,7 +14192,11 @@ const MAINT_FLAG_TITLE={warranty:'Repair inside warranty: check before paying',r
 function maintFlagTitle(f){return f.type==='cof'?(f.severity==='red'?'COF overdue':'COF due soon'):MAINT_FLAG_TITLE[f.type]||f.type;}
 // The grey line: the flag's html (built with escapeHtml) minus its first <strong>…</strong> label, as plain text
 // (stripTags removes the tags and decodes the entities); the row escapes it again.
-function maintFlagLine(f){return stripTags(String(f.html).replace(/^<strong>[\s\S]*?<\/strong>\s*/,'')).trim();}
+// D-13c (E, F): a flag as the SCREEN shows it — its vehicle named as the app names it (vehicleLabel) and proper
+// plurals ("5 days", not "5 day(s)"). computeMaintFlags and f.html stay as they are: f.html is also the Reports
+// PDF's flag text (the PDF wording is D-13e) and nothing stores or compares it.
+function maintFlagScreen(f){const h=f.plate?String(f.html).split(`<strong>${escapeHtml(f.plate)}</strong>`).join(`<strong>${escapeHtml(vehicleLabel(f.plate))}</strong>`):String(f.html);return h.replace(/(\d+) (day|month)\(s\)/g,(m,n,w)=>`${n} ${w}${n==='1'?'':'s'}`);}
+function maintFlagLine(f){return stripTags(maintFlagScreen(f).replace(/^<strong>[\s\S]*?<\/strong>\s*/,'')).trim();}
 function renderMaintFlags(){
   const list=document.getElementById('maintFlagsList'),note=document.getElementById('maintFlagsNote');if(!list)return;
   const flags=maintFlags||[],e=escapeHtml;
@@ -14420,47 +14424,47 @@ function renderMaintVehiclePanel(){
   const vFlags=maintFlags.filter(f=>f.plate&&samePlateCanon(f.plate,plate));
   const totalSpend=jobs.reduce((s,j)=>s+(Number(j.total_cost)||0),0);
 
-  const flagsHtml=vFlags.length>0?`<div class="maint-flags" style="margin-top:10px;">${vFlags.map(f=>`<div class="maint-flag mf-${f.severity}"><span class="maint-flag-icon">${svgIcon('alert-triangle')}</span><div>${f.html}</div></div>`).join('')}</div>`:'';
+  const flagsHtml=vFlags.length>0?`<div class="maint-flags" style="margin-top:10px;">${vFlags.map(f=>`<div class="maint-flag mf-${f.severity}"><span class="maint-flag-icon">${svgIcon('alert-triangle')}</span><div>${maintFlagScreen(f)}</div></div>`).join('')}</div>`:'';
   const timeline=jobs.length===0
-    ?'<p class="tyre-empty">No maintenance recorded for this vehicle yet. Click "Add Job" to record the first one.</p>'
+    ?'<p class="tyre-empty">No maintenance recorded for this vehicle yet. Use "Add job" to record the first one.</p>'
     :`<div class="maint-timeline">${jobs.map((j,i)=>renderMaintJobCard(j,i)).join('')}</div>`;
 
   panel.innerHTML=`
     <div class="section-header" style="margin-top:6px;">
-      <div class="section-title" style="font-size:15px;">${svgIcon('bus')}${escapeHtml(plate)} — ${jobs.length} job${jobs.length!==1?'s':''}${totalSpend>0?' · '+fmtTotalR(totalSpend)+' total':''}</div>
+      <div class="section-title" style="font-size:15px;">${svgIcon('bus')}${escapeHtml(vehicleLabel(plate))} — ${jobs.length} job${jobs.length!==1?'s':''}${totalSpend>0?' · '+fmtTotalR(totalSpend)+' total':''}</div>
       <div class="section-actions">
-        <button class="btn hero-upload-btn" style="padding:8px 18px;font-size:12px;box-shadow:var(--shadow);" data-role="write" onclick="toggleAddJobForm()">${svgIcon('plus')}Add Job</button>
+        <button class="btn hero-upload-btn" style="padding:8px 18px;font-size:12px;box-shadow:var(--shadow);" data-role="write" onclick="toggleAddJobForm()">${svgIcon('plus')}Add job</button>
       </div>
     </div>
     ${flagsHtml}
     ${timeline}
     <div class="tyre-add-form" id="maintAddForm">
-      <div class="tyre-form-title">${svgIcon('plus')}Add Maintenance Job — ${escapeHtml(plate)}</div>
+      <div class="tyre-form-title">${svgIcon('plus')}Add maintenance job — ${escapeHtml(vehicleLabel(plate))}</div>
       <div class="tyre-form-err" id="maintFormErr"></div>
       <div class="tf-grid">
-        <div class="tf-field"><label>Vehicle Plate</label><input type="text" id="mf-plate" value="${escapeHtml(plate)}" readonly style="background:var(--surface2);"></div>
+        <div class="tf-field"><label>Vehicle</label><input type="text" id="mf-plate" value="${escapeHtml(plate)}" readonly style="background:var(--surface2);"></div>
         <div class="tf-field"><label>Category *</label><select id="mf-category" onchange="maintCategoryChanged(this)">${Object.entries(MAINT_CATEGORIES).map(([k,c])=>`<option value="${k}">${c.label}</option>`).join('')}</select></div>
         <div class="tf-field"><label>Component</label><select id="mf-component">${MAINT_CATEGORIES.service.components.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></div>
         <div class="tf-field"><label>Odometer (km) *</label><input type="number" id="mf-odo" min="0" placeholder="Loading latest..."></div>
-        <div class="tf-field"><label>Date In *</label><input type="date" id="mf-datein"></div>
-        <div class="tf-field"><label>Date Out (blank = still in workshop)</label><input type="date" id="mf-dateout"></div>
+        <div class="tf-field"><label>Date in *</label><input type="date" id="mf-datein"></div>
+        <div class="tf-field"><label>Date out (blank = still in workshop)</label><input type="date" id="mf-dateout"></div>
         <div class="tf-field"><label>Workshop</label><select id="mf-workshop"><option value="external">Outside supplier</option><option value="internal">In-house</option></select></div>
         <div class="tf-field"><label>Supplier</label><input type="text" id="mf-supplier" placeholder="e.g. ABC Auto Repairs"></div>
-        <div class="tf-field"><label>Labour Cost (R)</label><input type="number" id="mf-labour" min="0" step="0.01" placeholder="e.g. 3500.00"></div>
-        <div class="tf-field"><label>Total Cost (R)</label><input type="number" id="mf-total" min="0" step="0.01" placeholder="e.g. 18500.00"></div>
+        <div class="tf-field"><label>Labour cost (R)</label><input type="number" id="mf-labour" min="0" step="0.01" placeholder="e.g. 3500.00"></div>
+        <div class="tf-field"><label>Total cost (R)</label><input type="number" id="mf-total" min="0" step="0.01" placeholder="e.g. 18500.00"></div>
       </div>
       <div class="tf-field" style="margin-bottom:14px;"><label>Description *</label><input type="text" id="mf-desc" placeholder="e.g. Replaced clutch kit and resurfaced flywheel"></div>
       <div class="tf-field" style="margin-bottom:14px;"><label>Notes</label><input type="text" id="mf-notes" placeholder="Optional"></div>
       <div style="margin-bottom:14px;">
-        <label style="font-size:11px;font-weight:700;color:var(--text2);display:block;margin-bottom:6px;">Parts Fitted (optional — needed for warranty tracking)</label>
+        <label style="font-size:11px;font-weight:700;color:var(--text2);display:block;margin-bottom:6px;">Parts fitted (optional — needed for warranty tracking)</label>
         <div class="mf-parts-head"><span>Part name</span><span>Brand</span><span>Part no.</span><span>Qty</span><span>Unit cost R</span><span>Warranty mo</span><span>Warranty km</span><span></span></div>
         <div id="mfPartsRows"></div>
-        <button class="btn btn-outline" style="font-size:11px;padding:5px 12px;margin-top:4px;" onclick="addMaintPartRow()">${svgIcon('plus')}Add Part</button>
+        <button class="btn btn-outline" style="font-size:11px;padding:5px 12px;margin-top:4px;" onclick="addMaintPartRow()">${svgIcon('plus')}Add part</button>
       </div>
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <label class="tf-file-btn" for="mf-invoice">${svgIcon('paperclip')}<span id="mfInvoiceLabel">Attach invoice — photo or PDF (optional)</span></label>
         <input type="file" id="mf-invoice" accept="image/*,application/pdf,.pdf" onchange="maintInvoiceChosen(this)">
-        <button class="def-save" data-role="write" id="mfSaveBtn" onclick="submitMaintJob()">${svgIcon('device-floppy')}Save Job</button>
+        <button class="def-save" data-role="write" id="mfSaveBtn" onclick="submitMaintJob()">${svgIcon('device-floppy')}Save job</button>
         <button class="btn btn-outline" style="font-size:12px;padding:7px 14px;" onclick="toggleAddJobForm()">Cancel</button>
       </div>
     </div>`;
@@ -14558,7 +14562,7 @@ async function submitMaintJob(){
     return;
   }
   if(dateOut&&dateOut<dateIn){
-    errEl.textContent='Date Out cannot be before Date In.';
+    errEl.textContent='Date out cannot be before date in.';
     errEl.classList.add('show');
     return;
   }
@@ -14585,7 +14589,7 @@ async function submitMaintJob(){
       errEl.textContent='Invoice upload failed — the job was NOT saved. Please try again (photo or PDF, max 10 MB).';
       errEl.classList.add('show');
       btn.disabled=false;
-      btn.innerHTML=svgIcon('device-floppy')+'Save Job';
+      btn.innerHTML=svgIcon('device-floppy')+'Save job';
       return;
     }
     const jobBody={
@@ -14607,7 +14611,7 @@ async function submitMaintJob(){
       console.error('[FleetDesk] Job save failed:',res.status,await res.text());
       errEl.textContent='Could not save the job. Please try again.';
       errEl.classList.add('show');
-      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save Job';
+      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save job';
       return;
     }
     const saved=await res.json();
@@ -14619,7 +14623,7 @@ async function submitMaintJob(){
       console.error('[FleetDesk] Job save returned no row');
       errEl.textContent='Could not save the job. Please try again.';
       errEl.classList.add('show');
-      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save Job';
+      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save job';
       return;
     }
     if(parts.length>0){
@@ -14636,7 +14640,7 @@ async function submitMaintJob(){
     console.error('[FleetDesk] Job save error:',err);
     errEl.textContent='Connection error. Please try again.';
     errEl.classList.add('show');
-    btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save Job';
+    btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save job';
   }
 }
 
@@ -14729,7 +14733,7 @@ async function renderDriversTab(){
   if(!ok||driversData.length===0){
     if(wd)wd.innerHTML='';
     document.getElementById('drvSeg').innerHTML='';document.getElementById('drvFoot').innerHTML='';
-    el.innerHTML=!ok?'<p class="tyre-empty">Could not load drivers. Please check your connection and that you are logged in.</p>':'<p class="tyre-empty">No drivers yet. Click "Add driver" to create the first driver profile.</p>';
+    el.innerHTML=!ok?'<p class="tyre-empty">Could not load drivers. Please check your connection and that you are logged in.</p>':'<p class="tyre-empty">No drivers yet. Use "Add driver" to create the first driver profile.</p>';
     return;
   }
   renderDriverWatchdog();
@@ -15068,18 +15072,18 @@ function openDriverForm(mode){
   const d=editing?driversData.find(x=>x.id===mode):null;
   if(editing&&!d){driverFormMode=null;return;}
   form.innerHTML=`
-    <div class="tyre-form-title">${/* D-9b (Q5 / Edit form A): the code in the title for the owner only */editing?svgIcon('pencil')+'Edit Driver'+(isOwner()?' — '+escapeHtml(d.personal_code):''):svgIcon('plus')+'Add Driver'}</div>
+    <div class="tyre-form-title">${/* D-9b (Q5 / Edit form A): the code in the title for the owner only */editing?svgIcon('pencil')+'Edit driver'+(isOwner()?' — '+escapeHtml(d.personal_code):''):svgIcon('plus')+'Add driver'}</div>
     <div class="tyre-form-err" id="driverFormErr"></div>
     <div class="tf-grid">
       <div class="tf-field"><label>Name *</label><input type="text" id="df-name" value="${editing?escapeHtml(d.name):''}" placeholder="e.g. Thabo Nkosi"></div>
       ${/* D-9b (Edit form A): no phone field in a manager's Edit; Add unchanged */!editing||isOwner()?`<div class="tf-field"><label>Phone</label><input type="text" id="df-phone" value="${editing&&d.phone?escapeHtml(d.phone):''}" placeholder="e.g. 082 123 4567"></div>`:''}
       ${editing?`
-      <div class="tf-field"><label>Licence Expiry</label><input type="date" id="df-licence" value="${d.licence_expiry||''}"></div>
-      <div class="tf-field"><label>PrDP Expiry</label><input type="date" id="df-prdp" value="${d.prdp_expiry||''}"></div>`:''}
+      <div class="tf-field"><label>Licence expiry</label><input type="date" id="df-licence" value="${d.licence_expiry||''}"></div>
+      <div class="tf-field"><label>PrDP expiry</label><input type="date" id="df-prdp" value="${d.prdp_expiry||''}"></div>`:''}
     </div>
-    ${editing?'':'<div style="font-size:11px;color:var(--text3);margin-bottom:14px;">A personal code (e.g. THA-4827) is generated automatically when you save. Licence and PrDP expiry dates can be added afterwards via Edit.</div>'}
+    ${editing?'':'<div style="font-size:11px;color:var(--text3);margin-bottom:14px;">A personal code (e.g. THA-4827) is made automatically when you save. Licence and PrDP expiry dates can be added afterwards via Edit.</div>'}
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-      <button class="def-save" data-role="write" id="dfSaveBtn" onclick="submitDriver()">${svgIcon('device-floppy')}${editing?'Save Changes':'Save Driver'}</button>
+      <button class="def-save" data-role="write" id="dfSaveBtn" onclick="submitDriver()">${svgIcon('device-floppy')}${editing?'Save changes':'Save driver'}</button>
       <button class="btn btn-outline" style="font-size:12px;padding:7px 14px;" onclick="closeDriverForm()">Cancel</button>
     </div>`;
   form.classList.add('open');
@@ -15132,7 +15136,7 @@ async function submitDriver(){
       console.error('[FleetDesk] Driver save failed:',res&&res.status,typeof pgCode==='string'?pgCode:'');
       errEl.textContent='Could not save the driver. Please try again.';
       errEl.classList.add('show');
-      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+(editing?'Save Changes':'Save Driver');
+      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+(editing?'Save changes':'Save driver');
       return;
     }
     const rows=await res.json().catch(()=>null);
@@ -15142,7 +15146,7 @@ async function submitDriver(){
       else console.error('[FleetDesk] Driver add returned no row');
       errEl.textContent=editing?'Update didn\'t save — please try again.':'Could not save the driver. Please try again.';
       errEl.classList.add('show');
-      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+(editing?'Save Changes':'Save Driver');
+      btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+(editing?'Save changes':'Save driver');
       return;
     }
     closeDriverForm();
@@ -15151,7 +15155,7 @@ async function submitDriver(){
     console.error('[FleetDesk] Driver save error:',err);
     errEl.textContent='Connection error. Please try again.';
     errEl.classList.add('show');
-    btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+(editing?'Save Changes':'Save Driver');
+    btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+(editing?'Save changes':'Save driver');
   }
 }
 
@@ -15802,8 +15806,8 @@ initApp();
       <div class="login-hint" style="margin:12px 0 8px;">Plates the app has learned to match to your vehicles.</div>
       <button type="button" class="btn btn-outline" style="width:100%;" onclick="openPlateAliases()"><svg class="icon" aria-hidden="true"><use href="#icon-arrows-exchange"/></svg>Plate aliases</button>
       <!-- CPK fuel fix B6 (6-10): owner only -->
-      <div class="login-hint" style="margin:12px 0 8px;">Load your own list of buses and plates; switch new buses on.</div>
-      <button type="button" class="btn btn-outline" style="width:100%;" onclick="openBusList()"><svg class="icon" aria-hidden="true"><use href="#icon-bus"/></svg>Load bus list</button>
+      <div class="login-hint" style="margin:12px 0 8px;">Load your own list of vehicles and plates; restore new vehicles.</div>
+      <button type="button" class="btn btn-outline" style="width:100%;" onclick="openBusList()"><svg class="icon" aria-hidden="true"><use href="#icon-bus"/></svg>Load vehicle list</button>
     </div>
   </div>
 </div>
@@ -15838,10 +15842,10 @@ initApp();
 <div id="busListModal" class="cl-overlay" onclick="closeBusList()">
   <div class="cl-card pa-card" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="blTitle">
     <div class="cl-header">
-      <div class="cl-title" id="blTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bus"/></svg>Load bus list</div>
+      <div class="cl-title" id="blTitle"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bus"/></svg>Load vehicle list</div>
       <button type="button" class="cl-close" onclick="closeBusList()" aria-label="Close">×</button>
     </div>
-    <div class="cl-banner pa-intro">Load your own list of buses (Bus Number + Reg nr). Nothing changes until you press Load.</div>
+    <div class="cl-banner pa-intro">Load your own list of vehicles (columns Bus Number + Reg nr). Nothing changes until you press Load.</div>
     <div class="cl-list" id="blBody"></div>
     <div class="bl-foot" id="blFoot"></div>
   </div>
@@ -15980,7 +15984,7 @@ function showNotifPopup(rows){
     document.getElementById('popupPlate').textContent=rec.plate||'—';
     document.getElementById('popupOdo').textContent=rec.odometer?rec.odometer.toLocaleString('en-US')+' km':'—';
     document.getElementById('popupDriver').innerHTML=svgIcon('user','icon-lead')+escapeHtml(rec.driver_name||'—');
-    document.getElementById('popupTime').textContent='Submitted: '+fmtDDMMYYYY(rec.created_at)+' at '+fmtTimeHM(rec.created_at);
+    document.getElementById('popupTime').textContent='Submitted: '+fmtDayMonYear(rec.created_at)+' at '+fmtTimeHM(rec.created_at);
     const photoWrap=document.getElementById('popupPhotoWrap');
     const photoBox=document.getElementById('popupPhotoBox');
     photoWrap.style.display='block';
@@ -15994,14 +15998,14 @@ function showNotifPopup(rows){
     const hasMismatch=rec.ai_odometer!=null&&Math.abs(rec.odometer-rec.ai_odometer)>25;
     if(hasMismatch){
       mismatchEl.style.display='block';
-      mismatchEl.innerHTML=`${svgIcon('alert-triangle','icon-lead')}<strong>Odometer Mismatch Detected</strong> — ${escapeHtml(rec.plate)}<br><span style="font-size:11px;font-weight:400;">AI read <strong>${rec.ai_odometer.toLocaleString('en-US')} km</strong>, driver submitted <strong>${rec.odometer.toLocaleString('en-US')} km</strong> (${Math.abs(rec.odometer-rec.ai_odometer)} km difference)</span>`;
+      mismatchEl.innerHTML=`${svgIcon('alert-triangle','icon-lead')}<strong>Odometer doesn't fit</strong> — ${escapeHtml(vehicleLabel(rec.plate))}<br><span style="font-size:11px;font-weight:400;">AI read <strong>${rec.ai_odometer.toLocaleString('en-US')} km</strong>, driver submitted <strong>${rec.odometer.toLocaleString('en-US')} km</strong> (${Math.abs(rec.odometer-rec.ai_odometer)} km difference)</span>`;
     }else{
       mismatchEl.style.display='none';
     }
     const historyEl=document.getElementById('popupHistory');
     if(rec.history_flag){
       historyEl.style.display='block';
-      historyEl.innerHTML=`${svgIcon('alert-triangle','icon-lead')}<strong>Odometer History Warning</strong> — ${escapeHtml(rec.plate)}<br><span style="font-size:11px;font-weight:400;">${escapeHtml(historyWarnText(rec))}</span>`;
+      historyEl.innerHTML=`${svgIcon('alert-triangle','icon-lead')}<strong>Odometer history warning</strong> — ${escapeHtml(vehicleLabel(rec.plate))}<br><span style="font-size:11px;font-weight:400;">${escapeHtml(historyWarnText(rec))}</span>`;
     }else{
       historyEl.style.display='none';
     }
@@ -16014,9 +16018,9 @@ function showNotifPopup(rows){
     document.getElementById('popupHeaderTitle').innerHTML=svgIcon('bell','icon-lead')+'New Driver Submissions';
     document.getElementById('popupSingleView').style.display='none';
     document.getElementById('popupBatchView').style.display='block';
-    document.getElementById('popupBatchCount').textContent=`${rows.length} new submission${rows.length!==1?'s':''} — click to view`;
+    document.getElementById('popupBatchCount').textContent=`${rows.length} new submission${rows.length!==1?'s':''} — select to view`;
     const mismatches=rows.filter(r=>r.ai_odometer!=null&&Math.abs(r.odometer-r.ai_odometer)>25);
-    const plateList=rows.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;"><span style="font-weight:700;color:var(--text2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${svgIcon('user','icon-lead')}${escapeHtml(r.driver_name||'—')}</span><span style="font-family:var(--font-mono);font-weight:700;color:var(--accent);">${escapeHtml(r.plate)}</span><span style="font-family:var(--font-mono);">${r.odometer?r.odometer.toLocaleString('en-US')+' km':'—'}</span></div>`).join('');
+    const plateList=rows.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;"><span style="font-weight:700;color:var(--text2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${svgIcon('user','icon-lead')}${escapeHtml(r.driver_name||'—')}</span><span style="font-family:var(--font-mono);font-weight:700;color:var(--accent);">${escapeHtml(vehicleLabel(r.plate))}</span><span style="font-family:var(--font-mono);">${r.odometer?r.odometer.toLocaleString('en-US')+' km':'—'}</span></div>`).join('');
     const mismatchWarn=mismatches.length>0
       ?`<div style="background:var(--red-light);border:1.5px solid var(--red);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--red);font-weight:700;margin-top:12px;">${svgIcon('alert-triangle','icon-lead')}${mismatches.length} submission${mismatches.length!==1?'s have':' has'} an odometer mismatch — ${escapeHtml(mismatches.map(m=>m.plate).join(', '))}</div>`
       :'';
@@ -16158,7 +16162,7 @@ function showFlagAlert(rec){
   document.getElementById('flagAlertDriver').innerHTML=svgIcon('user','icon-lead')+escapeHtml(rec.driver_name||'—');
   document.getElementById('flagAlertPlate').textContent=rec.plate||'—';
   document.getElementById('flagAlertOdo').textContent=rec.odometer?rec.odometer.toLocaleString('en-US')+' km':'—';
-  document.getElementById('flagAlertTime').textContent=fmtDDMMYYYY(rec.created_at)+' at '+fmtTimeHM(rec.created_at);
+  document.getElementById('flagAlertTime').textContent=fmtDayMonYear(rec.created_at)+' at '+fmtTimeHM(rec.created_at);
   const fp=document.getElementById('flagAlertPhoto');
   const fpi=document.getElementById('flagAlertPhotoImg');
   if(rec.photo_url){fpi.src=rec.photo_url;fp.style.display='block';}
