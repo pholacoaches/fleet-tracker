@@ -15542,7 +15542,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     // The plate's cpkCalc run over the whole selection (fuel fills only)
     const vc=repCpk[vehFilter]||cpkCalc([]);
     const avgCPL=vLitres>0?vSpend/vLitres:0;
-    body.push({title:'Vehicle Summary — '+vehFilter,html:'<div class="rep-narrow">'+repTable(['Metric','Value'],[
+    body.push({title:'Vehicle summary — '+vehicleLabel(vehFilter),html:'<div class="rep-narrow">'+repTable(['Metric','Value'],[
       ['Total fuel spend',fmtRand(vSpend)],
       ['Total litres',fmtLitres(vLitres)],
       ['Number of fills',String(vFills)],
@@ -15559,13 +15559,13 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     let spend=0,litres=0,fills=0;
     reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{spend+=v.totalAmount;litres+=v.totalLitres;fills+=v.transactions.length;}));
     const avgCPL=litres>0?spend/litres:0;
-    body.push({title:'Fuel Spend Summary',html:repTiles(
+    body.push({title:'Fuel spend summary',html:repTiles(
       [['Total fuel spend',fmtRand(spend)],
        ['Total litres',fmtLitres(litres)],
        ['Number of fills',String(fills)],
        ['Average cost / litre',fmtRand(avgCPL)],
        ['Periods covered',periodVal==='__all__'?String(state.reports.length):String(reports.length)], // D-11a (b, Greg's go): a quarter = its months
-       ['Vehicle scope',vehFilter==='__all__'?'All vehicles':vehFilter]])});
+       ['Vehicle scope',vehFilter==='__all__'?'All vehicles':vehicleLabel(vehFilter)]])}); // D-13e (b): the vehicle as the app names it
   }
 
   // ── Vehicle blocks with transactions (full detail) — assembled here, appended at the very end ──
@@ -15575,12 +15575,12 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     reports.forEach(({r})=>{
       const vs=filterVeh(repVeh(r));
       if(vs.length===0)return;
-      html+=`<div class="rep-subhead">${escapeHtml(r.scheduleDate||'Report')}</div>`;
+      html+=`<div class="rep-subhead">${escapeHtml(fmtTxDate(r.scheduleDate||'Report'))}</div>`; // D-13e (a): a plain date
       vs.forEach(v=>{
-        html+=`<div class="rep-vehicle-block"><div class="rep-vehicle-name">${escapeHtml(v.plate)} — ${fmtRand(v.totalAmount)} · ${fmtLitres(v.totalLitres)} · ${v.transactions.length} fill(s)</div>`;
+        html+=`<div class="rep-vehicle-block"><div class="rep-vehicle-name">${escapeHtml(vehicleLabel(v.plate))} — ${fmtRand(v.totalAmount)} · ${fmtLitres(v.totalLitres)} · ${v.transactions.length} fill${v.transactions.length===1?'':'s'}</div>`; // D-13e (b, e): vehicleLabel; a proper plural
         html+=repTable(['Date','Merchant','Odometer','Litres','KM/L','Amount'],
           v.transactions.map(tx=>[
-            tx.date, tx.merchant,
+            tx.date&&fmtTxDate(tx.date), tx.merchant, // D-13e (a): a plain date (an empty date stays empty)
             tx.odometer?tx.odometer.toLocaleString('en-US'):'—',
             fmtLitres(tx.litres),
             tx.kmPerLitre?tx.kmPerLitre.toFixed(2):'—',
@@ -15589,16 +15589,16 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
         html+='</div>';
       });
     });
-    blocksSection={title:'Transaction Detail',html:html||'<p class="rep-empty">No vehicles for this selection.</p>'};
+    blocksSection={title:'Transaction detail',html:html||'<p class="rep-empty">No vehicles for this selection.</p>'};
   }
 
   // ── Odometer alerts ──
   if(sections.includes('odo')){
     const rows=[];
     reports.forEach(({r})=>filterVeh(repVeh(r)).filter(v=>v.hasOdometerIssue).forEach(v=>{
-      v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([v.plate,r.scheduleDate||'—',t.date,t.odometer?t.odometer.toLocaleString('en-US'):'—',odoFlagText(t,vehicleFuelFlags(v.plate).get(fuelFillFlagKey(t)))])); // B7 (7-4b): + why
+      v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([vehicleLabel(v.plate),fmtTxDate(r.scheduleDate),t.date&&fmtTxDate(t.date),t.odometer?t.odometer.toLocaleString('en-US'):'—',odoFlagText(t,vehicleFuelFlags(v.plate).get(fuelFillFlagKey(t)))])); // B7 (7-4b): + why
     }));
-    body.push({title:'Odometer Readings Flagged',html:rows.length?repTable(['Vehicle','Period','Date','Flagged Odometer','Why'],rows,[3]):'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording
+    body.push({title:'Odometer readings flagged',html:rows.length?repTable(['Vehicle','Period','Date','Flagged Odometer','Why'],rows,[3]):'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording; D-13e (a, b, c): plain dates, vehicleLabel, sentence case
   }
 
   // ── High spend vehicles: top-5 total-spend bar chart (spend + litres per bar) ──
@@ -15608,7 +15608,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     const top=Object.entries(agg).sort((a,b)=>b[1].spend-a[1].spend).slice(0,5);
     const maxSpend=top.length?top[0][1].spend:0;
     const shades=['#0D2B4E','#14508A','#1971C2','#3E8FD4','#74C0FC'];
-    body.push({title:'High Spend Vehicles',html:top.length?'<div class="rep-subhead">Top 5 by total fuel spend</div><div class="rep-bars">'+top.map(([p,a],i)=>
+    body.push({title:'High spend vehicles',html:top.length?'<div class="rep-subhead">Top 5 by total fuel spend</div><div class="rep-bars">'+top.map(([p,a],i)=>
       `<div class="rep-bar-row"><span class="rep-bar-plate">${escapeHtml(p)}</span><span class="rep-bar-track"><span class="rep-bar-fill" style="width:${maxSpend?Math.max(2,Math.round(a.spend/maxSpend*100)):0}%;background:${shades[i]}"></span></span><span class="rep-bar-amt">${fmtRand(a.spend)} <span class="rep-bar-l">· ${fmtLitres(a.litres)}</span></span></div>`
     ).join('')+'</div>':'<p class="rep-empty">No vehicles for this selection.</p>'});
   }
@@ -15622,8 +15622,8 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       const c=repCpk[plate];
       // B6 6-11 (D4): plain text here (the table escapes every cell).
       const name=also[plate]?.size?`${plate} (also printed as ${[...also[plate]].join(', ')})`:plate;
-      return[name,(cpkNoRate(c)||'R'+c.rkm.toFixed(2)).replace('Low data','Too few readings'),c.lowData?'Too few readings':c.kml!=null?c.kml.toFixed(2)+' km/L':'—'];
-    }).sort((a,b)=>a[0].localeCompare(b[0]));
+      return[name,(cpkNoRate(c)||'R'+c.rkm.toFixed(2)).replace('Low data','Too few readings'),c.lowData?'Too few readings':c.kml!=null?c.kml.toFixed(2)+' km/L':'—',vehicleLabel(plate)+name.slice(plate.length)];
+    }).sort((a,b)=>a[0].localeCompare(b[0])).map(r=>[r[3],r[1],r[2]]); // D-13e (b): shown as vehicleLabel, still sorted by the plain name (the same order)
     // Two side-by-side columns when the vehicle list is long enough to be worth splitting
     const cpkHead=['Vehicle','Cost / km','Efficiency'];
     let cpkHtml;
@@ -15633,7 +15633,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     }else{
       cpkHtml=repTable(cpkHead,rows,[1,2]);
     }
-    body.push({title:'Cost Per Kilometre',html:cpkHtml});
+    body.push({title:'Cost per kilometre',html:cpkHtml});
   }
 
   // ── Disc & compliance status ──
@@ -15647,18 +15647,18 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
         const st=itemStatus(rec,it);
         const exp=st.status==='not_required'?null:rec[it.expiryField];
         const chipCls={overdue:'red',week:'red',book:'amber',soon:'amber',ok:'green'}[st.status]||'grey';
-        rows.push([p,it.label,exp?fmtDDMMYYYY(exp):'—',st.days==null?'—':st.days<0?Math.abs(st.days)+' days overdue':st.days+' days',`<span class="rep-chip ${chipCls}">${escapeHtml(st.label)}</span>`]);
+        rows.push([vehicleLabel(p),it.label,exp?fmtDayMonYear(exp):'—', /* D-13e (a, b) */st.days==null?'—':st.days<0?Math.abs(st.days)+' days overdue':st.days+' days',`<span class="rep-chip ${chipCls}">${escapeHtml(st.label)}</span>`]);
       });
     });
-    body.push({title:'Disc & Compliance Status',html:rows.length?repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4]):'<p class="rep-empty">No compliance records captured yet.</p>'});
+    body.push({title:'Licences and documents',html:rows.length?repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4]):'<p class="rep-empty">No compliance records captured yet.</p>'});
   }
 
   // ── Tyre inventory ──
   if(sections.includes('tyres')){
     let list=tyresData.slice();
     if(vehFilter!=='__all__')list=list.filter(t=>samePlateCanon(t.plate,vehFilter));
-    const rows=list.map(t=>[t.plate,t.position,(t.brand||'')+(t.model?' '+t.model:''),t.size||'—',t.cost!=null?fmtRand(t.cost):'—',t.odometer_fitted?t.odometer_fitted.toLocaleString('en-US')+' km':'—',t.date_fitted?fmtDDMMYYYY(t.date_fitted):'—']);
-    body.push({title:'Tyre Inventory',html:repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted At','Date Fitted'],rows,[4,5])});
+    const rows=list.map(t=>[vehicleLabel(t.plate),t.position,(t.brand||'')+(t.model?' '+t.model:''),t.size||'—',t.cost!=null?fmtRand(t.cost):'—',t.odometer_fitted?t.odometer_fitted.toLocaleString('en-US')+' km':'—',t.date_fitted?fmtDayMonYear(t.date_fitted):'—']); // D-13e (a, b)
+    body.push({title:'Tyre inventory',html:repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted At','Date Fitted'],rows,[4,5])});
   }
 
   // ── Maintenance history ──
@@ -15666,20 +15666,20 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     let list=maintJobs.slice();
     if(vehFilter!=='__all__')list=list.filter(j=>samePlateCanon(j.plate,vehFilter));
     const rows=list.map(j=>[
-      j.plate,fmtDDMMYYYY(j.date_in),(MAINT_CATEGORIES[j.category]||{}).label||j.category,
+      vehicleLabel(j.plate),fmtDayMonYear(j.date_in),(MAINT_CATEGORIES[j.category]||{}).label||j.category, // D-13e (a, b)
       j.component||'—',j.description,
       j.total_cost!=null?fmtRand(j.total_cost):'—',
       j.date_out?'Done':'In workshop'
     ]);
-    body.push({title:'Maintenance History',html:repTable(['Vehicle','Date In','Category','Component','Description','Total','Status'],rows,[5])});
+    body.push({title:'Maintenance history',html:repTable(['Vehicle','Date In','Category','Component','Description','Total','Status'],rows,[5])});
   }
 
   // ── Red flags only ──
   if(sections.includes('flags')){
     let flags=computeMaintFlags();
     if(vehFilter!=='__all__')flags=flags.filter(f=>!f.plate||samePlateCanon(f.plate,vehFilter));
-    body.push({title:'Red Flags',html:flags.length?'<div class="rep-flags">'+flags.map(f=>
-      `<div class="rep-flag-row"><span class="rep-dot ${f.severity==='red'?'red':'amber'}"></span><span class="rep-flag-plate">${escapeHtml(f.plate||'Fleet-wide')}</span><span class="rep-flag-text">${escapeHtml(stripTags(f.html))}</span></div>`
+    body.push({title:'Red flags',html:flags.length?'<div class="rep-flags">'+flags.map(f=>
+      `<div class="rep-flag-row"><span class="rep-dot ${f.severity==='red'?'red':'amber'}"></span><span class="rep-flag-plate">${escapeHtml(f.plate?vehicleLabel(f.plate):'Fleet-wide')}</span><span class="rep-flag-text">${escapeHtml(stripTags(maintFlagScreen(f)))}</span></div>` /* D-13e (b, e): the screen's form — vehicleLabel, the parts-batch list, "5 days" */
     ).join('')+'</div>':'<p class="rep-empty">No red flags detected. ✓</p>'});
   }
 
@@ -15692,9 +15692,10 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // ── Assemble document ──
   const now=new Date();
   const dateStr=fmtDDMMYYYY(now)+' '+fmtTimeHM(now);
-  const scopeLine=(vehFilter==='__all__'?'All Vehicles':escapeHtml(vehFilter))+' · '+(periodVal==='__all__'?'All Periods':repQuarter(periodVal)?escapeHtml(repQuarter(periodVal).label):escapeHtml(state.reports[+periodVal].scheduleDate||'Selected Period')); // D-11a (b, Greg's go): a quarter's name
+  const madeStr=fmtDayMonYear(now)+' '+fmtTimeHM(now); // D-13e (a, d): the reader's "Made on" date in plain words (dateStr stays the document title = the saved PDF's file name)
+  const scopeLine=(vehFilter==='__all__'?'All vehicles':escapeHtml(vehicleLabel(vehFilter)))+' · '+(periodVal==='__all__'?'All periods':repQuarter(periodVal)?escapeHtml(repQuarter(periodVal).label):escapeHtml(fmtTxDate(state.reports[+periodVal].scheduleDate||'Selected period'))); // D-11a (b, Greg's go): a quarter's name; D-13e (a, b, c): plain date, vehicleLabel, sentence case
 
-  const reportTitle=reportType==='full'?(vehFilter!=='__all__'?'Vehicle Report':'Full Fleet Report'):'Custom Report';
+  const reportTitle=reportType==='full'?(vehFilter!=='__all__'?'Vehicle report':'Full fleet report'):'Custom report';
 
   const doc=`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Fleetrix Report — ${escapeHtml(dateStr)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15709,7 +15710,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   /* On screen, approximate the printed page margins; in print @page supplies them */
   @media screen{ body{max-width:850px;margin:0 auto;padding:0 34px 24px;} }
 
-  /* ── Navy top header: company + report type + date on the left, FleetDesk on the right ── */
+  /* ── Navy top header: company + report type + date on the left, the Fleetrix brand on the right ── */
   .rep-header{background:#0D2B4E;padding:20px 26px;display:flex;align-items:center;justify-content:space-between;gap:20px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rep-header-left{min-width:0;}
   .rep-title-main{font-size:25px;font-weight:700;color:#fff;letter-spacing:0.4px;line-height:1.1;}
@@ -15786,6 +15787,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   .rep-flag-text{flex:1;}
 
   .rep-footer{position:fixed;bottom:0;left:0;right:0;height:14mm;border-top:0.5px solid #CBD3DE;display:flex;align-items:center;justify-content:center;font-size:11px;color:#7A8699;}
+  @media print{ .rep-body{-webkit-box-decoration-break:clone;box-decoration-break:clone;} } /* D-13e (G5): the body's 16 mm bottom padding (more than the 14 mm footer) repeats at the foot of EVERY printed page, so the fixed footer never covers a row (before: only after the last row — measured) */
   .rep-footer .o{color:#1971C2;font-weight:700;}
   .rep-toolbar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid #DDD;padding:9px 14px;display:flex;justify-content:flex-end;}
   .rep-print-btn{background:#1971C2;color:#fff;border:none;border-radius:6px;padding:9px 20px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;}
@@ -15800,7 +15802,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       <div class="rep-title-type">${escapeHtml(reportTitle)}</div>
       ${TENANT?.tagline?`<div class="rep-sub">${escapeHtml(TENANT.tagline)}</div>`:''}
       <div class="rep-sub">${scopeLine}</div>
-      <div class="rep-sub">Generated ${escapeHtml(dateStr)}</div>
+      <div class="rep-sub">Made ${escapeHtml(madeStr)}</div>
     </div>
     <div class="rep-header-right"><span class="rep-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-white.png" alt="" width="233" height="256"><span class="rep-brand-name">FLEETRIX</span></span></div>
   </div>
@@ -15808,7 +15810,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     ${glanceHtml}
     ${body.map(s=>`<div class="rep-section"><h2 class="rep-title">${escapeHtml(s.title)}</h2>${s.html}</div>`).join('')}
   </div>
-  <div class="rep-footer"><span><span class="o">Fleetrix</span> · Generated on ${escapeHtml(dateStr)}</span></div>
+  <div class="rep-footer"><span><span class="o">Fleetrix</span> · Made on ${escapeHtml(madeStr)}</span></div>
 </body></html>`;
 
   win.document.open();
