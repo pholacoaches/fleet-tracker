@@ -7,7 +7,7 @@
      can't be set via meta — accepted GitHub Pages limitation. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://wlwwzbyuchsonwugqhww.supabase.co https://o4512041337618432.ingest.de.sentry.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<title>Accept Invite</title>
+<title>Accept invite</title>
 <script src="sentry.bundle.min.js"></script>
 <script src="monitor.js"></script>
 <style>
@@ -105,7 +105,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 
 <div class="header">
   <div class="header-logo"><span class="hl-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-white.png" alt="" width="233" height="256"><span class="hl-name">FLEETRIX</span></span></div>
-  <div class="header-sub">Accept Invite</div>
+  <div class="header-sub">Accept invite</div>
 </div>
 
 <!-- LOADING (while the link is read) -->
@@ -232,7 +232,7 @@ function readInvite(){
 
 function renderInvite(){
   const firstName=invite.inviter.split(/\s+/)[0];
-  document.title=invite.company+' — Accept Invite';
+  document.title=invite.company+' — Accept invite';
   document.getElementById('inviteTitle').textContent=`${invite.inviter} invited you to join ${invite.company}`;
   document.getElementById('inviteTitle').title=`${invite.inviter} invited you to join ${invite.company}`; // D-13e (E5): the full heading when it is cut at 2 lines
   document.getElementById('roleBadge').textContent=ROLE_LABEL[invite.role];

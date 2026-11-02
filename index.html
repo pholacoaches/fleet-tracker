@@ -6648,7 +6648,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       ${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}
       ${i.kind==='sheet'?`<select data-sheet="1" aria-label="This company's sheet"><option value="">Choose sheet…</option>${i.sheets.map(n=>`<option value="${a(n)}">${e(n)}</option>`).join('')}</select>`:''}
       ${i.kind==='gap'?`<select data-item="${a(i.id)}" aria-label="Balance gap"><option value="">Choose…</option><option value="${a(PREVIEW_GAP)}">A statement in between is still to come</option></select>`:''}
-      ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${preview.match?.isOwner?`<option value="${a(PREVIEW_SKIP)}">Exclude fill (not our vehicle)</option>`:''}${plates.map(p=>`<option value="${a(p)}">${e(p)}</option>`).join('')}</select>`:''}
+      ${i.kind==='plate'?`<select data-item="${a(i.id)}" aria-label="Vehicle for this fill"><option value="">Choose vehicle…</option>${preview.match?.isOwner?`<option value="${a(PREVIEW_SKIP)}">Exclude fill (not our vehicle)</option>`:''}${plates.map(p=>`<option value="${a(p)}">${e(vehicleLabel(p))}</option>`).join('')}</select>`:''}
     </div>`;
   };
   // D-7a: a PAGE in the app frame (board Check2), no longer a pop-up. Still a
@@ -8765,6 +8765,11 @@ function renderFuelChecks(c){
   const keep=cpkScope;cpkScope='period';try{renderCpkLists(c.lists);}finally{cpkScope=keep;}
   renderFcNotCounted();
 }
+// D-14 (report_D-13d §10 item 1): a Fuel checks row ⋯ menu closes on a click outside it and on Escape — the Drivers
+// menus' pattern (document click + keydown → a close function). Its own ⋯ / menu items carry data-cl / data-pr.
+function fcCloseMenus(){const a=_cl.menu,b=_pr.menu;if(!a&&!b)return;_cl.menu='';_pr.menu='';if(a)renderFuelChecks();else renderPendingReview();}
+document.addEventListener('click',ev=>{if((_cl.menu||_pr.menu)&&!ev.target.closest?.('.fc-acts,[data-cl],[data-pr]'))fcCloseMenus();});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')fcCloseMenus();});
 // The four tiles = jump links; green ✓ when nothing waits (never a red 0).
 function renderFcTiles(c){
   const el=document.getElementById('fcTiles');if(!el)return;
@@ -9165,7 +9170,7 @@ async function renderBackupsList(){
   el.innerHTML='<p class="backups-empty">Loading cloud backups…</p>';
   try{
     const items=await listSupabaseBackups();
-    if(!items.length){el.innerHTML='<p class="backups-empty">No cloud backups yet. One is created automatically when you use “Clear Data”.</p>';return;}
+    if(!items.length){el.innerHTML='<p class="backups-empty">No cloud backups yet. One is created automatically when you use “Clear data”.</p>';return;}
     el.innerHTML=items.map(o=>`
       <div class="backup-row">
         <div class="backup-meta">
@@ -9410,7 +9415,7 @@ async function markManagerActivitySeen(){
 // ilike-searched through PostgREST).
 const CHANGE_LOG_PAGE=100;
 const CL_TABLES={
-  vehicle_compliance:'Disc & compliance',fuel_reports:'Fuel report',maintenance_jobs:'Job card',
+  vehicle_compliance:'Licences and documents',fuel_reports:'Fuel report',maintenance_jobs:'Job card',
   maintenance_parts:'Job card part',odometer_readings:'Odometer reading',vehicles:'Vehicle',
   drivers:'Driver',tyres:'Tyre',profiles:'User',tenants:'Company settings',
   vehicle_service:'Service settings',upload_ids:'Statement upload',bus_directory:'Vehicle list',
@@ -10603,8 +10608,8 @@ function renderBusList(){
     main=(b.stage==='plan'?pick:'')+fileLine+(b.changed==='partial'?`<div class="bl-changed">Part of the list was saved before — this plan shows only what is still missing.</div>`
         :b.changed?`<div class="bl-changed">Something changed since you opened this list — check the new plan.</div>`:'')+
       `<div class="bl-stats"><div class="bl-stat"><b>${p.setFleet.length+p.unchanged}</b><span>Kept</span></div><div class="bl-stat"><b>${p.setFleet.length}</b><span>Fleet no filled in</span></div><div class="bl-stat"><b>${p.add.length}</b><span>Added, archived</span></div><div class="bl-stat"><b>${p.aliases.length}</b><span>Old plates remembered</span></div></div>`+
-      (p.setFleet.length?`<div class="pa-h">Kept — fleet no filled in (${p.setFleet.length})</div>${more(p.setFleet,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
-      (p.add.length?`<div class="pa-h">Added, archived — not in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>fleet no ${e(x.fleet_no)}</span></div>`)}`:'')+
+      (p.setFleet.length?`<div class="pa-h">Kept — fleet no filled in (${p.setFleet.length})</div>${more(p.setFleet,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>Fleet no. ${e(x.fleet_no)}</span></div>`)}`:'')+
+      (p.add.length?`<div class="pa-h">Added, archived — not in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>Fleet no. ${e(x.fleet_no)}</span></div>`)}`:'')+
       (p.aliases.length?`<div class="pa-h">Old plates remembered (${p.aliases.length})</div>${more(p.aliases,x=>`<div class="bl-line"><span>${e(x.alias)} → ${e(veh(x.plate))}</span></div>`)}`:'')+
       (nothing?`<div class="pa-note">Nothing new — every vehicle on this list is already loaded.</div>`:'')+
       `<div class="pa-note">${p.unchanged?`${p.unchanged} vehicle${p.unchanged===1?'':'s'} already up to date. `:''}${p.already?`${p.already} old plate${p.already===1?'':'s'} already remembered. `:''}${p.notOnList?`${p.notOnList} vehicle${p.notOnList===1?'':'s'} not on the list ${p.notOnList===1?'is':'are'} left as ${p.notOnList===1?'it is':'they are'}.`:''}</div>`+notes+
@@ -10627,8 +10632,8 @@ function renderBusList(){
   // Switched-off vehicles: always shown below (except while loading).
   const off=b.stage==='loading'?[]:blOffList();
   const offHtml=off.length?`<div class="pa-h">Archived vehicles (${off.length}) — restore them to show them in the driver app</div>`+
-    off.map(v=>`<div class="bl-tog"><button type="button" class="bl-sw" data-bl="on" data-plate="${a(v.plate)}" aria-label="Restore ${a(vehicleLabel(v.plate))}"${b.busy?' disabled':''}></button><span class="bl-nm">${e(v.plate)}</span><span>${v.fleet_no?'fleet no '+e(v.fleet_no):''}</span></div>`).join('')+
-    (off.length>1?(b.allAsk?`<div class="bl-conf">Restore all ${off.length} vehicles? They will show in the driver app and on Disc &amp; Compliance.<div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" style="background:var(--accent);border-color:var(--accent)" data-bl="allyes"${b.busy?' disabled':''}>Restore all</button><button type="button" class="pa-btn" data-bl="allno">Cancel</button></div></div>`
+    off.map(v=>`<div class="bl-tog"><button type="button" class="bl-sw" data-bl="on" data-plate="${a(v.plate)}" aria-label="Restore ${a(vehicleLabel(v.plate))}"${b.busy?' disabled':''}></button><span class="bl-nm">${e(v.plate)}</span><span>${v.fleet_no?'Fleet no. '+e(v.fleet_no):''}</span></div>`).join('')+
+    (off.length>1?(b.allAsk?`<div class="bl-conf">Restore all ${off.length} vehicles? They will show in the driver app and on Vehicles.<div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" style="background:var(--accent);border-color:var(--accent)" data-bl="allyes"${b.busy?' disabled':''}>Restore all</button><button type="button" class="pa-btn" data-bl="allno">Cancel</button></div></div>`
       :`<div class="pa-btns"><button type="button" class="pa-btn" data-bl="allask"${b.busy?' disabled':''}>Restore all</button></div>`):'')
     :(b.stage==='loading'?'':'<div class="pa-note">No archived vehicles.</div>');
   document.getElementById('blBody').innerHTML=main+offHtml;
@@ -12904,8 +12909,8 @@ function renderDiscBulk(plates){
   const list=search?plates.filter(p=>p.toLowerCase().includes(search)):plates;
   document.getElementById('discBulkWrap').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-      <div style="font-size:12px;color:var(--text3);">Tab through the fields and click Save All when done. Blank fields are left unchanged for existing vehicles.</div>
-      <button class="def-save" data-role="write" onclick="saveDiscBulk()" id="discBulkSaveBtn">${svgIcon('device-floppy')}Save All</button>
+      <div style="font-size:12px;color:var(--text3);">Tab through the fields and click Save all when done. Blank fields are left unchanged for existing vehicles.</div>
+      <button class="def-save" data-role="write" onclick="saveDiscBulk()" id="discBulkSaveBtn">${svgIcon('device-floppy')}Save all</button>
     </div>
     <table class="disc-bulk-table">
       <thead><tr><th>Vehicle</th><th>Make / Model</th><th>Disc expiry</th><th>Disc no.</th><th>COF expiry</th><th>Op. lic. expiry</th><th>Op. lic. no.</th></tr></thead>
@@ -12944,7 +12949,7 @@ async function saveDiscBulk(){
     };
   });
   const ok=await upsertCompliance(rows);
-  btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save All';
+  btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save all';
   if(!ok){alert(failMsg('Could not save. Please check your connection and try again.'));return;}
   rows.forEach(r=>complianceData[r.plate]={...(complianceData[r.plate]||{}),...r});
   discBulkMode=false;
@@ -15333,7 +15338,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
         html+='</div>';
       });
     });
-    blocksSection={title:'Transaction detail',html:html||'<p class="rep-empty">No vehicles for this selection.</p>'};
+    blocksSection={title:'Transaction detail',html:html?`<div class="rep-nw1">${html}</div>`:'<p class="rep-empty">No vehicles for this selection.</p>'}; // D-14 (G5 a): the Date column never wraps
   }
 
   // ── Odometer alerts ──
@@ -15342,7 +15347,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     reports.forEach(({r})=>filterVeh(repVeh(r)).filter(v=>v.hasOdometerIssue).forEach(v=>{
       v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([vehicleLabel(v.plate),fmtTxDate(r.scheduleDate),t.date&&fmtTxDate(t.date),t.odometer?t.odometer.toLocaleString('en-US'):'—',odoFlagText(t,vehicleFuelFlags(v.plate).get(fuelFillFlagKey(t)))])); // B7 (7-4b): + why
     }));
-    body.push({title:'Odometer readings flagged',html:rows.length?repTable(['Vehicle','Period','Date','Flagged Odometer','Why'],rows,[3]):'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording; D-13e (a, b, c): plain dates, vehicleLabel, sentence case
+    body.push({title:'Odometer readings flagged',html:rows.length?'<div class="rep-nw2 rep-nw3">'+repTable(['Vehicle','Period','Date','Flagged Odometer','Why'],rows,[3])+'</div>':'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording; D-13e (a, b, c): plain dates, vehicleLabel, sentence case
   }
 
   // ── High spend vehicles: top-5 total-spend bar chart (spend + litres per bar) ──
@@ -15353,7 +15358,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     const maxSpend=top.length?top[0][1].spend:0;
     const shades=['#0D2B4E','#14508A','#1971C2','#3E8FD4','#74C0FC'];
     body.push({title:'High spend vehicles',html:top.length?'<div class="rep-subhead">Top 5 by total fuel spend</div><div class="rep-bars">'+top.map(([p,a],i)=>
-      `<div class="rep-bar-row"><span class="rep-bar-plate">${escapeHtml(p)}</span><span class="rep-bar-track"><span class="rep-bar-fill" style="width:${maxSpend?Math.max(2,Math.round(a.spend/maxSpend*100)):0}%;background:${shades[i]}"></span></span><span class="rep-bar-amt">${fmtRand(a.spend)} <span class="rep-bar-l">· ${fmtLitres(a.litres)}</span></span></div>`
+      `<div class="rep-bar-row"><span class="rep-bar-plate" title="${escAttr(vehicleLabel(p))}">${escapeHtml(vehicleLabel(p))}</span><span class="rep-bar-track"><span class="rep-bar-fill" style="width:${maxSpend?Math.max(2,Math.round(a.spend/maxSpend*100)):0}%;background:${shades[i]}"></span></span><span class="rep-bar-amt">${fmtRand(a.spend)} <span class="rep-bar-l">· ${fmtLitres(a.litres)}</span></span></div>`
     ).join('')+'</div>':'<p class="rep-empty">No vehicles for this selection.</p>'});
   }
 
@@ -15394,7 +15399,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
         rows.push([vehicleLabel(p),it.label,exp?fmtDayMonYear(exp):'—', /* D-13e (a, b) */st.days==null?'—':st.days<0?Math.abs(st.days)+' days overdue':st.days+' days',`<span class="rep-chip ${chipCls}">${escapeHtml(st.label)}</span>`]);
       });
     });
-    body.push({title:'Licences and documents',html:rows.length?repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4]):'<p class="rep-empty">No compliance records captured yet.</p>'});
+    body.push({title:'Licences and documents',html:rows.length?'<div class="rep-nw3">'+repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4])+'</div>':'<p class="rep-empty">No compliance records captured yet.</p>'});
   }
 
   // ── Tyre inventory ──
@@ -15402,7 +15407,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     let list=tyresData.slice();
     if(vehFilter!=='__all__')list=list.filter(t=>samePlateCanon(t.plate,vehFilter));
     const rows=list.map(t=>[vehicleLabel(t.plate),t.position,(t.brand||'')+(t.model?' '+t.model:''),t.size||'—',t.cost!=null?fmtRand(t.cost):'—',t.odometer_fitted?t.odometer_fitted.toLocaleString('en-US')+' km':'—',t.date_fitted?fmtDayMonYear(t.date_fitted):'—']); // D-13e (a, b)
-    body.push({title:'Tyre inventory',html:repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted At','Date Fitted'],rows,[4,5])});
+    body.push({title:'Tyre inventory',html:'<div class="rep-nw7">'+repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted At','Date Fitted'],rows,[4,5])+'</div>'}); // D-14 (G5 a)
   }
 
   // ── Maintenance history ──
@@ -15415,7 +15420,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       j.total_cost!=null?fmtRand(j.total_cost):'—',
       j.date_out?'Done':'In workshop'
     ]);
-    body.push({title:'Maintenance history',html:repTable(['Vehicle','Date In','Category','Component','Description','Total','Status'],rows,[5])});
+    body.push({title:'Maintenance history',html:'<div class="rep-nw2">'+repTable(['Vehicle','Date In','Category','Component','Description','Total','Status'],rows,[5])+'</div>'}); // D-14 (G5 a)
   }
 
   // ── Red flags only ──
@@ -15476,7 +15481,8 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
 
   /* ── Sections: slim blue left-accent rule, bold heading bigger than table text, no coloured bar ── */
   .rep-section{margin-bottom:28px;break-inside:avoid;}
-  h2.rep-title{font-size:21px;font-weight:700;color:#0D2B4E;border-left:5px solid #1971C2;padding:2px 0 2px 12px;margin-bottom:14px;letter-spacing:0.2px;}
+  h2.rep-title{font-size:21px;font-weight:700;color:#0D2B4E;border-left:5px solid #1971C2;padding:2px 0 2px 12px;margin-bottom:14px;letter-spacing:0.2px;break-after:avoid;page-break-after:avoid;} /* D-14 (G5 c): a heading never left alone at a page foot */
+  .rep-nw1 td:nth-child(1),.rep-nw2 td:nth-child(2),.rep-nw3 td:nth-child(3),.rep-nw7 td:nth-child(7){white-space:nowrap;} /* D-14 (G5 a): the date columns never wrap */
   .rep-subhead{font-size:14px;font-weight:700;color:#0D2B4E;margin:14px 0 6px;border-left:3px solid #74C0FC;padding-left:9px;}
   .rep-vehicle-block{margin-bottom:12px;break-inside:avoid;}
   .rep-vehicle-name{font-size:13px;font-weight:700;margin-bottom:4px;color:#1A1A1A;}
@@ -15514,7 +15520,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   .rep-bars{margin-bottom:0;break-inside:avoid;}
   .rep-bar-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
   .rep-bar-row:last-child{margin-bottom:0;}
-  .rep-bar-plate{width:115px;flex-shrink:0;font-size:13px;font-weight:700;white-space:nowrap;}
+  .rep-bar-plate{width:170px;flex-shrink:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} /* D-14 (G5 b): vehicleLabel — "801 (NB11BBGP)" fits; a long name ends in … (full name in its title) */
   .rep-bar-track{flex:1;height:18px;background:#EEF1F5;border-radius:3px;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rep-bar-fill{display:block;height:100%;border-radius:3px 0 0 3px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rep-bar-amt{width:195px;flex-shrink:0;text-align:left;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
