@@ -1,4 +1,4 @@
-const CACHE = 'fleetdesk-v96';
+const CACHE = 'fleetdesk-v97';
 const PRECACHE = [
   '/fleet-tracker/',
   '/fleet-tracker/index.html',
@@ -11,18 +11,20 @@ const PRECACHE = [
   '/fleet-tracker/xlsx.full.min.js',
   '/fleet-tracker/pdf-lib.min.js',
   '/fleet-tracker/manifest.json',
-  '/fleet-tracker/hero.jpg',
   '/fleet-tracker/savika-hero.jpg',
   '/fleet-tracker/demo-hero.jpg',
   '/fleet-tracker/fonts/plus-jakarta-sans-latin-500-normal.woff2',
   '/fleet-tracker/fonts/plus-jakarta-sans-latin-600-normal.woff2',
   '/fleet-tracker/fonts/plus-jakarta-sans-latin-700-normal.woff2',
   '/fleet-tracker/fonts/plus-jakarta-sans-latin-800-normal.woff2',
-  '/fleet-tracker/fleetdesk-icon-final.svg',
-  '/fleet-tracker/fleetdesk-icon-final-32.png',
-  '/fleet-tracker/fleetdesk-icon-final-180.png',
-  '/fleet-tracker/fleetdesk-icon-final-192.png',
-  '/fleet-tracker/fleetdesk-icon-final-512.png'
+  '/fleet-tracker/fleetrix-icon-32.png',
+  '/fleet-tracker/fleetrix-icon-180.png',
+  '/fleet-tracker/fleetrix-icon-192.png',
+  '/fleet-tracker/fleetrix-icon-512.png',
+  '/fleet-tracker/fleetrix-icon-maskable-192.png',
+  '/fleet-tracker/fleetrix-icon-maskable-512.png',
+  '/fleet-tracker/fleetrix-cube-white.png',
+  '/fleet-tracker/fleetrix-cube-navy.png'
 ];
 
 self.addEventListener('install', e => {
