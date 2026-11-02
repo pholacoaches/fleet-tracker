@@ -55,11 +55,10 @@
   --green-border: #B2F2BB;
   /* icon-pass C block 2: flag-alert odometer highlight */
   --gold: #FFD700;
-  /* Soft blue strip colours: their last users (period strip, sub-tab bars)
-     went in D-1; kept for the D-14 sweep. */
+  /* Soft blue strip colours: still used by the Overview's supplier colours and
+     the Fuel checks panels (D-14: --strip-text, unused since D-1, removed). */
   --strip-bg: #DCEBFA;
   --strip-border: #B2D0F0;
-  --strip-text: #1F4F7E;
   --shadow: 0 1px 2px rgba(15,37,64,0.06);
   --shadow-lg: 0 2px 4px rgba(15,37,64,0.06), 0 14px 32px rgba(15,37,64,0.14);
   --radius: 16px;
@@ -168,7 +167,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .band-title { font-size:38px; font-weight:800; letter-spacing:-0.02em; color:#fff; line-height:1.1; }
 .band-period { font-size:26px; font-weight:700; color:#A9C8EE; }
 .band-line { font-size:15px; font-weight:600; color:#C6D6EA; min-height:18px; }
-.band-controls { display:flex; align-items:center; gap:10px; flex-shrink:1; min-width:0; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; } /* D-5c: may shrink, so its buttons wrap inside the band — with flex-shrink:0 the ⋯ sat outside the band (clipped) at 601–1100 px */
+.band-controls { display:flex; align-items:center; gap:10px; flex-shrink:1; min-width:0; flex-wrap:wrap; justify-content:flex-end; margin-left:auto; } /* D-5c: may shrink, so its buttons wrap inside the band — with flex-shrink:0 the ⋯ sat outside the band (clipped) on narrow screens */
 /* D-13a (C7): the controls fill from the ⋯ backwards — order 1 … 5 = ⋯, picker, switch, Edit vehicle,
    the page's buttons; row-reverse draws them right to left, so they read left to right as before — and
    the first row is the bottom one (wrap-reverse): the ⋯ never drops to a row of its own, it keeps the
@@ -345,54 +344,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
    .sv-phone rounded to the rand, "R468 140" (phone). The 600px rule swaps them. */
 .sv-phone { display: none; }
 
-/* TOP VEHICLES */
-.top-vehicles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
-@media (max-width: 860px) { .top-vehicles { grid-template-columns: 1fr; } }
-.top-vehicle-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow);
-  position: relative; overflow: hidden;
-}
-.top-vehicle-card::before { content: ''; position: absolute; top: 0; left: 0; bottom: 0; width: 4px; }
-.top-vehicle-card.rank-1::before { background: #1C6EA4; }
-.top-vehicle-card.rank-2::before { background: #5BA3D0; }
-.top-vehicle-card.rank-3::before { background: #74B8E0; }
-.top-rank { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text3); font-weight: 600; margin-bottom: 6px; }
-/* icon-pass: numbered rank badge replaces the medal emoji */
-.rank-badge { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:50%; background:var(--surface2); color:var(--text2); font-size:11px; font-weight:700; letter-spacing:0; margin-right:6px; vertical-align:middle; }
-.rank-1 .rank-badge { background:var(--accent); color:#fff; }
-.top-badge .icon { width:11px; height:11px; margin-right:3px; vertical-align:-1px; }
-.top-plate { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
-.top-amount { font-size: 22px; font-weight: 700; color: var(--accent); }
-.top-meta { font-size: 11px; color: var(--text3); margin-top: 4px; }
-.top-badge { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 20px; font-weight: 600; margin-top: 6px; }
-.top-badge.high { background: var(--red-light); color: var(--red); }
-.top-badge.ok { background: var(--green-light); color: var(--green); }
-
-/* CHARTS */
-.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
-@media (max-width: 800px) { .charts-row { grid-template-columns: 1fr; } }
-.chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
-.chart-title { font-size: 11px; font-weight: 700; color: var(--text2); margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.8px; }
-/* icon-pass: chart-title icons and the lead icon on inline notes */
-.chart-title .icon, .compare-title .icon { width:13px; height:13px; margin-right:5px; vertical-align:-2px; }
+/* icon-pass: the lead icon on inline notes (D-14: the dead top-vehicles / charts / trend rules removed) */
 .icon-lead { width:13px; height:13px; margin-right:5px; vertical-align:-2px; }
-.bar-chart { display: flex; flex-direction: column; gap: 9px; }
-.bar-chart-toggle { margin-top: 10px; text-align: center; }
-.bar-chart-toggle button { font-size: 11px; font-weight: 700; color: var(--accent); background: none; border: 1.5px solid var(--accent); border-radius: var(--radius-sm); padding: 4px 14px; cursor: pointer; font-family: var(--font); transition: background 0.15s, color 0.15s; }
-.bar-chart-toggle button:hover { background: var(--accent); color: #fff; }
-.bar-row { display: flex; align-items: center; gap: 10px; }
-.bar-label { font-size: 10px; color: var(--text2); min-width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar-track { flex: 1; background: var(--surface2); border-radius: 3px; height: 18px; overflow: hidden; }
-.bar-fill { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
-.bar-fill.blue { background: var(--accent); }
-.bar-fill.green { background: var(--green); }
-.bar-fill.amber { background: var(--amber); }
-.bar-fill.red { background: var(--red); }
-.bar-val { font-variant-numeric: tabular-nums; font-size: 10px; color: var(--text2); min-width: 72px; text-align: right; }
-.trend-chart { position: relative; height: 130px; }
-.trend-svg { width: 100%; height: 100%; }
-.no-trend { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text3); font-size: 12px; font-style: italic; }
 
 /* SECTION HEADER */
 .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
@@ -419,9 +372,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 /* icon-pass B: no mono on plates/numbers; tabular-nums keeps the columns straight */
 .vtd-plate { font-weight: 700; letter-spacing: 0.5px; }
 .vtd-num { text-align: right; font-variant-numeric: tabular-nums; }
-.vtd-flag .icon { width: 13px; height: 13px; vertical-align: -2px; }
-.vtd-flag .status-dot { margin-right: 0; }
-.vtd-flag { text-align: center; }
 
 /* COLLAPSIBLE VEHICLE CARD */
 @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -545,13 +495,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .history-period { font-weight: 700; font-size: 13px; margin-bottom: 3px; }
 .history-meta { font-size: 11px; color: var(--text3); }
 .history-amount { font-size: 16px; font-weight: 700; margin-top: 8px; color: var(--accent); }
-
-/* COMPARISON */
-.compare-section { margin-top: 36px; }
-.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
-@media (max-width: 700px) { .compare-grid { grid-template-columns: 1fr; } }
-.compare-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); }
-.compare-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text3); margin-bottom: 12px; }
 
 /* EXPORT */
 .export-bar {
@@ -1144,10 +1087,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .band-back { background:none; border:none; padding:0; font-family:var(--font); font-size:14px; font-weight:700; color:#A9C8EE; cursor:pointer; }
 .band-back:hover { color:#fff; }
 #cpkListsLink .nc-line { margin:0 0 14px; }
-.cpk-lists { margin-top:20px; }
-.cpk-lists .pa-h { margin-top:18px; }
-.cpk-lists .pa-h:first-child { margin-top:0; }
-.cpk-lists .vehicles-table-wrap { margin-top:6px; }
 .cpk-gap { display:inline-flex; align-items:center; gap:6px; margin:14px 0 0; padding:6px 12px; border-radius:8px; border:1.5px solid var(--border); background:var(--surface2); font-family:var(--font); font-size:12px; font-weight:700; color:var(--text2); cursor:pointer; max-width:100%; overflow-wrap:anywhere; text-align:left; }
 /* CPK fuel fix B6 (6-10) Load bus list (owner) */
 .bl-drop { display:block; border:2px dashed var(--border); border-radius:10px; padding:14px; text-align:center; font-size:13px; color:var(--text2); background:var(--surface2); cursor:pointer; margin-top:10px; }
@@ -1462,27 +1401,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .tb-am-item:disabled:hover { background:none; }
 .veh-bulk-back { margin-bottom:10px; }
 .veh-print-head { display:none; } /* D-5d: print only (body.print-veh) */
-.disc-summary-strip { display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; }
-.disc-summary-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:14px 20px; box-shadow:var(--shadow); flex:1; min-width:140px; position:relative; overflow:hidden; }
-.disc-summary-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; background:var(--accent); }
-.disc-summary-card.ds-red::before { background:var(--red); }
-.disc-summary-card.ds-amber::before { background:#F59F00; }
-.disc-summary-card.ds-orange::before { background:#D9480F; }
-.disc-summary-card.ds-orange .disc-summary-val { color:#D9480F; }
-.disc-summary-card.ds-green::before { background:var(--green); }
-.disc-summary-label { font-size:10px; text-transform:uppercase; letter-spacing:1px; color:var(--text3); font-weight:700; margin-bottom:6px; }
-.disc-summary-val { font-family:var(--font-mono); font-size:26px; font-weight:700; color:var(--accent); }
-.disc-summary-card.ds-red .disc-summary-val { color:var(--red); }
-.disc-summary-card.ds-amber .disc-summary-val { color:var(--amber); }
-.disc-summary-card.ds-green .disc-summary-val { color:var(--green); }
-/* Disc-only additions (disc-visual-polish): the "All valid" box counts VEHICLES
-   (same rule as the collapsed rows) and scrolls to their list. The shared
-   summary-card rules above are untouched — the Maintenance tab uses them too. */
-.disc-summary-card.ds-link { cursor:pointer; transition:border-color 0.15s, box-shadow 0.15s; }
-.disc-summary-card.ds-link:hover { border-color:var(--green); box-shadow:var(--shadow-lg); }
-.disc-summary-card.ds-link:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.disc-summary-sub { font-size:10px; color:var(--text3); margin-top:2px; }
-.ds-link-arrow { width:16px; height:16px; margin-left:6px; color:var(--text3); vertical-align:middle; }
 .discs-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px,1fr)); gap:14px; }
 .disc-card { background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; animation:fadeUp 0.35s ease both; }
 .disc-card.dc-red { border-left-color:var(--red); }
@@ -1516,18 +1434,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .disc-card.dc-archived { border-left-color:var(--border2); background:var(--surface2); }
 .disc-card.dc-archived .disc-card-header, .disc-card.dc-archived .disc-card-body { opacity:0.6; }
 .dcb-archived { background:var(--border); color:var(--text2); }
-/* Collapsed "all valid" rows (disc-visual-polish, 2026-09-04): a vehicle whose
-   three items are all Valid / Not required renders as one slim full-width row
-   in a list BELOW the action cards. Click / Enter / Space expands it into the
-   normal card in place; the header then carries a Collapse chevron. */
-.disc-valid-list { grid-column:1 / -1; display:flex; flex-direction:column; gap:8px; }
-.disc-slim { display:flex; align-items:center; gap:10px; padding:9px 14px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); cursor:pointer; font-size:12px; animation:fadeUp 0.35s ease both; transition:border-color 0.15s; }
-.disc-slim:hover { border-color:var(--border2); }
-.disc-slim:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.disc-slim-tick { width:18px; height:18px; color:var(--green); }
-.disc-slim-plate { font-size:13px; font-weight:700; letter-spacing:0.5px; }
-.disc-slim-text { flex:1; color:var(--text2); }
-.disc-slim-chev { width:16px; height:16px; color:var(--text3); }
 .disc-collapse-btn { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; margin-left:8px; padding:0; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text3); cursor:pointer; transition:border-color 0.15s, color 0.15s; }
 .disc-collapse-btn:hover { border-color:var(--border2); color:var(--text); }
 .disc-collapse-btn .icon { width:16px; height:16px; }
@@ -1626,12 +1532,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .scan-preview img { max-width:95vw; max-height:95vh; border-radius:6px; }
 
 /* TYRES TAB */
-/* icon-pass B: plate chips (shared with Maintenance) drop mono like every other plate */
-.tyre-plate-chip { padding:8px 16px; border:1.5px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); font-family:var(--font); font-size:13px; font-weight:700; letter-spacing:0.5px; color:var(--text2); cursor:pointer; transition:all 0.15s; display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:172px; }
-.tyre-plate-chip:hover { border-color:var(--accent); color:var(--accent); }
-.tyre-plate-chip.active { background:var(--accent); border-color:var(--accent); color:#fff; }
-.tyre-chip-count { font-family:var(--font); font-size:10px; font-weight:700; background:var(--accent-light); color:var(--accent); border-radius:10px; padding:2px 8px; }
-.tyre-plate-chip.active .tyre-chip-count { background:rgba(255,255,255,0.25); color:#fff; }
 .tyres-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px,1fr)); gap:14px; margin-top:14px; }
 .tyre-card { background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; animation:fadeUp 0.35s ease both; }
 .tyre-card.tc-retread { border-left-color:var(--amber); }
@@ -1668,7 +1568,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .maint-flag-icon { flex-shrink:0; display:inline-flex; margin-top:1px; }
 .maint-flag-icon .icon { width:16px; height:16px; }
 .maint-flag strong { font-weight:700; }
-.maint-flags-title { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:var(--red); margin-bottom:8px; }
 .maint-timeline { display:flex; flex-direction:column; gap:12px; margin-top:14px; }
 .maint-job { background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; animation:fadeUp 0.3s ease both; }
 .maint-job.mj-open { border-left-color:var(--amber); }
@@ -1707,30 +1606,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 @media (max-width:700px){ .mf-pl { display:block; margin-bottom:2px; font-size:9px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text3); font-weight:700; } }
 
 /* DRIVERS TAB */
-.drivers-table-wrap { overflow-x:auto; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); margin-top:14px; }
-.drivers-table { width:100%; border-collapse:collapse; font-family:var(--font); }
-.drivers-table th { padding:10px 14px; font-size:10px; text-transform:uppercase; letter-spacing:0.8px; color:var(--text3); font-weight:700; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap; }
-.drivers-table td { padding:10px 14px; font-size:12px; border-bottom:1px solid var(--border); vertical-align:middle; }
-.drivers-table tr:last-child td { border-bottom:none; }
-.drivers-table tr:hover td { background:var(--accent-light); }
-.driver-row-inactive td { opacity:0.45; }
-.driver-row-inactive td:hover, .drivers-table tr.driver-row-inactive:hover td { background:var(--surface2); }
-.drv-code { font-weight:700; font-size:12px; letter-spacing:0.5px; color:var(--accent); white-space:nowrap; }
-.drv-badge { display:inline-block; font-size:10px; font-weight:700; letter-spacing:0.3px; padding:3px 10px; border-radius:20px; white-space:nowrap; }
-.drv-badge.on { background:var(--green-light); color:var(--green); }
-.drv-badge.off { background:var(--surface2); color:var(--text3); }
-.drv-link { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
-.drv-link code { font-family:var(--font-mono); font-size:11px; color:var(--text2); background:var(--surface2); padding:2px 7px; border-radius:4px; }
-.drv-copy-btn { border:1.5px solid var(--border2); background:var(--surface); border-radius:var(--radius-sm); padding:3px 8px; font-size:12px; cursor:pointer; font-family:var(--font); transition:all 0.15s; }
-.drv-copy-btn:hover { border-color:var(--accent); background:var(--accent-light); }
-/* icon-pass B: sprite icons inside the row buttons and the watchdog banner */
-.drv-copy-btn { display:inline-flex; align-items:center; justify-content:center; color:var(--text2); }
-.drv-copy-btn .icon { width:13px; height:13px; }
-.drv-action-btn .icon { width:12px; height:12px; margin-right:3px; vertical-align:-2px; }
-.drv-watchdog-toggle .icon { width:12px; height:12px; margin-right:3px; vertical-align:-2px; transition:transform 0.2s; }
-.drv-wa-link .icon { width:13px; height:13px; margin-right:3px; vertical-align:-2px; }
-.drv-action-btn { border:1.5px solid var(--border2); background:var(--surface); color:var(--text2); border-radius:var(--radius-sm); padding:4px 10px; font-size:11px; font-weight:700; cursor:pointer; font-family:var(--font); transition:all 0.15s; white-space:nowrap; }
-.drv-action-btn:hover { border-color:var(--accent); color:var(--accent); background:var(--accent-light); }
 .drv-exp-red { color:var(--red); font-weight:700; }
 .drv-exp-amber { color:var(--amber); font-weight:700; }
 .drv-exp-blank { color:var(--text3); }
@@ -1757,7 +1632,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
    where the table fits (measured) each driver is a two-line row — line 1 name · Last reading sent · ⋯, line 2
    licence · PrDP (owner: + phone · code), each with its small label; nothing scrolls sideways */
 .drv-table td:not(.drv-c-name) { white-space:nowrap; }
-#drvSeg { flex-wrap:wrap; } /* the pills wrap when the sheet is narrow (601 px: the side menu still shown) */
+#drvSeg { flex-wrap:wrap; } /* the pills wrap when the sheet is narrow (≤ 600 px they share one row instead — D-13d) */
 @media (max-width:1199px) { /* measured: the owner's 7-column table fits from 1200 (a name on at most 2 lines) */
   .drv-table, .drv-table tbody { display:block; width:100%; }
   .drv-table thead { display:none; }
@@ -1779,30 +1654,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 }
 
 /* REPORTS TAB */
-.rep-type-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px; }
-@media (max-width:640px){ .rep-type-row { grid-template-columns:1fr; } }
-.rep-type-card { background:var(--surface); border:2px solid var(--border); border-radius:var(--radius); padding:18px 20px; cursor:pointer; transition:all 0.15s; box-shadow:var(--shadow); }
-.rep-type-card:hover { border-color:var(--accent); }
-.rep-type-card.active { border-color:var(--accent); background:var(--accent-light); }
-.rep-type-title { font-size:15px; font-weight:700; color:var(--text); display:flex; align-items:center; gap:8px; }
-.rep-type-desc { font-size:12px; color:var(--text3); margin-top:5px; line-height:1.5; }
-.rep-panel { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px; margin-bottom:18px; }
-.rep-field { margin-bottom:16px; }
-.rep-field > label { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.8px; color:var(--text2); display:block; margin-bottom:7px; }
-.rep-field select { width:100%; max-width:340px; padding:9px 12px; border:1.5px solid var(--border2); border-radius:var(--radius-sm); font-family:var(--font); font-size:13px; color:var(--text); background:var(--surface); outline:none; }
-.rep-field select:focus { border-color:var(--accent); }
-.rep-checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; }
-.rep-check { display:flex; align-items:center; gap:10px; padding:11px 14px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); cursor:pointer; transition:all 0.15s; font-size:13px; color:var(--text2); font-weight:600; }
-.rep-check:hover { border-color:var(--accent); }
-.rep-check input { width:16px; height:16px; accent-color:var(--accent); cursor:pointer; flex-shrink:0; }
-.rep-check.on { border-color:var(--accent); background:var(--accent-light); color:var(--accent); }
-.rep-generate { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-.rep-generate-btn { padding:12px 28px; background:var(--accent); color:#fff; border:none; border-radius:var(--radius-sm); font-family:var(--font); font-size:14px; font-weight:700; cursor:pointer; transition:background 0.15s; display:inline-flex; align-items:center; gap:8px; }
-.rep-generate-btn:hover { background:var(--accent2); }
-/* icon-pass: Generate button is not a .btn, so it sizes its own icon */
-.rep-generate-btn { display:inline-flex; align-items:center; gap:8px; }
-.rep-generate-btn .icon { width:15px; height:15px; }
-.rep-hint { font-size:12px; color:var(--text3); }
 /* D-11a (board TabRep2): doorway tiles (real buttons; blue ring + "✓ Selected" on the chosen one; Per-driver faded),
    the "Set up the report" panel (two pickers, the ticks in two columns, Preview / Create PDF under a thin line) */
 .rep-doors { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
@@ -1869,7 +1720,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .backup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); margin-bottom:8px; }
 .backup-meta { min-width:0; }
 .backup-date { font-size:13px; font-weight:700; color:var(--text); }
-.backup-name { font-size:11px; color:var(--text3); margin-top:2px; word-break:break-all; }
 .backup-dl { flex-shrink:0; }
 .backups-empty { font-size:13px; color:var(--text3); padding:6px 0; }
 
@@ -1917,8 +1767,8 @@ input[type=file] { display: none; }
   .band-period { font-size:16px; }
   .band-line { font-size:12px; }
   .band-controls { justify-content:flex-end; margin-left:0; } /* D-5c: the desktop margin-left:auto would push them right in this column; D-13a: flex-end = the left edge, as the controls run row-reverse */
-  /* D-5b: the band clips what hangs below it (overflow:hidden for the photo) and on a phone
-     the ⋯ sits at its bottom-left — the menu opens upward and to the right, inside the band */
+  /* D-5b: on a phone the ⋯ sits at the band's bottom-left — the menu opens upward and to the right
+     (D-14: the band no longer clips — overflow:visible since D-5c) */
   .band-more-menu { top:auto; bottom:48px; right:auto; left:0; }
   .band-veh-edit .fc-menu { position:absolute; left:0; right:auto; width:auto; min-width:240px; max-width:calc(100vw - 32px); box-shadow:var(--shadow-lg); margin-top:0; } /* on a phone the button sits at the left: the menu opens to the right (D-13a: moved with the band, up to 900 px) */
   .notif-panel { top:120px; max-height:min(500px, calc(100vh - 130px)); } /* D-13d: under the two-row phone top bar (≈112 px with the 44 px search box; was 62, over the search row) — 8 px gap as on a computer (72 under 64) */
@@ -1929,7 +1779,6 @@ input[type=file] { display: none; }
 @media (max-width: 600px) {
   .main { padding: 16px 12px; }
   .vehicles-grid { grid-template-columns: 1fr; }
-  .top-vehicles { grid-template-columns: 1fr; }
   /* The period switch stays off phones for now (D-1; D-13). */
   .period-switch { display:none; }
   /* D-3a: Cost per km keeps its switch on a phone — the two live pills only */
@@ -1945,8 +1794,7 @@ input[type=file] { display: none; }
   .fc-tile-v { font-size:20px; }
   .fc-tiles:not(.up-tiles) .fc-tile-v { font-size:min(20px,18cqi); } /* D-8b: the phone forms are shorter (rounded, no cents) — 18% keeps 20px on today's phones */
   #ovTiles .fc-tile-s:not(.ov-one), #perfTiles .fc-tile-s:not(.ov-one), #maintTiles .fc-tile-s:not(.ov-one) { display:none; } /* D-10c: + Maintenance */ /* D-4b: an Overview tile = label · number · ONE line (status, else the first row); D-8b: Performance the same */
-  /* D-4c: one column on a phone, same order; a Highest cost per km row = rank · vehicle · rate, the bar under it */
-  .ov-row-a, .ov-row-b, .ov-row-c { grid-template-columns:minmax(0,1fr); }
+  /* D-4c: a Highest cost per km row = rank · vehicle · rate, the bar under it (one column on a phone: the ≤ 894 px query above — D-14) */
   /* D-4d: the 6-month chart on a phone: narrower bars, the label in two lines (month / value) */
   .ov-c6-groups { column-gap:4px; }
   .ov-c6-axis { min-width:38px; }
@@ -2045,23 +1893,9 @@ input[type=file] { display: none; }
   .sv-desk { display:none; }
   .sv-phone { display:inline; }
 
-  /* Disc Renewal slim rows: the text column had ~146px for "All valid ·
-     Licence Disc due in 175 days", so long labels wrapped and short ones did
-     not. On phones every row is two lines by design: tick, plate, chevron on
-     the first; the status text full-width on the second, aligned under the
-     plate (tick 18px + gap 10px). Text itself unchanged. */
-  .disc-slim { flex-wrap:wrap; row-gap:4px; }
-  .disc-slim-plate { flex:1; }
-  .disc-slim-text { flex:0 0 100%; order:2; padding-left:28px; }
   /* Disc card grid has a 320px minimum column, which overflows a 320px
      screen (288px of room). One column on phones, like .vehicles-grid. */
   .discs-grid { grid-template-columns:1fr; }
-
-  /* Drivers table: the browser squeezed the Name and Phone columns until
-     "Alphas Hadebe" and "082 123 4567" broke across lines. Keep each on one
-     line; the table gets a little wider and scrolls inside its wrapper,
-     which is the intended behaviour for wide tables. */
-  .drivers-table td:nth-child(1), .drivers-table td:nth-child(2) { white-space:nowrap; }
 
   /* Bell panel: fixed 360px wide and 20px from the right edge, so on a
      360px phone its left 20px sat off-screen. Screen width minus 20px,
@@ -2069,7 +1903,7 @@ input[type=file] { display: none; }
   .notif-panel { width:calc(100vw - 20px); right:10px; }
 }
 @media print {
-  .side-menu, .topbar, .band, .toolbar, .export-bar, .history-section, .compare-section { display: none !important; }
+  .side-menu, .topbar, .band, .toolbar, .export-bar, .history-section { display: none !important; } /* D-14: .compare-section (dead) removed */
   .tab-panel { display: block !important; }
   .sub-panel { display: block !important; }
   /* D-5c: band ⋯ → Print on Vehicles (vehPrint): the Vehicles list only, full
@@ -2661,11 +2495,6 @@ let TENANT=null; // {id, display_name, tagline, logo_url, hero_image_url, accent
 let PROFILE={role:'viewer',full_name:'',loaded:false};
 
 function nsKey(base){return TENANT?base+':'+TENANT.id:base;}
-
-function hexToRgb(h){return[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];}
-function rgbToHex(r,g,b){return'#'+[r,g,b].map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0').toUpperCase()).join('');}
-function shadeHex(h,f){const[r,g,b]=hexToRgb(h);return rgbToHex(r*(1+f),g*(1+f),b*(1+f));} // f<0 darkens
-function tintHex(h,f){const[r,g,b]=hexToRgb(h);return rgbToHex(r+(255-r)*f,g+(255-g)*f,b+(255-b)*f);}
 
 // Returns 'ok', 'removed' (the DB clearly says this person is no longer on
 // any team — see profileGone) or 'fail' (no tenant known: offline with no
@@ -4835,8 +4664,8 @@ function cpkMarkFuelMissing(list){
   return list;
 }
 // The text shown instead of a rate, or null when the rate is usable.
-function cpkNoRate(c){return c.lowData?'Too few readings':c.fuelMissing?'Fuel missing?':null; /* D-13c (I, Greg's go): the words at the source (was 'Low data'; the callers' old .replace calls now do nothing — D-14) */}
-// plate -> 'Low data' / 'Fuel missing?' / null for one report's vehicles
+function cpkNoRate(c){return c.lowData?'Too few readings':c.fuelMissing?'Fuel missing?':null; /* D-13c (I, Greg's go): the words at the source (was 'Low data'; D-14 removed the callers' old .replace calls) */}
+// plate -> 'Too few readings' / 'Fuel missing?' / null for one report's vehicles
 // (one view), marked against that report's whole fleet.
 function cpkNoRateByPlate(vehicles){
   const fuel=(vehicles||[]).filter(v=>!v.readingsOnly);
@@ -4845,7 +4674,7 @@ function cpkNoRateByPlate(vehicles){
   fuel.forEach((v,i)=>m.set(v.plate,cpkNoRate(calcs[i])));
   return m;
 }
-// "(16 low data, 2 fuel missing?)" for the "based on" lines.
+// "(16 too few readings, 2 fuel missing?)" for the "based on" lines.
 function cpkLeftOutNote(list){
   const low=list.filter(c=>c.lowData).length,miss=list.filter(c=>c.fuelMissing).length;
   const p=[low?low+' too few readings':'',miss?miss+' fuel missing?':''].filter(Boolean); // D-13c (I, Greg's go): was ' low data'
@@ -6679,7 +6508,6 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   const plates=[...new Set(vehicles.map(plateKey).filter(Boolean))].sort();
   // Each part on one line (a number never splits); the line wraps between parts.
   const fillLine=f=>f?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateRead||'no plate',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(x=>`<span class="up-nw">${e(x)}</span>`).join(' · '):'';
-  const how=preview.how==='text'?' (read from the PDF text)':preview.how==='AI'?' (read with AI)':'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
   const order={sheet:-1,gap:-0.5,plate:0,match:0,dup:0.5,odo:1,period:2,nokm:3};
@@ -7772,7 +7600,7 @@ async function ovDrvLoad(){
     renderOvComingUp();renderMenu();
   }catch(err){if(gen===_ovDrvGen)failed(err&&err.name||'network error');}
 }
-// Coming up's driver items: a licence / PrDP expired or within the drivers' 60 days (drvDue = driverExpiryCell's tests),
+// Coming up's driver items: a licence / PrDP expired or within the drivers' 60 days (drvDue = the Drivers page's red / orange tests),
 // by days (most overdue first), then name, licence before PrDP
 function ovDrvItems(){
   const items=[];
@@ -7921,7 +7749,7 @@ function filterVehicles(){
 }
 function toggleVehicleCard(btn){ btn.closest('.vc').classList.toggle('open'); }
 
-// Avg km/L text on cards / table rows: the CPK label ("Low data" / "Fuel
+// Avg km/L text on cards / table rows: the CPK label ("Too few readings" / "Fuel
 // missing?") when there is one, else the helper's km/L.
 function cardKmlText(v,noRate){return noRate||(v.avgKmPerLitre!=null?v.avgKmPerLitre:'—');}
 
@@ -8305,54 +8133,6 @@ function fillTagRow(id,tx,plate,cols=8){ // cols (D-6a): as fxRowsHtml
   if(_fx.tag!==id)return'';const s=fillStory(tx,plate);
   return s?`<tr class="fx-row fill-tag-row"><td colspan="${cols}">${escapeHtml(s.detail)}</td></tr>`:'';
 }
-const BAR_CHART_LIMIT=10;
-const _barState={};
-function renderBarChart(elId,sorted,_max,rowFn){ _barState[elId]={sorted,rowFn,expanded:false}; _drawBarChart(elId); }
-function toggleBarChart(elId){ if(!_barState[elId])return; _barState[elId].expanded=!_barState[elId].expanded; _drawBarChart(elId); }
-function _drawBarChart(elId){
-  const el=document.getElementById(elId); if(!el)return;
-  const{sorted,rowFn,expanded}=_barState[elId];
-  const total=sorted.length;
-  const visible=expanded?sorted:sorted.slice(0,BAR_CHART_LIMIT);
-  let html=visible.map(rowFn).join('');
-  if(total>BAR_CHART_LIMIT) html+=`<div class="bar-chart-toggle"><button onclick="toggleBarChart('${elId}')">${expanded?'Show less':'Show all '+total+' vehicles'}</button></div>`;
-  el.innerHTML=html;
-}
-
-// mobile-layout (2026-09-06): on a phone the fixed 600-unit drawing was scaled
-// down to ~290px, so its 8-unit date labels rendered at ~4px. At or below the
-// 600px phone breakpoint the chart is drawn at roughly the card's own width
-// (1 unit ≈ 1px) with 11-unit text, and date/value labels are thinned so
-// neighbours cannot collide — the latest date always keeps its label. The
-// desktop drawing is unchanged. Data and maths untouched; a rotation that
-// crosses the breakpoint redraws from the remembered points.
-const _trendArgs={};
-function _trendNarrow(){return window.innerWidth<=600;}
-let _trendLastNarrow=_trendNarrow();
-window.addEventListener('resize',()=>{
-  const n=_trendNarrow();if(n===_trendLastNarrow)return;_trendLastNarrow=n;
-  for(const id in _trendArgs){const a=_trendArgs[id];renderTrendChart(id,a.points,a.unit,a.color);}
-});
-function renderTrendChart(elId,points,unit,color){
-  const el=document.getElementById(elId);
-  if(points.length<2){el.innerHTML='<div class="no-trend">Upload more reports to see trends over time</div>';return;}
-  _trendArgs[elId]={points,unit,color};
-  const maxVal=Math.max(...points.map(p=>p.value));
-  const narrow=_trendNarrow();
-  const W=narrow?Math.max(280,window.innerWidth-70):600,H=110,padX=30,padY=20;
-  const fsDate=narrow?11:8,fsVal=narrow?11:9;
-  // Phone: a "Dec 2024" label is under ~70px, so label only every Nth point.
-  const every=narrow?Math.max(1,Math.ceil(72*(points.length-1)/(W-padX*2))):1;
-  const showLbl=i=>(points.length-1-i)%every===0;
-  const xStep=(W-padX*2)/(points.length-1);
-  const coords=points.map((p,i)=>({x:padX+i*xStep,y:H-padY-((p.value/maxVal)*(H-padY*2))}));
-  const pathD=coords.map((c,i)=>(i===0?`M ${c.x} ${c.y}`:`L ${c.x} ${c.y}`)).join(' ');
-  const areaD=`${pathD} L ${coords[coords.length-1].x} ${H-padY} L ${coords[0].x} ${H-padY} Z`;
-  const colors={blue:'#1971C2',green:'#2F9E44',amber:'#E67700'};
-  const col=colors[color]||colors.blue;
-  const dots=coords.map((c,i)=>`<circle cx="${c.x}" cy="${c.y}" r="4" fill="${col}" stroke="white" stroke-width="1.5"/>${showLbl(i)?`<text x="${c.x}" y="${H-5}" text-anchor="middle" font-size="${fsDate}" fill="#868E96">${escapeHtml(points[i].label)}</text><text x="${c.x}" y="${c.y-9}" text-anchor="middle" font-size="${fsVal}" fill="${col}" font-weight="700">${unit==='R'?'R'+Math.round(points[i].value/1000)+'k':points[i].value.toFixed(0)+' L'}</text>`:''}`).join('');
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" class="trend-svg" preserveAspectRatio="xMidYMid meet"><defs><linearGradient id="grad_${elId}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="0.12"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path d="${areaD}" fill="url(#grad_${elId})"/><path d="${pathD}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>`;
-}
 
 function renderHistory(){
   // B6 6-11: vehicle count from the display copy (one bus = one vehicle); the
@@ -8519,7 +8299,7 @@ async function restoreDeleted(table,id){
 
 function renderComparison(){
   const el=document.getElementById('compareContent');
-  if(!el)return; // D-8a: the two old cards (litres\u00A0L · vehicles, then ▲/▼ vs the previous UPLOAD with no\u00A0guard against R0) became one table.
+  if(!el)return; // D-8a: one comparison table (D-14, G2: comment reworded) — it replaced the two old cards (litres\u00A0L · vehicles, then ▲/▼ vs the previous UPLOAD with no\u00A0guard against R0).
   // D-8b (board TabPerf2): one table — the month shown · the calendar previous month · the same month a year
   // earlier · vs each of those two (by period, never the previous upload). A change = monthCompareRows' rule: "—"
   // when that month is not loaded or either value is missing / 0. Under it, ONLY when a vehicle came or went vs
@@ -8875,7 +8655,7 @@ async function renderCpkTab(fc,figs){
   const share=fuelSpend>0?(lists.card.amount/fuelSpend*100).toFixed(1)+'%':'\u2014';
   const tile=(label,value,subs)=>`<div class="fc-tile cpk-tile"><span class="fc-tile-l">${label}</span><span class="fc-tile-v cpk-num">${value}</span>${subs.map(s=>`<span class="fc-tile-s">${s}</span>`).join('')}</div>`;
   cardsEl.innerHTML=
-    tile('Fleet average (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014',month?cpkCompareRows(month,fleetAvg,f=>f.fleetAvg,cache):[(full=>`<span class="sv-desk">${full}</span><span class="sv-phone" title="${escAttr(full)}">based on ${known.length} of ${rows.length} vehicles</span>`)(`${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} \u00b7 based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc)).replace(/low data/g,'too few readings')}`)])+ /* D-13d (c-Q6): phones show only "based on N of M vehicles", the full line in its title */ /* D-3c: this page says "too few readings"; D-3d: Month = the two comparison rows */
+    tile('Fleet average (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'\u2014',month?cpkCompareRows(month,fleetAvg,f=>f.fleetAvg,cache):[(full=>`<span class="sv-desk">${full}</span><span class="sv-phone" title="${escAttr(full)}">based on ${known.length} of ${rows.length} vehicles</span>`)(`${scopeSub}, ${cpkCost==='all'?'all costs':'fuel only'} \u00b7 based on ${known.length} of ${rows.length} vehicles${cpkLeftOutNote(rows.map(r=>r.calc))}`)])+ /* D-13d (c-Q6): phones show only "based on N of M vehicles", the full line in its title */ /* D-3c: this page says "too few readings"; D-3d: Month = the two comparison rows */
     tile('Km counted',fleetKm>0?Math.round(fleetKm).toLocaleString('en-US'):'\u2014',month?cpkCompareRows(month,fleetKm,f=>f.fleetKm,cache):[`${scopeSub}, vehicles with known km`])+
     tile('Most expensive',costliest?'R'+costliest.rkm.toFixed(2)+'/km':'\u2014',costliest?[escapeHtml(vehicleLabel(costliest.plate)),...(above>0?[`Above average +${above}%`]:[])]:[])+
     `<button type="button" class="fc-tile" onclick="cpkScrollLists()" aria-label="Fuel without km \u2014 see which readings"><span class="fc-tile-l">Fuel without km</span><span class="fc-tile-v cpk-num">${fmtRand(lists.card.amount)}</span><span class="fc-tile-s">Fills ${lists.card.n}</span><span class="fc-tile-s">Share of fuel spend ${share}</span></button>`;
@@ -8902,7 +8682,7 @@ async function renderCpkTab(fc,figs){
   const pt=document.getElementById('cpkPanelTitle');
   if(pt)pt.innerHTML=`All vehicles${rows.length?` <span class="fc-chip fc-grey">${rows.length}</span>`:''}`;
   renderCpkListsLink(lists); // D-2: the lists live on the Fuel checks page; one line leads there
-  renderFuelChecks(cpkCost==='fuel'?fc:undefined); // D-3b: the same draw's counts when given and nothing was awaited; else it counts as before
+  if(!fc)renderFuelChecks(); // D-14 (G3): called from renderDashboard (fc given), the Fuel checks page was just drawn there with the same counts — drawn once, not twice
 }
 
 // \u2500\u2500 CPK LISTS (CPK fuel fix B7 7-4e) \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
@@ -9394,6 +9174,8 @@ async function renderBackupsList(){
         <button class="btn btn-outline backup-dl" style="font-size:11px;padding:6px 12px;" onclick="downloadBackupFromSupabase(${escAttr(JSON.stringify(o.path))})">${svgIcon('download')}Download</button>
       </div>`).join('');
   }catch(err){
+    // D-14 (G4): one trace for debugging — the status code and the error's name only (never its message, a file name, a path or a token)
+    console.warn('[FleetDesk] Cloud backups list failed',{status:+((/^HTTP (\d{3})$/.exec(String(err&&err.message||''))||[])[1])||null,name:String(err&&err.name||'Error')});
     el.innerHTML='<p class="backups-empty">Couldn\'t load backups.</p>';
   }
 }
@@ -10671,19 +10453,19 @@ async function clearDriverCheck(id){
 // ── LOAD BUS LIST (CPK fuel fix B6 6-10, Owner only) ────────────────────────
 // Pick a file -> readBusList: any fault refuses it (each named with its row)
 // BEFORE any plan -> planBusListLoad: kept / fleet no filled in / added
-// switched off / old plates remembered -> Load -> a second confirm -> just
+// archived / old plates remembered -> Load -> a second confirm -> just
 // before writing, the vehicle list and aliases are read again and planned
 // again; if that plan differs, nothing is written and the new plan is shown.
 // Writes, in steps, each reported (saved / not saved / not tried):
 //   1. fill EMPTY fleet numbers (one PATCH per vehicle, only while still empty)
-//   2. add the new vehicles switched off (one POST)
+//   2. add the new vehicles archived (one POST)
 //   3. remember the other plates as old-plate aliases (one POST)
 // A step that fails stops the rest. Pressing Load again re-reads and plans
 // again, so only what is still missing is written (the database's unique
 // plate / alias / fleet no rules refuse any second copy). Existing vehicles
-// are never changed except an empty fleet no. Switched-off vehicles (not
-// archived) can be switched ON here (vehicles.active) — one at a time, or
-// all with a confirm; switching off stays with Archive on Disc & Compliance.
+// are never changed except an empty fleet no. Archived vehicles (vehicles.active
+// off) can be restored here — one at a time, or all with a confirm; archiving
+// stays with Archive on the vehicle's page.
 let _bl={stage:'pick',file:'',sheet:'',list:null,plan:null,faults:[],notes:[],steps:[],changed:false,busy:false,err:'',archived:new Set(),allAsk:false,gen:0};
 async function openBusList(){
   if(!isOwner())return;
@@ -11885,8 +11667,8 @@ async function addPlateAliases(list){
   }catch(err){console.error('[FleetDesk] remember plates failed:',err);return fail();}
 }
 
-// B6 (6-6): the owner's "New vehicle" plates join the vehicle list SWITCHED
-// OFF (not in the driver app until the owner switches them on), before the
+// B6 (6-6): the owner's "New vehicle" plates join the vehicle list ARCHIVED
+// (not in the driver app until the owner restores them), before the
 // fills are saved. A fleet no another vehicle already has is left out.
 // false = nothing was added and the upload must stop (nothing saved).
 async function addNewVehicles(list){
@@ -12256,7 +12038,7 @@ function renderDiscView(){
 //              Overview tile's Archived), read-only.
 // A row opens the vehicle's page (D-6a; D-6c: the old box under the row, its
 // tabs and the hidden store of fuel blocks are gone).
-let _veh={seg:'all',loading:false,gen:0,land:null,landWait:false};
+let _veh={seg:'all',loading:false,gen:0}; // D-14: land / landWait (the dead landing path) removed
 let _compFailed=false; // the last compliance read did not replace complianceData (a failed read)
 const VEH_STATUS=[['all','All statuses',''],['overdue','Overdue','var(--red)'],['week','This week (7 days or less)','var(--red)'],['unknown','Not set','var(--text3)'],['book','Book now (30 days or less)','var(--amber)'],['soon','Expiring soon (45 days or less)','var(--amber)'],['not_required','Not required','var(--border2)'],['ok','Valid','var(--green)']];
 // A compliance read that can tell a failed read from an empty one, without
@@ -12283,7 +12065,7 @@ async function openVehiclesTab(){
   await Promise.all([vehReadCompliance(),fetchTyres()]);
   if(gen!==_veh.gen)return;
   _ovVehReady=true;_veh.loading=false;
-  if(_veh.land)vehApplyLand();else renderDiscView();
+  renderDiscView(); // D-14: the dead landing path (vehApplyLand / _veh.land, never set) removed
   updateDiscTabBadge();renderAlertBanner();renderBand();
 }
 // The vehicle's latest known odometer (vehicleOdoHistory: saved fills + approved
@@ -12338,7 +12120,7 @@ function vehRows(vk=vehKinds()){
     const worst=worstComplianceStatus(rec);
     let next=null;docs.forEach(d=>{if(d.exp&&d.s.status!=='not_required'&&(!next||d.exp<next.exp))next=d;});
     const tierDocs=docs.filter(d=>d.s.status===worst&&d.s.days!=null).sort((a,b)=>a.s.days-b.s.days);
-    const km=v?String(cardKmlText(v,noRate.get(v.plate))).replace('Low data','Too few readings'):'—';
+    const km=v?String(cardKmlText(v,noRate.get(v.plate))):'—'; // D-14: the no-op 'Low data' replace removed (the words come from the source since D-13c)
     return{key:k,kind,plate,compPlate,rec,v,docs,worst,next,
       days:tierDocs.length?tierDocs[0].s.days:null,
       fills:v?(v.transactions||[]).filter(t=>!t.driverSubmission).length:0,
@@ -12402,15 +12184,6 @@ function vehEditDetails(plate){
   vehCloseMenus();renderDiscView();
   toggleComplianceEdit(plate);
   document.getElementById('cef-'+plateDomId(plate))?.scrollIntoView({behavior:'smooth',block:'nearest'});
-}
-// D-6d: the old landing on an open fuel block (vehLandFromBlocks, #vehiclesGrid)
-// is removed — the jumps (goToVehicleCard, goToFill, fcOpenFill) open the
-// vehicle page themselves. Nothing sets _veh.land any more (reported).
-function vehApplyLand(){
-  const L=_veh.land;_veh.land=null;if(!L)return;
-  const r=vehRows().find(x=>x.key===L.key);
-  if(r){vehOpenPage(r.key,r.plate);return;} // D-6a: the vehicle's page
-  renderDiscView();
 }
 function renderDiscViewBody(){
   const list=document.getElementById('vehList'),foot=document.getElementById('vehFoot');
@@ -14411,21 +14184,6 @@ async function renderMaintTab(){
   renderMaintFlags();
 }
 
-function renderMaintPlateStrip(plates){
-  document.getElementById('maintPlateStrip').innerHTML=plates.map(p=>{
-    const count=maintJobs.filter(j=>samePlateCanon(j.plate,p)).length;
-    const hasFlag=maintFlags.some(f=>f.plate&&samePlateCanon(f.plate,p)&&f.severity==='red');
-    return`<button class="tyre-plate-chip ${p===selectedMaintPlate?'active':''}" onclick="selectMaintPlate(${escAttr(JSON.stringify(p))})">${hasFlag?'<span class="status-dot"></span>':''}${escapeHtml(p)}<span class="tyre-chip-count">${count}</span></button>`;
-  }).join('');
-}
-
-function selectMaintPlate(plate){
-  selectedMaintPlate=plate;
-  maintInvoiceFile=null;
-  renderMaintPlateStrip(getMaintPlates());
-  renderMaintVehiclePanel();
-}
-
 function renderMaintJobCard(j,i){
   const cat=MAINT_CATEGORIES[j.category]||MAINT_CATEGORIES.other;
   const parts=maintPartsByJob[j.id]||[];
@@ -14726,7 +14484,6 @@ async function markJobDone(id){
 async function deleteMaintJob(id){
   if(!guardWrite())return;
   const job=maintJobs.find(j=>j.id===id);
-  const label=job?`${job.plate} — ${(MAINT_CATEGORIES[job.category]||MAINT_CATEGORIES.other).label}, ${fmtDayMonYear(job.date_in)}`:'this job';
   if(!await maintDeleteAsk(job))return; // D-10b (Greg's go 31 Oct): the app's in-page ask instead of the browser's confirm()
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/maintenance_jobs?id=eq.${id}&deleted_at=is.null&select=id`,{
@@ -14839,13 +14596,13 @@ function drvBandLine(){
   const a=driversData.filter(d=>d.active).length,o=driversData.length-a;
   return`${a} active driver${a===1?'':'s'} · ${o} deactivated`;
 }
-// "Licence or PrDP due" — the same two tests as driverExpiryCell's red / orange (expired, or within 60 days)
+// "Licence or PrDP due" — the Drivers page's two tests, red / orange (expired, or within 60 days)
 function drvDue(dateStr){
   if(!dateStr)return false;
   const st=complianceStatus(dateStr);
   return st.status==='overdue'||(st.days!=null&&st.days<=60);
 }
-// A licence / PrDP cell in the board's words; the same thresholds as driverExpiryCell
+// A licence / PrDP cell in the board's words; the drivers' 60-day threshold (unchanged)
 function drvDateCell(dateStr){
   if(!dateStr)return'<span class="drv-exp-blank">Not set</span>';
   const st=complianceStatus(dateStr),txt=escapeHtml(fmtDayMonYear(dateStr));
@@ -14951,13 +14708,6 @@ async function fetchDriverCounts(){
   }catch(err){if(gen===_drvGen)failed(err&&err.name||'network error');}
 }
 
-// wa.me needs an international number: 082… → 2782…; keeps +27/27 as-is.
-function whatsappLink(phone){
-  const digits=String(phone||'').replace(/\D/g,'');
-  if(digits.length===10&&digits.startsWith('0'))return'https://wa.me/27'+digits.slice(1);
-  if(digits.length===11&&digits.startsWith('27'))return'https://wa.me/'+digits;
-  return null;
-}
 
 async function renderDriverWatchdog(){
   const wd=document.getElementById('driverWatchdog');
@@ -15063,19 +14813,6 @@ function renderDriverHistoryList(hasMore){
 function closeDriverHistory(){
   document.getElementById('driverHistoryModal').style.display='none';
   _dhCode=null;_dhRows=[];
-}
-
-function driverExpiryCell(dateStr){
-  if(!dateStr)return'<span class="drv-exp-blank">—</span>';
-  // Driver documents keep their own 60-day amber rule; only the past-expiry
-  // tier name follows the Stage 2 ladder ('overdue').
-  // icon-pass B: Disc display format ("26 Sep 2026", then "22 days left" or
-  // "3 days overdue"); st.chip is fmtDaysLeft(days). Threshold unchanged.
-  const st=complianceStatus(dateStr);
-  const txt=fmtDayMonYear(dateStr);
-  if(st.status==='overdue')return`<span class="drv-exp-red">${txt} · ${st.chip}</span>`;
-  if(st.days!=null&&st.days<=60)return`<span class="drv-exp-amber">${txt} · ${st.chip}</span>`;
-  return`<span>${txt}</span>`;
 }
 
 // personal_code = first 3 letters of the name (A–Z only, padded with X) + 8 random
@@ -15554,7 +15291,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       ['Total litres',fmtLitres(vLitres)],
       ['Number of fills',String(vFills)],
       ['Average km/L',vc.lowData?'Too few readings':vc.kml!=null?vc.kml.toFixed(2)+' km/L':'—'],
-      ['Cost / km',(cpkNoRate(vc)||'R'+vc.rkm.toFixed(2)).replace('Low data','Too few readings')], // D-11a (a, Greg's go): the words only
+      ['Cost / km',cpkNoRate(vc)||'R'+vc.rkm.toFixed(2)], // D-11a (a, Greg's go): the words only; D-14: the no-op replace removed (cpkNoRate says "Too few readings" itself)
       ['Average cost / litre',fmtRand(avgCPL)],
       ['Odometer range',vc.lowData?'—':vc.firstOdo.toLocaleString('en-US')+' → '+vc.lastOdo.toLocaleString('en-US')+' km'],
       ['Distance covered',vc.lowData?'—':vc.km.toLocaleString('en-US')+' km'],
@@ -15629,7 +15366,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       const c=repCpk[plate];
       // B6 6-11 (D4): plain text here (the table escapes every cell).
       const name=also[plate]?.size?`${plate} (also printed as ${[...also[plate]].join(', ')})`:plate;
-      return[name,(cpkNoRate(c)||'R'+c.rkm.toFixed(2)).replace('Low data','Too few readings'),c.lowData?'Too few readings':c.kml!=null?c.kml.toFixed(2)+' km/L':'—',vehicleLabel(plate)+name.slice(plate.length)];
+      return[name,cpkNoRate(c)||'R'+c.rkm.toFixed(2),c.lowData?'Too few readings':c.kml!=null?c.kml.toFixed(2)+' km/L':'—',vehicleLabel(plate)+name.slice(plate.length)];
     }).sort((a,b)=>a[0].localeCompare(b[0])).map(r=>[r[3],r[1],r[2]]); // D-13e (b): shown as vehicleLabel, still sorted by the plain name (the same order)
     // Two side-by-side columns when the vehicle list is long enough to be worth splitting
     const cpkHead=['Vehicle','Cost / km','Efficiency'];
