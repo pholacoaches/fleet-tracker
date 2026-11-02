@@ -310,11 +310,12 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .ma-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .ma-head .stat-label { margin-bottom: 0; }
 .ma-since { font-size: 11px; color: var(--text3); flex-basis: 100%; }
-.ma-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--text); }
+.ma-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--text); }
 .ma-row .icon { width: 15px; height: 15px; flex-shrink: 0; }
 .ma-name { font-weight: 600; min-width: 130px; }
 .ma-count { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 24px; }
-.ma-actors { flex: 1; color: var(--text2); min-width: 0; overflow-wrap: anywhere; }
+.ma-actors { flex: 1 1 160px; color: var(--text2); min-width: 0; overflow-wrap: anywhere; } /* D-13d: the row wraps — in a narrow card the names go to a line of their own with View (was one line: a letter per line under ~340 px) */
+.ma-actors:empty { display: none; } /* D-13d: a 0 row has no names — no empty second line when it wraps */
 .ma-row.ma-red .icon, .ma-row.ma-red .ma-count { color: var(--red); }
 .ma-row.ma-amber .icon, .ma-row.ma-amber .ma-count { color: var(--amber); }
 .ma-row.ma-zero { color: var(--text3); }
@@ -1001,6 +1002,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 @media (min-width:601px) { /* D-13b (A4): the grey line (litres · fills + the High spend chip) runs under the name AND the bar, so the chip stays on it — measured: the name column alone is 121 px at 1200 / 180 px at 1440, the line + chip needs 179 */
   .perf-top .ov-hi-v { display:contents; }
   .perf-top .ov-hi-v > .pa-sub { grid-column:2 / 4; grid-row:2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .perf-top .perf-name { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } /* D-13d: a long vehicle name on one line with … (the full name in its title; was up to 3 lines at 1200) */
 }
 .ov-hfill.perf-fill { background:var(--accent); }
 .perf-bars { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); column-gap:6px; padding-top:6px; }
@@ -1029,6 +1031,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .mj-date { white-space:nowrap; }
 .mj-job-t { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; color:var(--text); }
 .mj-job .badge { margin-top:3px; }
+.mj-sup { max-width:180px; } .mj-sup-t { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:break-word; } /* D-13d (A7): a long supplier name stops at two lines (the full name in its title and on the job card) */
 .mj-w-on { color:var(--amber); font-weight:800; white-space:nowrap; }
 .mj-w-off { color:var(--text3); font-weight:600; }
 .mj-foot { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:12px; flex-wrap:wrap; }
@@ -1054,7 +1057,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
   #maintJobsBody .mj-table { border:none; box-shadow:none; background:none; }
   #maintJobsBody .mj-table, #maintJobsBody .mj-table tbody { display:block; width:100%; }
   #maintJobsBody .mj-table thead { display:none; }
-  #maintJobsBody tr.mj-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; grid-template-areas:"date veh cost" "job sup war"; column-gap:10px; row-gap:4px; padding:10px 6px; border-bottom:1px solid #EEF2F7; }
+  #maintJobsBody tr.mj-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) 8em; grid-template-areas:"date veh cost" "job sup war"; column-gap:10px; row-gap:4px; padding:10px 6px; border-bottom:1px solid #EEF2F7; } /* D-13d: the third column a fixed 8em (fits "Under warranty") so the vehicle and supplier columns line up row to row (was auto: each row its own width) */
   #maintJobsBody tr.mj-row td { display:block; padding:0; border:none; min-width:0; overflow-wrap:break-word; }
   #maintJobsBody tr.mj-row td:nth-child(1) { grid-area:date; }
   #maintJobsBody tr.mj-row td:nth-child(2) { grid-area:veh; font-weight:700; }
@@ -1763,8 +1766,9 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 }
 @media (max-width:600px) {
   .drv-search { width:100%; }
-  .drv-acts { flex:0 0 auto; } /* the phone rule makes every ⋯ menu an in-line block (Fuel checks); here it opens over the list, as the vehicle page's */
-  .drv-acts .fc-menu { position:absolute; top:40px; right:0; left:auto; width:auto; box-shadow:var(--shadow-lg); margin-top:0; }
+  .drv-acts { flex:0 0 auto; } /* its menu: the one row ⋯ rule (D-13d A8) */
+  #drvSeg { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); } /* D-13d: the tabs share one row in equal parts (at 360 / 390 "Deactivated · 1" wrapped to a row of its own) */
+  #drvSeg .view-btn { white-space:normal; justify-content:center; text-align:center; line-height:1.25; padding:6px 8px; } /* a long tab takes two lines inside its 44 px */
 }
 
 /* REPORTS TAB */
@@ -1910,7 +1914,8 @@ input[type=file] { display: none; }
      the ⋯ sits at its bottom-left — the menu opens upward and to the right, inside the band */
   .band-more-menu { top:auto; bottom:48px; right:auto; left:0; }
   .band-veh-edit .fc-menu { position:absolute; left:0; right:auto; width:auto; min-width:240px; max-width:calc(100vw - 32px); box-shadow:var(--shadow-lg); margin-top:0; } /* on a phone the button sits at the left: the menu opens to the right (D-13a: moved with the band, up to 900 px) */
-  .notif-panel { top:62px; }
+  .notif-panel { top:120px; max-height:min(500px, calc(100vh - 130px)); } /* D-13d: under the two-row phone top bar (≈112 px with the 44 px search box; was 62, over the search row) — 8 px gap as on a computer (72 under 64) */
+  .sub-panel, [id^="vc-"], #cpkLists { scroll-margin-top:124px; } /* D-13d: a deep-linked section lands below the two-row top bar (76 = the 64 px computer bar + 12) */
 }
 /* PHONE LAYOUT (mobile-layout, 2026-09-06). Everything in here is phone-only;
    desktop rules above are untouched. (D-13a: the frame rules moved to the 900 px block above.) */
@@ -1956,7 +1961,7 @@ input[type=file] { display: none; }
   .na-row .fc-chev { display:inline-block; flex-shrink:0; }
   .fc-acts, .fc-row > div:last-child:not(:first-child) { flex:0 0 100%; }
   .fc-acts { justify-content:flex-start; }
-  .fc-menu { position:static; width:100%; box-shadow:none; margin-top:6px; }
+  .fc-acts .fc-menu { position:absolute; top:48px; right:0; left:auto; width:auto; max-width:calc(100vw - 32px); box-shadow:var(--shadow-lg); margin-top:0; } /* D-13d (A8, Greg A): ONE rule — every row ⋯ menu drops down over the list (Fuel checks was an in-line block; Drivers and the licence rows had their own copies) */
   .nc-entries { margin-left:6px; padding-left:8px; }
   /* D-2c: a Done line on a phone = ONE row — ✓ | two short lines | › */
   .fc-done { grid-template-columns:32px minmax(0,1fr) auto 20px; grid-template-areas:"chip left left chev" "chip right day chev"; row-gap:2px; column-gap:10px; padding:10px 12px; }
@@ -2025,9 +2030,8 @@ input[type=file] { display: none; }
   #vpWarn .vc-note { flex-wrap:wrap; }
   #vpLic .comp-item-label { flex-basis:100%; }
   /* D-6d: the licence row's ⋯ stays on the row's line (the phone .fc-acts rule put it on a
-     line of its own); its menu drops down under it, as on a desktop */
+     line of its own); its menu drops down under it (the one row ⋯ rule, D-13d A8) */
   #vpLic .fc-acts { flex:0 0 auto; margin-left:auto; }
-  #vpLic .fc-menu { position:absolute; top:40px; right:0; left:auto; width:auto; box-shadow:var(--shadow-lg); margin-top:0; }
 
   /* Money totals show the rounded "R468 140" form on a phone (the Overview's
      Fuel spend tile, Performance, the vehicle blocks). */
@@ -2089,7 +2093,10 @@ body.role-write [data-role="readonly"] { display: none !important; }
   .ps-pill, .band-month, .band-act, .view-btn, .pa-btn, .btn, .up-mbtn, .up-btn, .def-save, .vsf-save, .rep-tick, .ov-hi-btn, .up-row-main, .fx-btn, .nc-line, select, #rdFilters button, #rdList button { min-height:44px; }
   .band-more, .mf-part-del, .vp-fills .fx-btn { min-width:44px; min-height:44px; }
   .fc-more { min-height:44px; } /* a row ⋯: taller, its width kept (the licence row keeps the ⋯ beside the chip at 601) */
+  input[type=text], input[type=number], input[type=date], input[type=email], input[type=password], input[type=search], input[type=tel], input:not([type]), textarea { min-height:44px; } /* D-13d: every form field 44 px tall (min-height: text stays centred) */
+  .tb-search { height:44px; } .tb-search input { min-height:0; } /* D-13d: the top search box 44 px (was 38); its borderless input fills it (after the field rule, same weight) */
   .fc-more + .fc-menu, #vpLic .fc-more + .fc-menu { top:48px; } /* its menu opens under the 44 px ⋯ (was 40 under 36) */
+  .veh-status-menu { top:48px; } /* D-13d: under the 44 px "All statuses" button (top 40 overlapped it by 4 px; on phones it now drops down too — A8) */
   .history-del { width:44px; height:44px; top:-6px; right:-6px; } /* the same centre as the 22 px button it was */
   .cpk-why, .band-back, .cpk-open-b, .drv-name { padding-top:16px; padding-bottom:16px; margin-top:-16px; margin-bottom:-16px; }
   .rep-made-more { padding-top:16px; padding-bottom:16px; margin-top:-6px; margin-bottom:-16px; } /* its 10 px top margin kept: −16 + 10 */
@@ -2255,7 +2262,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
   </nav>
   <div class="frame-main">
     <header class="topbar">
-      <button type="button" class="tb-icon tb-menu" onclick="openDrawer()" aria-label="Open menu"><svg class="icon" aria-hidden="true"><use href="#icon-menu-2"/></svg></button>
+      <button type="button" class="tb-icon tb-menu" onclick="openDrawer()" aria-label="Open menu" aria-haspopup="true" aria-expanded="false" aria-controls="sideMenu"><svg class="icon" aria-hidden="true"><use href="#icon-menu-2"/></svg></button>
       <div class="tb-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-navy.png" alt="" width="233" height="256"><span>FLEETRIX</span></div>
       <!-- Keeps the id searchInput: filterVehicles reads it, goToFill clears it -->
       <label class="tb-search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input type="text" id="searchInput" placeholder="Search plates and fleet numbers" aria-label="Search plates and fleet numbers" oninput="topSearch()" autocomplete="off"></label>
@@ -2295,7 +2302,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <div class="veh-edit-wrap band-veh-edit hidden" id="bandVehEdit" data-role="write"></div>
           <div class="period-switch hidden" id="periodSwitch"></div>
           <select id="monthPicker" class="band-month hidden" aria-label="Month" onchange="switchReport(+this.value)"></select>
-          <div class="band-more-wrap"><button type="button" class="band-more" onclick="toggleBandMenu()" aria-label="More">⋯</button>
+          <div class="band-more-wrap"><button type="button" class="band-more" onclick="toggleBandMenu()" aria-label="More" aria-haspopup="true" aria-expanded="false" aria-controls="bandMoreMenu">⋯</button>
             <div class="band-more-menu" id="bandMoreMenu"><button type="button" class="tb-am-item hidden" id="bandBulk" data-role="write" onclick="toggleBandMenu();setDiscBulk(true)"><svg class="icon" aria-hidden="true"><use href="#icon-calendar"/></svg>Edit all dates</button><button type="button" class="tb-am-item" onclick="toggleBandMenu();exportCSV()"><svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>Export CSV</button><button type="button" class="tb-am-item hidden" id="bandPrint" onclick="toggleBandMenu();vehPrint()"><svg class="icon" aria-hidden="true"><use href="#icon-printer"/></svg>Print</button></div>
           </div>
         </div>
@@ -4006,15 +4013,16 @@ function renderFrameIdentity(){
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
   set('avatarBtn',ini);set('amName',name||email||'Unknown');set('amEmail',name?email:'');
 }
-function openDrawer(){document.getElementById('frame')?.classList.add('drawer-open');document.body.classList.add('drawer-lock');}
-function closeDrawer(){document.getElementById('frame')?.classList.remove('drawer-open');document.body.classList.remove('drawer-lock');}
+function openDrawer(){document.getElementById('frame')?.classList.add('drawer-open');document.body.classList.add('drawer-lock');document.querySelector('.tb-menu')?.setAttribute('aria-expanded','true');}
+function closeDrawer(){document.getElementById('frame')?.classList.remove('drawer-open');document.body.classList.remove('drawer-lock');document.querySelector('.tb-menu')?.setAttribute('aria-expanded','false');}
+window.matchMedia?.('(min-width:901px)').addEventListener?.('change',e=>{if(e.matches)closeDrawer();}); // D-13d: widened past 900 the menu is the side menu again — an open drawer closes (and the page scroll lock lifts)
 function toggleAvatarMenu(){document.getElementById('avatarMenu')?.classList.toggle('open');}
-function toggleBandMenu(){const m=document.getElementById('bandMoreMenu');if(!m)return;m.classList.toggle('open');m.classList.remove('flip');if(m.classList.contains('open')&&m.getBoundingClientRect().right>document.documentElement.clientWidth)m.classList.add('flip');} // D-13a: on a narrow band the ⋯ can sit far right — the menu then opens to its left (.flip)
+function toggleBandMenu(){const m=document.getElementById('bandMoreMenu');if(!m)return;m.classList.toggle('open');m.classList.remove('flip');if(m.classList.contains('open')&&m.getBoundingClientRect().right>document.documentElement.clientWidth)m.classList.add('flip');document.querySelector('.band-more')?.setAttribute('aria-expanded',String(m.classList.contains('open')));} // D-13a: on a narrow band the ⋯ can sit far right — the menu then opens to its left (.flip)
 document.addEventListener('click',e=>{
   if(!e.target.closest('.tb-avatar-wrap'))document.getElementById('avatarMenu')?.classList.remove('open');
-  if(!e.target.closest('.band-more-wrap'))document.getElementById('bandMoreMenu')?.classList.remove('open');
+  if(!e.target.closest('.band-more-wrap')){document.getElementById('bandMoreMenu')?.classList.remove('open');document.querySelector('.band-more')?.setAttribute('aria-expanded','false');}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();document.getElementById('avatarMenu')?.classList.remove('open');document.getElementById('bandMoreMenu')?.classList.remove('open');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();document.getElementById('avatarMenu')?.classList.remove('open');document.getElementById('bandMoreMenu')?.classList.remove('open');document.querySelector('.band-more')?.setAttribute('aria-expanded','false');}});
 // Top-bar search (decision 5: plates + fleet numbers now, driver names in D-9):
 // typed on any page it opens Vehicles → Vehicle Blocks filtered; the Disc &
 // Compliance list's own box follows it.
@@ -8617,7 +8625,7 @@ function renderPerformance(r){
 function perfTopHtml(list){
   const top=list.slice().sort((a,b)=>b.amt-a.amt).slice(0,6),e=escapeHtml,max=top.length?top[0].amt:0;
   if(!top.length)return'<p class="fc-note">No fuel fills this month.</p>';
-  return top.map((v,i)=>`<button type="button" class="ov-hi ov-hi-btn" onclick="vehOpenPlate(${escAttr(JSON.stringify(v.plate))})"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v">${e(vehicleLabel(v.plate))}<span class="pa-sub cpk-num">${ovLitres(v.l)} · ${v.n} fill${v.n===1?'':'s'}${/* D-13b (A4): the chip on the detail line, never a line of its own */v.hi?`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`:''}</span></span><span class="ov-hbar"><span class="ov-hfill perf-fill" style="width:${max>0?Math.max(0,Math.min(100,v.amt/max*100)).toFixed(1):'0'}%"></span></span><span class="ov-hi-r cpk-num">${fmtTotalR(v.amt)}</span></button>`).join('');
+  return top.map((v,i)=>`<button type="button" class="ov-hi ov-hi-btn" onclick="vehOpenPlate(${escAttr(JSON.stringify(v.plate))})"><span class="ov-hi-n">${i+1}</span><span class="ov-hi-v"><span class="perf-name" title="${escAttr(vehicleLabel(v.plate))}">${e(vehicleLabel(v.plate))}</span><span class="pa-sub cpk-num">${ovLitres(v.l)} · ${v.n} fill${v.n===1?'':'s'}${/* D-13b (A4): the chip on the detail line, never a line of its own */v.hi?`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`:''}</span></span><span class="ov-hbar"><span class="ov-hfill perf-fill" style="width:${max>0?Math.max(0,Math.min(100,v.amt/max*100)).toFixed(1):'0'}%"></span></span><span class="ov-hi-r cpk-num">${fmtTotalR(v.amt)}</span></button>`).join('');
 }
 // FUEL SPEND · LAST 12 MONTHS (board TabPerf2, Greg 31 Oct): 12 bars, the calendar months ending at `month`, value =
 // monthFuelSpend; the month shown in brand blue, the others light blue; the amount above each bar in R thousands;
@@ -12458,7 +12466,7 @@ function renderDiscViewBody(){
   const elsewhere=q&&!shown.length?Object.keys(TAB).filter(k=>k!==cur&&(k!=='unlisted'||n.unlisted>0)).map(k=>[k,pick(k).length]).filter(([,m])=>m>0):[];
   foot.innerHTML=elsewhere.length
     ?`<span class="veh-elsewhere">No match in ${e(TAB[cur])}${elsewhere.map(([k,m])=>` · ${m} ${m===1?'match':'matches'} in <button type="button" class="cpk-why" onclick="vehSetSeg('${k}')">${e(TAB[k])}</button>`).join('')}</span><button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>`
-    :total.length?`<span>Showing ${shown.length} of ${total.length}<span class="veh-foot-hint"> · click a vehicle to open its page</span></span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
+    :total.length?`<span>Showing ${shown.length} of ${total.length}<span class="veh-foot-hint"> · select a vehicle to open its page</span></span>${narrowed?'<button type="button" class="cpk-why" onclick="vehShowAll()">Show all</button>':''}`:'';
   // D-5c (Greg 26 Oct, option b): while the documents failed to load, the
   // document writes in the list act on the last good copy — switched off until
   // Try again: Edit vehicle ⌄ (Edit details · Archive), ✓ / — on the cards,
@@ -12916,20 +12924,20 @@ function compEditFormHtml(rec,id,pj){
     return`<div class="disc-edit-form" id="cef-${id}">
         <div class="def-row">
           <div><label>Make / Model</label><input type="text" id="ce-make-${id}" value="${escapeHtml(rec.make_model||'')}" placeholder="e.g. Yutong ZK6122H"></div>
-          <div><label>Licence Disc No.</label><input type="text" id="ce-dno-${id}" value="${escapeHtml(rec.licence_disc_no||'')}" placeholder="e.g. GP-2021-447"></div>
+          <div><label>Licence disc no.</label><input type="text" id="ce-dno-${id}" value="${escapeHtml(rec.licence_disc_no||'')}" placeholder="e.g. GP-2021-447"></div>
         </div>
         <div class="def-row">
-          <div><label>Disc Expiry</label><input type="date" id="ce-dexp-${id}" value="${escAttr(rec.licence_disc_expiry||'')}">${nrBox(COMP_ITEMS[0])}</div>
-          <div><label>Disc Cost (R)</label><input type="number" id="ce-dcost-${id}" min="0" step="0.01" value="${escAttr(rec.licence_disc_cost||'')}"></div>
+          <div><label>Disc expiry</label><input type="date" id="ce-dexp-${id}" value="${escAttr(rec.licence_disc_expiry||'')}">${nrBox(COMP_ITEMS[0])}</div>
+          <div><label>Disc cost (R)</label><input type="number" id="ce-dcost-${id}" min="0" step="0.01" value="${escAttr(rec.licence_disc_cost||'')}"></div>
         </div>
         <div class="def-row">
-          <div><label>COF Expiry</label><input type="date" id="ce-cexp-${id}" value="${escAttr(rec.cof_expiry||'')}">${nrBox(COMP_ITEMS[1])}</div>
-          <div><label>COF Cost (R)</label><input type="number" id="ce-ccost-${id}" min="0" step="0.01" value="${escAttr(rec.cof_cost||'')}"></div>
+          <div><label>COF expiry</label><input type="date" id="ce-cexp-${id}" value="${escAttr(rec.cof_expiry||'')}">${nrBox(COMP_ITEMS[1])}</div>
+          <div><label>COF cost (R)</label><input type="number" id="ce-ccost-${id}" min="0" step="0.01" value="${escAttr(rec.cof_cost||'')}"></div>
         </div>
         <div class="def-row">
           <div><label>Operating licence expiry</label><input type="date" id="ce-oexp-${id}" value="${escAttr(rec.operating_licence_expiry||'')}">${nrBox(COMP_ITEMS[2])}</div>
-          <div><label>Op. Licence No.</label><input type="text" id="ce-ono-${id}" value="${escapeHtml(rec.operating_licence_no||'')}"></div>
-          <div><label>Op. Licence Cost (R)</label><input type="number" id="ce-ocost-${id}" min="0" step="0.01" value="${escAttr(rec.operating_licence_cost||'')}"></div>
+          <div><label>Op. licence no.</label><input type="text" id="ce-ono-${id}" value="${escapeHtml(rec.operating_licence_no||'')}"></div>
+          <div><label>Op. licence cost (R)</label><input type="number" id="ce-ocost-${id}" min="0" step="0.01" value="${escAttr(rec.operating_licence_cost||'')}"></div>
         </div>
         <div><label>Notes</label><input type="text" id="ce-notes-${id}" value="${escapeHtml(rec.notes||'')}" placeholder="Optional"></div>
         <button class="def-save" data-role="write" onclick="saveComplianceEdit(${pj})">${svgIcon('device-floppy')}Save</button>
@@ -14330,7 +14338,7 @@ function renderMaintJobs(){
     return`<tr class="mj-row${open?' mj-on':''}" tabindex="0" role="button" aria-expanded="${open}" onclick="${tog}" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();${tog};}">`+
       `<td class="cpk-num mj-date">${e(fmtDayMonYear(j.date_in))}</td><td>${e(vehicleLabel(canonPlate(j.plate)))}</td>`+
       `<td class="mj-job"><span class="mj-job-t" title="${escAttr(full)}">${e(job)}</span>${j.date_out?'':'<span class="badge badge-warn">In workshop</span>'}</td>`+
-      `<td>${e(sup)}</td><td class="vtd-num">${cost}</td><td>${w==='on'?'<span class="mj-w-on">Under warranty</span>':w==='ended'?'<span class="mj-w-off">Ended</span>':'—'}</td></tr>`+
+      `<td class="mj-sup"><span class="mj-sup-t" title="${escAttr(sup)}">${e(sup)}</span></td><td class="vtd-num">${cost}</td><td>${w==='on'?'<span class="mj-w-on">Under warranty</span>':w==='ended'?'<span class="mj-w-off">Ended</span>':'—'}</td></tr>`+
       (open?`<tr class="mj-card-row"><td colspan="6">${renderMaintJobCard(j,0)}</td></tr>`:'');
   }).join('');
   body.innerHTML=top+`<div class="vehicles-table-wrap"><table class="vehicles-table mj-table"><thead><tr><th>Date</th><th>Vehicle</th><th>Job</th><th>Supplier</th><th class="vtd-num">Cost</th><th>Warranty</th></tr></thead><tbody>${rows}</tbody></table></div>`+foot(jobs.length,maintSpent(jobs));
@@ -14441,7 +14449,7 @@ function renderMaintJobCard(j,i){
       ${j.notes?`<div style="font-size:11px;color:var(--amber);font-style:italic;margin-top:8px;">${svgIcon('note','icon-lead')}${escapeHtml(j.notes)}</div>`:''}
     </div>
     <div class="maint-job-footer">
-      <span>${j.invoice_url?invoiceLinkHtml(j.invoice_url,'View Invoice'):''}</span>
+      <span>${j.invoice_url?invoiceLinkHtml(j.invoice_url,'View invoice'):''}</span>
       <span style="display:inline-flex;gap:8px;align-items:center;">
         ${open?`<button class="def-save" data-role="write" style="background:var(--green);" onclick="markJobDone('${j.id}')">${svgIcon('circle-check')}Back in service</button>`:''}
         <button class="def-save" data-role="write" title="Delete job" style="background:transparent;color:var(--red);border:1.5px solid var(--red);" onclick="deleteMaintJob('${j.id}')">${svgIcon('trash')}Delete</button>
@@ -15946,7 +15954,7 @@ initApp();
 <div id="submissionModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:10000;align-items:center;justify-content:center;padding:20px;">
   <div style="background:#fff;border-radius:16px;padding:0;max-width:460px;width:100%;box-shadow:0 24px 80px rgba(0,0,0,0.45);overflow:hidden;animation:fadeUp 0.25s ease both;">
     <div style="background:var(--accent);padding:18px 22px;display:flex;align-items:center;justify-content:space-between;">
-      <div id="popupHeaderTitle" style="font-size:15px;font-weight:700;color:white;letter-spacing:0.3px;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bell"/></svg>New Driver Submission</div>
+      <div id="popupHeaderTitle" style="font-size:15px;font-weight:700;color:white;letter-spacing:0.3px;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bell"/></svg>New driver submission</div>
       <button onclick="closeSubmissionModal()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:white;font-size:18px;width:28px;height:28px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>
     </div>
     <!-- SINGLE SUBMISSION VIEW -->
@@ -16035,7 +16043,7 @@ function showNotifPopup(rows){
     const rec=rows[0];
     _currentPopupRecord=rec;
     // Single view
-    document.getElementById('popupHeaderTitle').innerHTML=svgIcon('bell','icon-lead')+'New Driver Submission';
+    document.getElementById('popupHeaderTitle').innerHTML=svgIcon('bell','icon-lead')+'New driver submission';
     document.getElementById('popupSingleView').style.display='block';
     document.getElementById('popupBatchView').style.display='none';
     document.getElementById('popupPlate').textContent=rec.plate?vehicleLabel(rec.plate):'—'; // D-13d (c-Q4): the vehicle as the app names it
@@ -16072,7 +16080,7 @@ function showNotifPopup(rows){
   }else{
     // Batch view — one grouped popup; clicking anywhere on it opens the bell panel
     _currentPopupRecord=null;
-    document.getElementById('popupHeaderTitle').innerHTML=svgIcon('bell','icon-lead')+'New Driver Submissions';
+    document.getElementById('popupHeaderTitle').innerHTML=svgIcon('bell','icon-lead')+'New driver submissions';
     document.getElementById('popupSingleView').style.display='none';
     document.getElementById('popupBatchView').style.display='block';
     document.getElementById('popupBatchCount').textContent=`${rows.length} new submission${rows.length!==1?'s':''} — select to view`;
