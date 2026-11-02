@@ -690,6 +690,13 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   font-family:var(--font); line-height:1; padding:2px 6px;
 }
 .account-close:hover { color:var(--text); }
+/* D-13e (N7): the Settings / Account panel in the new look — a charcoal title, section headings in the page-title style
+   (fc-title, smaller), field labels 12 px, and no empty message lines holding space (the ~60 px gap above "Sessions") */
+#accountModal .account-panel-title { color:var(--text); font-size:18px; font-weight:800; }
+#accountModal .login-label { font-size:12px; }
+#accountModal .fc-title { font-size:15px; margin:22px 0 6px; }
+#accountModal .us-head .fc-title { margin:0; }
+#accountModal .login-ok:empty, #accountModal .login-err:empty { min-height:0; margin-top:0; }
 .account-email {
   font-size:12px; color:var(--text2); background:var(--surface2); border:1px solid var(--border);
   border-radius:var(--radius-sm); padding:9px 12px; margin-bottom:18px; word-break:break-all;
@@ -3436,7 +3443,7 @@ function renderCompanyUsers(rows){
   const list=document.getElementById('usersList');
   if(!list)return;
   _usersById=new Map(rows.filter(u=>u&&typeof u.id==='string').map(u=>[u.id,u]));
-  if(rows.length===0){usersMsg('No users yet.');return;}
+  if(rows.length===0){list.innerHTML='<div class="fc-empty drv-allsent drv-none"><span class="fc-chip fc-grey">0</span>No users yet.</div>';return;} // D-13e (N7): the Drivers empty line's look
   list.innerHTML=rows.map(u=>{
     const name=escapeHtml(((u&&u.full_name)||'').trim()||'No name yet');
     const email=escapeHtml((u&&u.email)||'');
@@ -6903,7 +6910,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     // from the numbers above — fills = the Amount box, fees = counted − fills; the separate tie line hides
     if(s.tie){const t=s.tie,c=x=>Math.round(x*100),fees=(c(t.counted)-c(s.counts.amount))/100,sum=(c(t.counted)+c(t.notCounted)+c(t.alreadySaved))/100,box=$('#upTotals');
       const parts=`Fills ${fmtRand(s.counts.amount)}${fees>0?` + fees ${fmtRand(fees)}`:''}${t.notCounted?` + not counted ${fmtRand(t.notCounted)}`:''}${t.alreadySaved?` + already saved ${fmtRand(t.alreadySaved)}`:''}`;
-      box.className='up-totals up-totals-'+(t.ok?'ok':'fail');box.textContent=t.ok?`${parts} = statement ${fmtRand(t.statement)} ✓`:`${parts} = ${fmtRand(sum)} · statement ${fmtRand(t.statement)} · ${fmtRand(Math.abs(c(t.statement)-c(sum))/100)} apart`;tieEl.hidden=true;}
+      box.className='up-totals up-totals-'+(t.ok?'ok':'fail');box.textContent=t.ok?`${parts} = statement ${fmtRand(t.statement)} ✓`:`${parts}${c(sum)!==c(s.counts.amount)?` = ${fmtRand(sum)}`:''} · statement ${fmtRand(t.statement)} · ${fmtRand(Math.abs(c(t.statement)-c(sum))/100)} apart`;tieEl.hidden=true;} // D-13d Q2 → D-13e (Greg A): no repeated "= R…" when the sum is only the fills
     // B7 (7-2): flagged readings, the no-km box, and "Exclude all N readings"
     // (plain misfits still open; a possible match is never in it).
     preview.items.filter(i=>i.kind==='odo').forEach(i=>{
@@ -13128,7 +13135,7 @@ function renderDiscBulk(plates){
       <button class="def-save" data-role="write" onclick="saveDiscBulk()" id="discBulkSaveBtn">${svgIcon('device-floppy')}Save All</button>
     </div>
     <table class="disc-bulk-table">
-      <thead><tr><th>Vehicle</th><th>Make / Model</th><th>Disc Expiry</th><th>Disc No.</th><th>COF Expiry</th><th>Op. Lic. Expiry</th><th>Op. Lic. No.</th></tr></thead>
+      <thead><tr><th>Vehicle</th><th>Make / Model</th><th>Disc expiry</th><th>Disc no.</th><th>COF expiry</th><th>Op. lic. expiry</th><th>Op. lic. no.</th></tr></thead>
       <tbody>${list.map(p=>{
         const r=complianceData[p]||{};
         const id=plateDomId(p);
@@ -13559,7 +13566,7 @@ function renderScanTable(){
     </div>
     <datalist id="scanPlateList">${plates.map(p=>`<option value="${escAttr(p)}"></option>`).join('')}</datalist>
     <table class="disc-bulk-table" id="discScanTable">
-      <thead><tr><th></th><th>Photo</th><th>Plate</th><th>Disc Expiry</th><th>COF Expiry</th><th>Op. Lic. Expiry</th><th>Disc No.</th><th>Op. Lic. No.</th><th>Make / Model</th><th>Status</th></tr></thead>
+      <thead><tr><th></th><th>Photo</th><th>Plate</th><th>Disc expiry</th><th>COF expiry</th><th>Op. lic. expiry</th><th>Disc no.</th><th>Op. lic. no.</th><th>Make / Model</th><th>Status</th></tr></thead>
       <tbody>${scanRows.map(scanRowHtml).join('')}</tbody>
     </table>`;
   updateScanSaveBtn();
@@ -15842,13 +15849,13 @@ initApp();
     <button class="login-btn" id="accountSaveBtn" onclick="saveAccountPassword()">Save new password</button>
     <div class="login-ok" id="accountOk"></div>
     <div class="login-err" id="accountErr"></div>
-    <label class="login-label" style="margin-top:18px;">Sessions</label>
+    <div class="fc-title">Sessions</div>
     <div class="login-hint" style="margin-bottom:8px;">Signs you out of Fleetrix on every device and browser, including this one.</div>
     <button type="button" class="btn btn-danger" style="width:100%;" onclick="logoutEverywhere()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out everywhere</button>
     <!-- D-1: Clear Data lives here now (was on the hero). Owner only; the typed
          DELETE confirm, the backup and the soft delete are clearAllData's own. -->
     <div data-role="owner">
-      <label class="login-label" style="margin-top:18px;">Data</label>
+      <div class="fc-title">Data</div>
       <div class="login-hint" style="margin-bottom:8px;">Backs up every fuel statement (your computer + the cloud), then clears them for your company on every device. Asks you to type DELETE first.</div>
       <button type="button" class="btn btn-danger" style="width:100%;" onclick="closeAccountPanel();clearAllData()"><svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>Clear data</button>
     </div>
@@ -15856,7 +15863,7 @@ initApp();
          RPC itself is owner-only in the database) -->
     <div id="accountUsersWrap" data-role="owner">
       <div class="us-head">
-        <label class="login-label" style="margin-bottom:0;">Users</label>
+        <div class="fc-title">Users</div>
         <div class="us-actions" id="usersHeadActions"><button type="button" class="btn btn-outline" onclick="openInviteForm()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Invite user</button></div>
       </div>
       <div class="login-hint" id="usersSub" style="margin:4px 0 4px;"></div>
@@ -15866,7 +15873,7 @@ initApp();
     </div>
     <!-- Gap A: Owner only (role is a UI hint; audit_log RLS is the real gate) -->
     <div id="accountChangeLogWrap" style="display:none;">
-      <label class="login-label" style="margin-top:18px;">Company</label>
+      <div class="fc-title">Company</div>
       <div class="login-hint" style="margin-bottom:8px;">Every add, edit, delete and restore in your company, and who made it.</div>
       <button type="button" class="btn btn-outline" style="width:100%;" onclick="openChangeLog()"><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg>Change log</button>
       <!-- CPK fuel fix B6 (6-8): owner only, inside the owner-only Company box -->

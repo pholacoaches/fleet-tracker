@@ -11,24 +11,28 @@
 <script src="sentry.bundle.min.js"></script>
 <script src="monitor.js"></script>
 <style>
-@font-face { font-family: 'Century Gothic'; src: local('Century Gothic'), local('CenturyGothic'); }
+/* D-13e (Q6 / F2, Greg A): the Fleetrix look — the app's font (self-hosted, the same files as index.html), index.html's
+   charcoal text tokens and blue, the navy header, radius 16, 44 px controls. */
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 800; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-800-normal.woff2') format('woff2'); }
 :root {
-  --accent: #1971C2; --accent2: #0C5A99; --accent-light: #E7F5FF;
-  --accent-glow: rgba(25,113,194,0.3); --green: #2F9E44; --red: #C92A2A;
-  --amber: #E67700; --bg: #F8F9FA; --surface: #FFFFFF; --border: #DEE2E6;
-  --text: #212529; --text2: #495057; --text3: #868E96;
-  --font: 'Century Gothic', 'Trebuchet MS', sans-serif;
-  --radius: 12px; --shadow: 0 2px 12px rgba(0,0,0,0.08);
+  --accent: #1F5FAE; --accent2: #184C8C; --accent-light: #EEF4FC; --navy: #0F2A4D;
+  --accent-glow: rgba(31,95,174,0.3); --green: #15803D; --red: #B42318; --red-light: #FDF3F2; --red-border: #FFA8A8;
+  --amber: #B45309; --bg: #F8F9FA; --surface: #FFFFFF; --border: #DEE2E6;
+  --text: #1B1F27; --text2: #4B5260; --text3: #646B78;
+  --font: 'Plus Jakarta Sans', 'Century Gothic', system-ui, sans-serif;
+  --radius: 16px; --radius-sm: 10px; --shadow: 0 1px 2px rgba(15,37,64,0.06), 0 6px 18px rgba(15,37,64,0.06);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; }
 
 .header {
-  background: var(--accent); padding: 20px 24px;
+  background: var(--navy); padding: 20px 24px;
   display: flex; flex-direction: column; align-items: center; gap: 4px;
 }
-.header-logo { font-size: 22px; font-weight: 700; color: white; letter-spacing: 0.5px; }
-.header-sub { font-size: 11px; color: rgba(255,255,255,0.75); text-transform: uppercase; letter-spacing: 1.5px; }
+.header-logo { font-size: 22px; font-weight: 800; color: white; letter-spacing: 0.2px; }
+.header-sub { font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.75); text-transform: uppercase; letter-spacing: 1.5px; }
 /* Fleetrix L-5: the brand inside .header-logo */
 @font-face { font-family: 'Plus Jakarta Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2'); }
 .hl-brand { display: inline-flex; align-items: center; justify-content: center; gap: 9px; vertical-align: top; } /* top: off the text baseline, so the header keeps its height */
@@ -43,41 +47,42 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 /* ── Expired link ── */
 .center-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; text-align: center; gap: 16px; padding: 24px; }
 .big-icon { font-size: 64px; }
-.center-title { font-size: 22px; font-weight: 700; color: var(--red); }
+.center-title { font-size: 22px; font-weight: 800; color: var(--red); }
 .center-sub { font-size: 15px; color: var(--text2); line-height: 1.7; max-width: 320px; }
 
 /* ── Set password ── */
-.invite-title { font-size: 24px; font-weight: 700; color: var(--text); text-align: center; line-height: 1.4; }
+/* E5: the heading may wrap, but never past 2 lines (… + its full text in the title); a smaller size on narrow phones */
+.invite-title { font-size: clamp(19px, 5.6vw, 24px); font-weight: 800; color: var(--text); text-align: center; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .invite-who { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; }
 .role-badge {
   background: var(--accent-light); color: var(--accent); border: 1.5px solid var(--accent);
-  border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700;
+  border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 800;
   text-transform: uppercase; letter-spacing: 0.8px;
 }
 .invite-email { font-size: 14px; color: var(--text2); word-break: break-all; }
 .role-desc { font-size: 14px; color: var(--text2); text-align: center; line-height: 1.7; }
 
-.card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; border: 1px solid var(--border); }
 .card-body { padding: 18px; display: flex; flex-direction: column; gap: 8px; }
-.field-label { font-size: 12px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: 0.8px; }
+.field-label { font-size: 12px; font-weight: 800; color: var(--text2); text-transform: uppercase; letter-spacing: 0.8px; }
 .pw-input {
-  width: 100%; padding: 14px 16px; font-size: 16px; font-family: var(--font);
-  color: var(--text); border: 2px solid var(--border); border-radius: 10px;
+  width: 100%; min-height: 44px; padding: 14px 16px; font-size: 16px; font-family: var(--font);
+  color: var(--text); border: 2px solid var(--border); border-radius: var(--radius-sm);
   outline: none; transition: border-color 0.15s; margin-bottom: 8px;
 }
 .pw-input:focus { border-color: var(--accent); }
 .pw-helper { font-size: 13px; color: var(--text3); line-height: 1.6; }
 
 .err-banner {
-  display: none; background: #FFF5F5; border: 1.5px solid #FFA8A8; border-radius: 10px;
+  display: none; background: var(--red-light); border: 1.5px solid var(--red-border); border-radius: var(--radius-sm);
   padding: 14px 16px; font-size: 13px; color: var(--red); font-weight: 700; line-height: 1.6;
 }
 .err-banner.show { display: block; }
 
 .big-btn {
-  display: block; width: 100%; padding: 18px; background: var(--accent); color: white;
+  display: block; width: 100%; min-height: 44px; padding: 18px; background: var(--accent); color: white;
   border: none; border-radius: var(--radius); font-family: var(--font);
-  font-size: 17px; font-weight: 700; cursor: pointer; letter-spacing: 0.3px;
+  font-size: 17px; font-weight: 800; cursor: pointer; letter-spacing: 0.2px;
   box-shadow: 0 4px 12px var(--accent-glow); transition: background 0.15s;
   text-align: center; text-decoration: none;
 }
@@ -229,6 +234,7 @@ function renderInvite(){
   const firstName=invite.inviter.split(/\s+/)[0];
   document.title=invite.company+' — Accept Invite';
   document.getElementById('inviteTitle').textContent=`${invite.inviter} invited you to join ${invite.company}`;
+  document.getElementById('inviteTitle').title=`${invite.inviter} invited you to join ${invite.company}`; // D-13e (E5): the full heading when it is cut at 2 lines
   document.getElementById('roleBadge').textContent=ROLE_LABEL[invite.role];
   document.getElementById('inviteEmail').textContent=invite.email;
   document.getElementById('pwUsername').value=invite.email;
