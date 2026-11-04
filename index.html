@@ -12463,6 +12463,14 @@ function serviceDue(svc,currentOdo){
   const cls=kmRemaining<=0?'sv-red':kmRemaining<=500?'sv-red':kmRemaining<=2000?'sv-yellow':'sv-green';
   return{kmRemaining,cls,overdue:kmRemaining<=0};
 }
+// F2 (K14, Greg 4 Nov option B): the ONE service rule — the Services due tile + list (Overview "Coming up"), the vehicle
+// page's Service box and red flag 4. The set-up (loadServiceData) with its last service raised to the vehicle's highest
+// logged service job odometer; the interval is the set-up's ONLY (none → null → no countdown anywhere).
+function serviceFor(plate){
+  const svc=loadServiceData()[plate];if(!svc||!svc.interval)return null;
+  const jobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.category==='service'&&j.odometer>0);
+  return{...svc,lastServiceOdo:Math.max(Number(svc.lastServiceOdo)||0,...jobs.map(j=>Number(j.odometer)))};
+}
 // The Tyres + Service boxes (board VehPage3). Service works for every vehicle in
 // any month: the current odometer = vehLastOdo (as the Last odometer box). Edit /
 // Set up service = owner (today's editVehicleService / saveVehicleService, same
@@ -12474,10 +12482,10 @@ function vpDrawTyreSvc(r){
   tb.innerHTML=`<span class="fc-tile-l">Tyres</span><span class="fc-tile-v cpk-num">${r.tyres?`${r.tyres} fitted`:'No tyres yet'}</span><div class="pa-btns"><button type="button" class="pa-btn" aria-expanded="${_vp.tyres}" aria-controls="vpTyrePanel" onclick="vpTyres(${!_vp.tyres})">${_vp.tyres?'Close tyres':'Open tyres'}</button></div>`;
   const sp=r.v?r.v.plate:canonPlate(r.plate),id=plateDomId(sp),pj=escAttr(JSON.stringify(sp)),svc=loadServiceData()[sp],o=r.odo;
   const old=document.getElementById('vsf-'+id),keep=old&&old.classList.contains('open')?{odo:document.getElementById('vs-odo-'+id)?.value,int:document.getElementById('vs-int-'+id)?.value}:null; // a redraw keeps an OPEN form and what was typed in it
-  const set=svc&&svc.lastServiceOdo&&svc.interval,d=o?serviceDue(svc,o.odometer):null;
+  const eff=serviceFor(sp),set=eff&&eff.lastServiceOdo&&eff.interval,d=o?serviceDue(eff,o.odometer):null; // F2 (K14): the one service rule; the Edit form below keeps the set-up's own values (svc)
   const kept=keep&&!(set&&Number(keep.odo)===svc.lastServiceOdo&&Number(keep.int)===svc.interval)?keep:null; // just saved → the form closes
   const value=!o?'No odometer yet':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
-  const subs=[set?`Last service ${fmt(svc.lastServiceOdo)} km · every ${fmt(svc.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
+  const subs=[set?`Last service ${fmt(eff.lastServiceOdo)} km · every ${fmt(eff.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
   const btn=arch?'':`<div class="pa-btns" data-role="owner"><button type="button" class="pa-btn" onclick="editVehicleService(${pj})">${set?'Edit service':'Set up service'}</button></div>`;
   const form=arch?'':`<div class="vc-service-form" data-role="owner" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><div class="pa-btns"><button class="vsf-save" onclick="saveVehicleService(${pj})">Save</button><button type="button" class="pa-btn" onclick="vpSvcCancel()">Cancel</button></div></div>`; // D-13b (C3): + Cancel
   sb.innerHTML=`<span class="fc-tile-l">Service</span><span class="fc-tile-v cpk-num${d&&set?' '+d.cls:''}">${e(value)}</span>${subs.map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('')}${btn}${form}`;
@@ -13766,7 +13774,6 @@ const COMPONENT_LIFE={
   'Aircon compressor':{km:80000,months:18},'Aircon regas':{months:6},'Blower/fans':{months:12},'Condenser':{months:18}
 };
 const MAINT_DEFAULT_LIFE={km:30000,months:6};
-const MAINT_DEFAULT_SERVICE_INTERVAL=15000;
 // (Stage 2: COF_VALID_MONTHS=6 removed — the Maintenance tab reads the COF
 //  expiry from vehicle_compliance through the shared ladder, and the
 //  jobs-derived fallback estimate uses COMP_RENEW_MONTHS.)
@@ -13822,18 +13829,19 @@ function computeMaintFlags(){
       const prev=group[i-1],curr=group[i];
       const gapKm=(prev.odometer>0&&curr.odometer>0)?curr.odometer-prev.odometer:null;
       const gapMonths=monthsBetween(prev.date_in,curr.date_in);
+      const wGapMonths=monthsBetween(prev.date_out||prev.date_in,curr.date_in); // F2 (K18): the warranty runs from when the previous job finished
       const life=COMPONENT_LIFE[curr.component]||MAINT_DEFAULT_LIFE;
       // Warranty check against the previous job's fitted parts
       const prevParts=maintPartsByJob[prev.id]||[];
       const maxWM=Math.max(0,...prevParts.map(p=>p.warranty_months||0));
       const maxWKM=Math.max(0,...prevParts.map(p=>p.warranty_km||0));
-      const inWarranty=(maxWM>0&&gapMonths<=maxWM)||(maxWKM>0&&gapKm!=null&&gapKm>=0&&gapKm<=maxWKM);
+      const inWarranty=(maxWM>0&&wGapMonths<=maxWM)||(maxWKM>0&&gapKm!=null&&gapKm>=0&&gapKm<=maxWKM);
       let premature=false;
       if(life.km&&gapKm!=null&&gapKm>=0)premature=gapKm<life.km;
       else if(life.months)premature=gapMonths<life.months;
       if(inWarranty){
         flags.push({type:'warranty',severity:'red',plate:curr.plate,
-          html:`<strong>Warranty claim — don't pay for this!</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(curr.plate)}</strong> failed ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(gapMonths)+' month(s)'} after the previous one (${fmtDayMonYear(prev.date_in)}) — still inside the ${maxWM>0?maxWM+'-month':''}${maxWM>0&&maxWKM>0?' / ':''}${maxWKM>0?maxWKM.toLocaleString('en-US')+' km':''} warranty${prev.supplier?' from '+escapeHtml(prev.supplier):''}.`});
+          html:`<strong>Warranty claim — don't pay for this!</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(curr.plate)}</strong> failed ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(wGapMonths)+' month(s)'} after the previous one (${fmtDayMonYear(prev.date_in)}) — still inside the ${maxWM>0?maxWM+'-month':''}${maxWM>0&&maxWKM>0?' / ':''}${maxWKM>0?maxWKM.toLocaleString('en-US')+' km':''} warranty${prev.supplier?' from '+escapeHtml(prev.supplier):''}.`});
       }else if(premature){
         flags.push({type:'repeat',severity:'red',plate:curr.plate,
           html:`<strong>Premature failure:</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(curr.plate)}</strong> replaced ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(gapMonths)+' month(s)'} after the previous one — expected life ${life.km?life.km.toLocaleString('en-US')+'+ km':life.months+'+ months'}. Check for a defective part, wrong diagnosis or driver behaviour.`});
@@ -13844,28 +13852,22 @@ function computeMaintFlags(){
   // 3: same component failing across 3+ vehicles within 90 days
   const recent=wearJobs.filter(j=>daysSince(j.date_in)<=90);
   const byComp={};
-  recent.forEach(j=>{(byComp[j.component]=byComp[j.component]||new Set()).add(j.plate);});
+  recent.forEach(j=>{const g=byComp[j.component]=byComp[j.component]||new Map(),k=plateKey(canonPlate(j.plate));if(!g.has(k))g.set(k,j.plate);}); // F2 (K15): one per vehicle (key), the first plate seen kept for the list
   Object.entries(byComp).forEach(([comp,plates])=>{
     if(plates.size>=3){
       flags.push({type:'cluster',severity:'red',plate:null,
-        html:`<strong>Possible bad parts batch:</strong> ${escapeHtml(comp)} replaced on <strong>${plates.size} vehicles</strong> in the last 90 days (${escapeHtml([...plates].join(', '))}). Check the supplier / part brand.`});
+        html:`<strong>Possible bad parts batch:</strong> ${escapeHtml(comp)} replaced on <strong>${plates.size} vehicles</strong> in the last 90 days (${escapeHtml([...plates.values()].join(', '))}). Check the supplier / part brand.`});
     }
   });
 
-  // 4: service overdue (km-based, vs latest known odometer)
-  const svcData=loadServiceData();
-  const plates=getMaintPlates();
-  plates.forEach(plate=>{
-    const svc=svcData[plate]||{};
-    const svcJobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.category==='service'&&j.odometer>0);
-    const lastSvcOdo=Math.max(svc.lastServiceOdo||0,...svcJobs.map(j=>j.odometer),0);
-    if(!lastSvcOdo)return;
-    const interval=svc.interval||MAINT_DEFAULT_SERVICE_INTERVAL;
-    const plateJobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.odometer>0);
-    const currentOdo=Math.max(latestOdoFromReport(plate)||0,...plateJobs.map(j=>j.odometer),0);
-    if(!currentOdo)return;
-    const overdueBy=(currentOdo-lastSvcOdo)-interval;
-    if(overdueBy>0){
+  // 4: service overdue — F2 (K14, Greg option B): the ONE service rule (serviceFor + serviceDue over vehLastOdo) on the
+  // SAME vehicles as the Services due tile (live vehicles with an odometer); no service flags until that list is ready
+  if(_ovVehReady&&!_compFailed)vehRows().forEach(r=>{
+    if(r.kind!=='live'||!r.odo)return;
+    const plate=r.v?r.v.plate:canonPlate(r.plate),svc=serviceFor(plate),d=serviceDue(svc,r.odo.odometer);
+    if(!d)return;
+    const lastSvcOdo=Number(svc.lastServiceOdo),interval=Number(svc.interval),currentOdo=Number(r.odo.odometer),overdueBy=-d.kmRemaining;
+    if(d.overdue){
       flags.push({type:'service',severity:'red',plate,
         html:`<strong>Service overdue:</strong> <strong>${escapeHtml(plate)}</strong> is ${overdueBy.toLocaleString('en-US')} km past its ${interval.toLocaleString('en-US')} km service interval (last serviced at ${lastSvcOdo.toLocaleString('en-US')} km, now at ~${currentOdo.toLocaleString('en-US')} km).`});
     }
@@ -13992,7 +13994,7 @@ function maintServicesDue(){
   let soon=0,over=0;
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
-    const svc=loadServiceData()[r.v?r.v.plate:canonPlate(r.plate)],d=serviceDue(svc,r.odo.odometer);
+    const svc=serviceFor(r.v?r.v.plate:canonPlate(r.plate)),d=serviceDue(svc,r.odo.odometer); // F2 (K14): the one service rule
     if(!d)return;if(d.overdue)over++;else if(d.kmRemaining<=2000)soon++;
   });
   return{soon,over};
@@ -14049,7 +14051,7 @@ function maintServicesDueList(){
   const out=[];
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
-    const svc=loadServiceData()[r.v?r.v.plate:canonPlate(r.plate)],d=serviceDue(svc,r.odo.odometer);
+    const svc=serviceFor(r.v?r.v.plate:canonPlate(r.plate)),d=serviceDue(svc,r.odo.odometer); // F2 (K14): the one service rule
     if(!d)return;if(d.overdue||d.kmRemaining<=2000)out.push({plate:r.plate,label:r.label,km:Math.abs(d.kmRemaining),overdue:d.overdue});
   });
   return out.sort((a,b)=>a.overdue!==b.overdue?(a.overdue?-1:1):(a.overdue?b.km-a.km:a.km-b.km)||a.label.localeCompare(b.label));
