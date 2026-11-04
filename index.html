@@ -8491,9 +8491,9 @@ function cpkExtras(months){
 // One row per plate for the current scope: every fill of that plate in scope
 // goes through cpkCalc once. spend = full spend for the scope; costBase = the
 // tank-to-tank spend (+ extras in the km window) that the rate is built from.
-// When a rate shows, the Spend column shows costBase (so Spend / Km = R/km)
-// and the rest (spend - costBase) on a separate "not in R/km" line; with no
-// rate it shows the full spend. A plate with extras but no fuel rows still
+// F2 (K1, Greg 4 Nov): the Spend column shows the vehicle's WHOLE spend; with a
+// rate, the money counted in R/km (costBase) is named in the Why? box and the
+// rest (spend - costBase) is the grey "fills without km" line. A plate with extras but no fuel rows still
 // gets a row (low data, below the ranked rows).
 function cpkRows(){
   // B6 6-11: display copies (old plates joined to their vehicle), so one bus
@@ -8547,6 +8547,7 @@ function fuelWithoutKm(r){
   const why=t=>c.lowData?'Too few readings':c.fuelMissing?'Fuel missing?':!(Number(t.odometer)>0)?'No reading':!c.usable.has(t)?'Reading doesn’t fit':c.alone.has(t)?`No other fill within ${CPK_MAX_GAP_DAYS} days`:'First fill — starts the km';
   c.sorted.forEach(t=>{if(!counted.has(t)){out.n++;out.fills.push({fill:t,reason:why(t)});}});
   out.amount=rate?r.spend-r.costBase:r.spend;
+  out.inRkm=rate?r.costBase:null; // F2 (K1): the money counted in R/km, for the Why? box
   return out;
 }
 // D-3c grey line text before its Why? link (D-6a: lifted out of the Cost per km
@@ -8559,7 +8560,7 @@ function fwkLine(r,w){
 // The Why? box's lines: one per fill (date · amount · reason) + the money note.
 function fwkWhyHtml(w){
   const e=escapeHtml;
-  return w.fills.map(x=>`<div>${e(fmtTxDate(x.fill.date))} · ${e(fmtRand(x.fill.amount))} · ${e(x.reason)}</div>`).join('')+'<div>The money is still in fuel spend.</div>';
+  return w.fills.map(x=>`<div>${e(fmtTxDate(x.fill.date))} · ${e(fmtRand(x.fill.amount))} · ${e(x.reason)}</div>`).join('')+(w.inRkm!=null?`<div>${e(fmtRand(w.inRkm))} is in the cost per km. The rest is still in fuel spend.</div>`:'<div>The money is still in fuel spend.</div>'); // F2 (K1): with a rate, the counted money
 }
 let _cpkWhy=new Set(); // D-3c: the vehicles whose Why? box is open (kept across redraws)
 function cpkWhyToggle(b){
@@ -8676,7 +8677,7 @@ async function renderCpkTab(fc,figs){
     const line=fwkLine(r,w);
     const box=w.n?`<tr class="cpk-why-row${open?'':' hidden'}" id="cpkWhy-${escAttr(k)}"><td colspan="5">${fwkWhyHtml(w)}</td></tr>`:'';
     // D-6a: a row opens the vehicle's page (not from its Why? link); the name is the keyboard way in
-    return`<tr class="cpk-open" onclick="if(!event.target.closest('.cpk-why'))vehOpenPlate(${escAttr(JSON.stringify(r.plate))})"><td><button type="button" class="cpk-open-b"><strong>${e(vehicleLabel(r.plate))}</strong></button>${alsoPrintedHtml(r.alsoPrinted)}${w.n?`<div class="cpk-left cpk-fwk">${e(line)}${why}</div>`:''}</td><td class="cpk-num" data-label="Km">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num" data-label="Spend">${fmtRand(r.rkm!=null?r.costBase:r.spend)}</td><td class="cpk-num${r.rkm!=null?' cpk-rate':''}">${r.rkm!=null?'R'+r.rkm.toFixed(2):'\u2014'}</td><td data-label="vs fleet">${r.rkm!=null?cpkBadge(r.rkm,fleetAvg):'No rate'}</td></tr>`+box;
+    return`<tr class="cpk-open" onclick="if(!event.target.closest('.cpk-why'))vehOpenPlate(${escAttr(JSON.stringify(r.plate))})"><td><button type="button" class="cpk-open-b"><strong>${e(vehicleLabel(r.plate))}</strong></button>${alsoPrintedHtml(r.alsoPrinted)}${w.n?`<div class="cpk-left cpk-fwk">${e(line)}${why}</div>`:''}</td><td class="cpk-num" data-label="Km">${r.km>0?Math.round(r.km).toLocaleString('en-US'):'\u2014'}</td><td class="cpk-num" data-label="Spend">${fmtRand(r.spend)}</td><td class="cpk-num${r.rkm!=null?' cpk-rate':''}">${r.rkm!=null?'R'+r.rkm.toFixed(2):'\u2014'}</td><td data-label="vs fleet">${r.rkm!=null?cpkBadge(r.rkm,fleetAvg):'No rate'}</td></tr>`+box;
   };
   tableEl.innerHTML=`<table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Km</th><th>Spend</th><th>R/km</th><th>vs Fleet</th></tr></thead><tbody>${sorted.map(row).join('')}</tbody></table>`;
   // D-3a: the panel title carries the row count (a grey chip, as Decided readings)
@@ -8732,8 +8733,8 @@ function cpkListItems(rows){
           out.gap.push({...base,why:(near==null?`the vehicle's only dated fill in ${cpkScope==='period'?'this period':'all periods'}`:`the nearest other fill is ${near} day${near===1?'':'s'} away`)+(fl?' · also under Readings to check':'')});
         }
       }
-      if(dec&&(dec.how==='excluded'||dec.how==='corrected'||dec.how==='kept as printed')){
-        const st=dec.how==='corrected'?'corrected':dec.how==='kept as printed'?'kept':dec.review==='pending'?'pending':dec.review==='confirmed'?'confirmed':'excluded';
+      if(dec&&(dec.how==='excluded'||dec.how==='corrected'||dec.how==='kept as printed'||dec.how==='typed')){ // F2 (K2): + a reading typed at upload
+        const st=dec.how==='corrected'?'corrected':dec.how==='typed'?'added':dec.how==='kept as printed'?'kept':dec.review==='pending'?'pending':dec.review==='confirmed'?'confirmed':'excluded';
         out.excluded.push({...base,choice:dec,st});
       }
     });
@@ -8886,7 +8887,7 @@ function renderCpkLists(lists){
   if(!n2)html+='<div class="pa-note">No reading has been excluded or corrected.</div>';
   else{
     month='';
-    const status=i=>i.st==='pending'?'Pending review':i.st==='confirmed'?'Confirmed':i.st==='corrected'?`Corrected \u00b7 ${fmtKm(i.fill.odometer)} km`:i.st==='kept'?'Kept as printed':'Excluded';
+    const status=i=>i.st==='pending'?'Pending review':i.st==='confirmed'?'Confirmed':i.st==='corrected'?`Corrected \u00b7 ${fmtKm(i.fill.odometer)} km`:i.st==='added'?`Reading added \u00b7 ${fmtKm(i.fill.odometer)} km`:i.st==='kept'?'Kept as printed':'Excluded';
     const sub=i=>{const c=i.choice,o=reviewOrigin(c);const by=c.review==='corrected'&&o&&o!==c?`by ${who(o.by)} \u00b7 corrected by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:c.review==='confirmed'?`by ${who(c.by)} \u00b7 confirmed by ${who(c.reviewed?.by)} \u00b7 ${when(c.reviewed?.at)}`:`by ${who(c.by)}${c.at?' \u00b7 '+when(c.at):''}`;return by;};
     const exIds=clIds(lists.excluded); // D-6a: twins (same row key) get their own id, so ⋯ opens the right one
     const rowsHtml=lists.excluded.map((i,ix)=>{
