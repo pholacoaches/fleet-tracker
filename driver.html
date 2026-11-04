@@ -124,6 +124,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .form-plate-chip .fp-name { font-size: 13px; color: rgba(255,255,255,0.8); }
 .form-plate-chip .fp-plate { font-family: var(--font); font-size: 18px; font-weight: 800; color: white; letter-spacing: 1px; }
 .form-plate-chip button { min-height: 44px; background: rgba(255,255,255,0.15); border: none; color: white; font-family: var(--font); font-size: 12px; font-weight: 800; border-radius: var(--radius-sm); padding: 0 14px; cursor: pointer; }
+/* F1 (Q5): narrow phones — smaller vehicle text so "801 · NB11BBGP" stays on one line beside the name */
+@media (max-width: 360px) { .form-plate-chip .fp-plate { font-size: 15px; letter-spacing: 0.5px; white-space: nowrap; } }
 
 .photo-area {
   border: 2px dashed var(--border); border-radius: var(--radius-sm);

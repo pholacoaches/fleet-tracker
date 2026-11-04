@@ -2106,7 +2106,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <button type="button" class="tb-icon tb-menu" onclick="openDrawer()" aria-label="Open menu" aria-haspopup="true" aria-expanded="false" aria-controls="sideMenu"><svg class="icon" aria-hidden="true"><use href="#icon-menu-2"/></svg></button>
       <div class="tb-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-navy.png" alt="" width="233" height="256"><span>FLEETRIX</span></div>
       <!-- Keeps the id searchInput: filterVehicles reads it, goToFill clears it -->
-      <label class="tb-search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input type="text" id="searchInput" placeholder="Search plates and fleet numbers" aria-label="Search plates and fleet numbers" oninput="topSearch()" autocomplete="off"></label>
+      <label class="tb-search"><svg class="icon" aria-hidden="true"><use href="#icon-search"/></svg><input type="text" id="searchInput" placeholder="Search vehicles and drivers" aria-label="Search vehicles and drivers" oninput="topSearch()" autocomplete="off"></label>
       <span class="tb-grow"></span>
       <button type="button" class="tb-upload" data-role="write" onclick="upPickFile()"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>Upload statement</button>
       <!-- The one bell (pilot fix 2a's second hero bell is gone with the hero) -->
@@ -2561,6 +2561,7 @@ function kickRemoved(){
   try{stopRealtimeListener();}catch{}
   clearDeadSession();
   try{sessionStorage.setItem(REMOVED_FLAG_KEY,'1');}catch{}
+  try{document.getElementById('uploadPreview')?.__close?.();}catch{} // F1 (K6): close an open check so its "Leave site?" listener is gone before the reload
   window.location.reload();
 }
 
@@ -4708,10 +4709,10 @@ function vehicleFuelFlags(plate){
   return flags;
 }
 // The one wording for a flagged fuel reading (card note, Reports): "235,311 km
-// doesn't fit the other readings (nearest: 325,660 km on 09.03.2026)".
+// doesn't fit the other readings (nearest: 325,660 km on 9 Mar 2026)" (F1: plain date).
 function odoFlagText(tx,f){
   const fmt=n=>Number(n).toLocaleString('en-US');
-  return`${fmt(tx.odometer)} km doesn't fit the other readings${f?.near?` (nearest: ${fmt(f.near.odometer)} km on ${f.near.date})`:''}`;
+  return`${fmt(tx.odometer)} km doesn't fit the other readings${f?.near?` (nearest: ${fmt(f.near.odometer)} km on ${fmtTxDate(f.near.date)})`:''}`;
 }
 // B7 (7-4b): approved driver readings whose history warning (Below last / Big
 // jump, from the Worker) the owner has not cleared yet. Only the last 10
@@ -4747,7 +4748,7 @@ function computeVehicleStats(v,fleetAvg){
   });
   v.totalLitres=parseFloat(txs.reduce((s,t)=>s+t.litres,0).toFixed(2));
   v.totalAmount=parseFloat(txs.reduce((s,t)=>s+t.amount,0).toFixed(2));
-  v.avgLitresPerFill=parseFloat((v.totalLitres/txs.length).toFixed(2));
+  const n=txs.filter(t=>!t.driverSubmission).length; v.avgLitresPerFill=n?parseFloat((v.totalLitres/n).toFixed(2)):0;
   // Helper totals (km / litres), not an average of per-fill figures.
   v.avgKmPerLitre=c.kml!=null?parseFloat(c.kml.toFixed(2)):null;
   v.hasOdometerIssue=txs.some(t=>t.odometerFlag);
@@ -6738,7 +6739,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     // from the numbers above — fills = the Amount box, fees = counted − fills; the separate tie line hides
     if(s.tie){const t=s.tie,c=x=>Math.round(x*100),fees=(c(t.counted)-c(s.counts.amount))/100,sum=(c(t.counted)+c(t.notCounted)+c(t.alreadySaved))/100,box=$('#upTotals');
       const parts=`Fills ${fmtRand(s.counts.amount)}${fees>0?` + fees ${fmtRand(fees)}`:''}${t.notCounted?` + not counted ${fmtRand(t.notCounted)}`:''}${t.alreadySaved?` + already saved ${fmtRand(t.alreadySaved)}`:''}`;
-      box.className='up-totals up-totals-'+(t.ok?'ok':'fail');box.textContent=t.ok?`${parts} = statement ${fmtRand(t.statement)} ✓`:`${parts}${c(sum)!==c(s.counts.amount)?` = ${fmtRand(sum)}`:''} · statement ${fmtRand(t.statement)} · ${fmtRand(Math.abs(c(t.statement)-c(sum))/100)} apart`;tieEl.hidden=true;} // D-13d Q2 → D-13e (Greg A): no repeated "= R…" when the sum is only the fills
+      box.className='up-totals up-totals-'+(t.ok?'ok':s.pending?'none':'fail');box.textContent=t.ok?`${parts} = statement ${fmtRand(t.statement)} ✓`:`${parts}${c(sum)!==c(s.counts.amount)?` = ${fmtRand(sum)}`:''} · statement ${fmtRand(t.statement)} · ${fmtRand(Math.abs(c(t.statement)-c(sum))/100)} ${s.pending?'still to decide':'apart'}`;tieEl.hidden=true;} // D-13d Q2 → D-13e (Greg A): no repeated "= R…" when the sum is only the fills · F1 (K5): grey "still to decide" while items are open, red only for a real gap
     // B7 (7-2): flagged readings, the no-km box, and "Exclude all N readings"
     // (plain misfits still open; a possible match is never in it).
     preview.items.filter(i=>i.kind==='odo').forEach(i=>{
@@ -7885,9 +7886,9 @@ function fxRowsHtml(id,tx,plate,cols=8){ // cols (D-6a): the table's column coun
     else{
       const fit=cur>0?odometerFit(tx,vehicleOdoHistory(tv.plate)):{state:'unchecked'};
       if(fit.state==='blocked'&&!_fx.odo){const nr=fit.before||fit.after;
-        inner+=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(cur)} km doesn't fit the other readings for ${vehicleLabel(tv.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+        inner+=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(cur)} km doesn't fit the other readings for ${vehicleLabel(tv.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
       else{const note=_fx.odo?.how==='excluded'?'Reading excluded — the amount is still counted. ':'';
-        inner+=`<div class="up-mconf"><div class="pa-btns">${sel}</div>${e(`Move this fill to ${vehicleLabel(tv.plate)}?`)}<div class="pa-sub">${e(`${tx.date} · ${fmtRand(tx.amount)} · from ${from}`)}</div>${note?`<div class="pa-sub">${e(note)}${btn('oundo','Undo')}</div>`:''}<div class="pa-btns">${btn('go','Move fill',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+        inner+=`<div class="up-mconf"><div class="pa-btns">${sel}</div>${e(`Move this fill to ${vehicleLabel(tv.plate)}?`)}<div class="pa-sub">${e(`${fmtTxDate(tx.date)} · ${fmtRand(tx.amount)} · from ${from}`)}</div>${note?`<div class="pa-sub">${e(note)}${btn('oundo','Undo')}</div>`:''}<div class="pa-btns">${btn('go','Move fill',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
     }
   }else if(_fx.menu===id){
     inner+=`<div class="pa-btns">${fxMenuItems(fxSaved(_fx.info)).map(x=>btn(x.act,x.label)).join('')}${btn('cancel','Cancel')}</div>${err}`;
@@ -8043,7 +8044,7 @@ async function moveSavedFill(){
     if(!f||fxSig(f)!==sig||fxWaiting(f.fill))return'stale';
     const t=f.fill,vi=rep.vehicles.indexOf(f.v),dk=dupRowKey(t);
     const tgt=rep.vehicles.find(x=>samePlate(x.plate,tv.plate));
-    if(tgt&&(tgt.transactions||[]).some(x=>x&&!x.driverSubmission&&dupRowKey(x)===dk))return`${vehicleLabel(tv.plate)} already has this fill (${t.date} · ${fmtRand(t.amount)}). Nothing was changed.`;
+    if(tgt&&(tgt.transactions||[]).some(x=>x&&!x.driverSubmission&&dupRowKey(x)===dk))return`${vehicleLabel(tv.plate)} already has this fill (${fmtTxDate(t.date)} · ${fmtRand(t.amount)}). Nothing was changed.`;
     const stamp=(c,prev)=>{const was=prev&&typeof prev==='object'?prev:null;const o={...c,by:by.by,at:by.at,was};if(was&&was.review)Object.assign(o,{review:'corrected',reviewed:{by:by.by,at:by.at}});return o;};
     const patch={plateChoice:stamp({how:'moved',from:f.v.plate,to:tv.plate},t.plateChoice)},cur=Number(t.odometer)||0;
     if(cur>0){
@@ -9720,7 +9721,7 @@ function renderNotCounted(){
         const vl=p.kept?p.printed:busOf(p.vehPlate);
         if(p.fit.state==='blocked'&&!p.odo){
           const nr=p.fit.before||p.fit.after;
-          html+=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${vl}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div>`+
+          html+=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${vl}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div>`+
             (_nc.edit?`<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-ncinput="1" value="${a(_nc.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('ouse','Use',k,true)}${btn('oedit0','Cancel')}</div>`
               :`<div class="pa-btns">${btn('oedit','Correct reading')}${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>`)+
             (_nc.err?`<div class="up-mbad">${e(_nc.err)}</div>`:'')+'</div>';
@@ -10112,7 +10113,7 @@ function renderPendingReview(){
         // checked on the target; doesn't fit → Exclude reading first, then Move back.
         const to=String(i.was?.from||i.choice.from||''),fit=Number(f.odometer)>0&&to?odometerFit(f,vehicleOdoHistory(to)):{state:'unchecked'};
         if(fit.state==='blocked'&&!_pr.odo){const nr=fit.before||fit.after;
-          ask=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(to)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+          ask=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(to)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
         else{const note=_pr.odo?.how==='excluded'?`Reading excluded — the amount is still counted. `:'';
           ask=`<div class="up-mconf">${e(`Move this fill back to ${busOf(to)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move back',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
       }
@@ -10127,7 +10128,7 @@ function renderPendingReview(){
         else{
           const fit=Number(f.odometer)>0?odometerFit(f,vehicleOdoHistory(v.plate)):{state:'unchecked'};
           if(fit.state==='blocked'&&!_pr.odo){const nr=fit.before||fit.after;
-            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(v.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${nr.date})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(v.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
           else{const note=_pr.odo?.how==='excluded'?`Reading excluded — the amount is still counted. `:'';
             ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div>${e(`Move this fill to ${busOf(v.plate)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
         }
@@ -13609,7 +13610,7 @@ async function toggleAddTyreForm(){
   const opening=!form.classList.contains('open');
   form.classList.toggle('open');
   if(!opening)return;
-  document.getElementById('tf-date').value=new Date().toISOString().slice(0,10);
+  document.getElementById('tf-date').value=isoLocal(new Date());
   const odoInput=document.getElementById('tf-odo');
   const latest=await fetchLatestOdoForPlate(selectedTyrePlate);
   if(latest!=null&&odoInput&&!odoInput.value)odoInput.value=latest;
@@ -13674,6 +13675,7 @@ async function submitTyre(){
     errEl.classList.add('show');
     return;
   }
+  if(isArchivedPlate(normalisePlate(plate))){ errEl.textContent='This vehicle is archived — restore it first.'; errEl.classList.add('show'); return; } // F1 (K16)
   const odo=parseInt(odoRaw,10);
   if(isNaN(odo)||odo<0){
     errEl.textContent='Please enter a valid odometer reading.';
@@ -14311,7 +14313,7 @@ async function toggleAddJobForm(){
   const opening=!form.classList.contains('open');
   form.classList.toggle('open');
   if(!opening)return;
-  document.getElementById('mf-datein').value=new Date().toISOString().slice(0,10);
+  document.getElementById('mf-datein').value=isoLocal(new Date());
   if(document.getElementById('mfPartsRows').children.length===0)addMaintPartRow();
   const odoInput=document.getElementById('mf-odo');
   const latest=await fetchLatestOdoForPlate(selectedMaintPlate);
@@ -14465,7 +14467,7 @@ async function markJobDone(id){
     const res=await fetch(`${SUPABASE_URL}/rest/v1/maintenance_jobs?id=eq.${id}&select=id`,{
       method:'PATCH',
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
-      body:JSON.stringify({date_out:new Date().toISOString().slice(0,10),status:'done'})
+      body:JSON.stringify({date_out:isoLocal(new Date()),status:'done'})
     });
     if(!res.ok){
       markDenied(res.status);
@@ -15399,7 +15401,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
         rows.push([vehicleLabel(p),it.label,exp?fmtDayMonYear(exp):'—', /* D-13e (a, b) */st.days==null?'—':st.days<0?Math.abs(st.days)+' days overdue':st.days+' days',`<span class="rep-chip ${chipCls}">${escapeHtml(st.label)}</span>`]);
       });
     });
-    body.push({title:'Licences and documents',html:rows.length?'<div class="rep-nw3">'+repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4])+'</div>':'<p class="rep-empty">No compliance records captured yet.</p>'});
+    body.push({title:'Licences and documents',html:rows.length?'<div class="rep-nw2 rep-nw3 rep-nw4 rep-nw5">'+repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4])+'</div>':'<p class="rep-empty">No compliance records captured yet.</p>'});
   }
 
   // ── Tyre inventory ──
@@ -15433,7 +15435,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   }
 
   // Single-vehicle: hide empty "No data" sections entirely (keep only sections that produced a table, chart, or flag list)
-  if(vehFilter!=='__all__')body=body.filter(s=>s.html.includes('<table')||s.html.includes('rep-bars')||s.html.includes('rep-flags'));
+  if(vehFilter!=='__all__')body=body.filter(s=>s.html.includes('<table')||s.html.includes('rep-bars')||s.html.includes('rep-flags')||s.html.includes('rep-tiles'));
 
   // Append full transaction detail last so the report stays summary-first
   if(blocksSection)body.push(blocksSection);
@@ -15482,7 +15484,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   /* ── Sections: slim blue left-accent rule, bold heading bigger than table text, no coloured bar ── */
   .rep-section{margin-bottom:28px;break-inside:avoid;}
   h2.rep-title{font-size:21px;font-weight:700;color:#0D2B4E;border-left:5px solid #1971C2;padding:2px 0 2px 12px;margin-bottom:14px;letter-spacing:0.2px;break-after:avoid;page-break-after:avoid;} /* D-14 (G5 c): a heading never left alone at a page foot */
-  .rep-nw1 td:nth-child(1),.rep-nw2 td:nth-child(2),.rep-nw3 td:nth-child(3),.rep-nw7 td:nth-child(7){white-space:nowrap;} /* D-14 (G5 a): the date columns never wrap */
+  .rep-nw1 td:nth-child(1),.rep-nw2 td:nth-child(2),.rep-nw3 td:nth-child(3),.rep-nw4 td:nth-child(4),.rep-nw5 td:nth-child(5),.rep-nw7 td:nth-child(7){white-space:nowrap;} /* D-14 (G5 a): the date columns never wrap · F1 (Q4): nw4 / nw5 for the Licences table, so only its Vehicle column narrows */
   .rep-subhead{font-size:14px;font-weight:700;color:#0D2B4E;margin:14px 0 6px;border-left:3px solid #74C0FC;padding-left:9px;}
   .rep-vehicle-block{margin-bottom:12px;break-inside:avoid;}
   .rep-vehicle-name{font-size:13px;font-weight:700;margin-bottom:4px;color:#1A1A1A;}
@@ -15520,7 +15522,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   .rep-bars{margin-bottom:0;break-inside:avoid;}
   .rep-bar-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
   .rep-bar-row:last-child{margin-bottom:0;}
-  .rep-bar-plate{width:170px;flex-shrink:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} /* D-14 (G5 b): vehicleLabel — "801 (NB11BBGP)" fits; a long name ends in … (full name in its title) */
+  .rep-bar-plate{width:170px;flex-shrink:0;font-size:13px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;} /* D-14 (G5 b): vehicleLabel — "801 (NB11BBGP)" fits · F1 (Q6): a long name wraps to a 2nd line (no "…"), so the plate shows on paper */
   .rep-bar-track{flex:1;height:18px;background:#EEF1F5;border-radius:3px;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rep-bar-fill{display:block;height:100%;border-radius:3px 0 0 3px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .rep-bar-amt{width:195px;flex-shrink:0;text-align:left;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;}
