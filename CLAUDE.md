@@ -1,17 +1,17 @@
-# FleetDesk — Claude Code rules
+# Fleetrix (was FleetDesk) — Claude Code rules
 
 ## What this is
 Multi-tenant fleet management PWA. Live on GitHub Pages
 (pholacoaches.github.io/fleet-tracker). Supabase backend (RLS on all
 data tables). Cloudflare Worker fleet-proxy for AI routes.
-Phone breakpoint 600px.
+Phone frame (☰ drawer) up to 900 px, side menu from 901; content phone rules at 600 px.
 Greg is a non-technical solo builder — plain English, short answers.
 Be concise in every response: lead with the answer, skip preamble, no
 recaps unless asked.
 Session state lives in the planning chat's knowledge file, not here —
 this file is stable rules only.
 
-## The app is TWENTY-ONE files — back up all twenty-one before any change
+## The app is TWENTY files — back up all twenty before any change
 index.html (~430KB, single-file app), driver.html, accept.html, sw.js,
 manifest.json, esc.js, storage-keys.js (shared per-company localStorage
 key list + wipe), monitor.js, sentry.bundle.min.js,
@@ -22,16 +22,13 @@ pdfjs.min.mjs + pdfjs.worker.min.mjs (self-hosted pdf.js, pdfjs-dist
 starts, NOT in the sw.js precache; sw.js still keeps a runtime copy
 after the first upload — by design, Greg OK; licence in
 pdfjs-LICENSE.txt, back it up with them),
-hero.jpg (default hero background image),
 savika-hero.jpg (Savika per-tenant branding hero image),
 demo-hero.jpg (Demo Fleet per-tenant branding hero image),
 fonts\plus-jakarta-sans-latin-500/600/700/800-normal.woff2 (the app
 font, self-hosted from @fontsource 5.3.0, OFL-1.1; licence in
 fonts\PlusJakartaSans-LICENSE.txt, back it up with them; in the sw.js
 precache).
-The sw.js precache also lists 5 fleetdesk-icon files (svg +
-32/180/192/512 png) — static, regenerable from the SVG, not part
-of the backup ritual.
+The sw.js precache also lists 8 Fleetrix image files (fleetrix-icon-32/180/192/512, fleetrix-icon-maskable-192/512, fleetrix-cube-white/navy) — static, regenerable from the source art, not part of the backup ritual.
 Backups go to "..\fleet tracker AUDIT\AUDIT_<date>_<task>\" —
 NEVER inside the repo. Check the date with Get-Date first.
 
