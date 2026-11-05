@@ -5910,7 +5910,7 @@ function readFreightSheet(rows){
   for(const cr of credits){
     const match=data.filter(x=>!gone.has(x)&&plateKey(cr.plate)&&plateKey(x.plate)===plateKey(cr.plate)&&c2(x.volume)===c2(cr.volume)&&c2(x.finalPrice)===c2(cr.finalPrice)&&Math.sign(x.finalPrice)===-Math.sign(cr.finalPrice));
     if(match.length!==1)return fail(`a credit (${fmtLitres(-cr.volume)} · ${fmtRand(-cr.finalPrice)} back) with ${match.length?'more than one':'no'} matching fill — ask Freight about it, then upload again`,cr.row);
-    gone.add(match[0]);reversed.push({...match[0],creditRow:cr.row});notes.push(`1 fill reversed by a credit on the statement (row ${cr.row}), not counted`); // F4: reversed = the fills left out, for the saved-fill check in showFreightPreview
+    gone.add(match[0]);reversed.push({...match[0],creditRow:cr.row});notes.push(`1 fill reversed by a credit on the statement (row ${cr.row}), not counted`); // F4: reversed = the paired fills dropped from data, for the saved-fill check in showFreightPreview
   }
   return{ok:true,data:data.filter(x=>!gone.has(x)),noPlate,noPlateRows,finalSum,notes,reversed};
 }

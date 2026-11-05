@@ -721,6 +721,7 @@ function showDriverError(msg){
 }
 
 function resetFormFields(){
+  document.getElementById('driverErrBanner')?.remove(); // F4: a new reading starts with no old banner (it stays until its × since B-22)
   document.getElementById('odoInput').value='';
   document.getElementById('notesInput').value='';
   document.getElementById('cameraInput').value='';
