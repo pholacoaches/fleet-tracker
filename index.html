@@ -2150,7 +2150,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       </div>
     </div>
 
-<input type="file" id="fileInput" accept=".pdf,.xlsx,.xlsb" onchange="handleFileUpload(event)">
+<input type="file" id="fileInput" accept=".pdf,.xlsx,.xlsb,.xls" onchange="handleFileUpload(event)">
 
 <div class="loading-overlay hidden" id="loadingOverlay">
   <div class="loading-spinner"></div>
@@ -5434,7 +5434,7 @@ function uploadFile(file){
     // still an unsupported file type and is never sent to the Freight reader.
     readExcelStatement(file,{trojanOnly:true});
   }else{
-    alert('Unsupported file type. Please upload a PDF, XLSX or XLSB fuel statement.');
+    alert('Unsupported file type. Please upload a PDF, XLSX, XLSB or XLS (Trojan) fuel statement.');
   }
 }
 
@@ -5459,7 +5459,7 @@ async function readExcelStatement(file,{trojanOnly=false}={}){
       rows=rows||lookAlike;
     }
   }catch(e){rows=null;}
-  if(!rows&&trojanOnly){alert('Unsupported file type. Please upload a PDF, XLSX or XLSB fuel statement.');return;}
+  if(!rows&&trojanOnly){alert('This .xls file is not a Trojan statement. Please upload a PDF, XLSX or XLSB fuel statement.');return;}
   if(!rows){parseFreightExcel(file);return;}
   showLoading('Reading Excel file...','Reading the Trojan statement');
   let r;
@@ -5873,12 +5873,12 @@ function readFreightSheet(rows){
   const val=(r,k)=>k in at?r[at[k]]:undefined;
   const num=v=>typeof v==='number'?v:parseFloat(String(v??'').replace(/[R,\s]/g,''));
   const near=(a,b)=>Math.abs(a-b)<0.011;
-  const data=[],noPlateRows=[];let noPlate=0,finalSum=0;
+  const data=[],noPlateRows=[],credits=[];let noPlate=0,finalSum=0;
   for(let i=1;i<rows.length;i++){
     const r=rows[i],row=i+1;
     if(!r||r.every(v=>!String(v??'').trim()))continue;
     const volume=num(val(r,'volume'));
-    if(!(volume>0))continue; // not a fuel row (as before)
+    if(!volume||!isFinite(volume))continue; // not a fuel row (blank / 0 litres, as before); F3 (B-02): a negative Volume is a credit, paired below
     const fp=num(val(r,'finalPrice'));
     if(!isFinite(fp))return fail('a Final Price not understood',row);
     const base='amount' in at?num(val(r,'amount')):'excl' in at?num(val(r,'excl')):NaN;
@@ -5890,6 +5890,7 @@ function readFreightSheet(rows){
     finalSum+=fp;
     const plate=String(val(r,'plate')??'').trim();
     if(!plate){
+      if(volume<0){credits.push({plate,volume,finalPrice:fp,row});continue;} // F3 (B-02): no plate → no match → refused below
       noPlate++;
       noPlateRows.push({date:val(r,'date'),month:val(r,'month'),plate:'',fleet:String(val(r,'fleet')??'').trim(),odometer:val(r,'odometer'),volume,finalPrice:fp,
         order:String(val(r,'order')??'').trim(),row});
@@ -5897,10 +5898,20 @@ function readFreightSheet(rows){
     }
     // A plate always has letters; digits only = a fleet number in the Reg Nr column.
     if(/^[\d\s.-]+$/.test(plate))return fail('a Reg Nr with no letters (it looks like a fleet number)',row);
+    if(volume<0){credits.push({plate,volume,finalPrice:fp,row});continue;} // F3 (B-02): a credit / reversal row — paired below, never dropped silently
     data.push({date:val(r,'date'),month:val(r,'month'),plate,fleet:String(val(r,'fleet')??'').trim(),odometer:val(r,'odometer'),volume,finalPrice:fp,
       order:String(val(r,'order')??'').trim(),row});
   }
-  return{ok:true,data,noPlate,noPlateRows,finalSum};
+  // F3 (B-02, Greg 4–5 Nov): the Trojan reversal rule. A credit and its ONE exact opposite fill (same Reg Nr, same litres
+  // and Final Price to the cent, opposite sign) are both left out with a note; no single exact opposite → the file is
+  // refused. Every row's money is in finalSum (+X −X), so the Pivot check still ties.
+  const notes=[],gone=new Set(),c2=x=>Math.round(Math.abs(x)*100);
+  for(const cr of credits){
+    const match=data.filter(x=>!gone.has(x)&&plateKey(cr.plate)&&plateKey(x.plate)===plateKey(cr.plate)&&c2(x.volume)===c2(cr.volume)&&c2(x.finalPrice)===c2(cr.finalPrice)&&Math.sign(x.finalPrice)===-Math.sign(cr.finalPrice));
+    if(match.length!==1)return fail(`a credit (${fmtLitres(-cr.volume)} · ${fmtRand(-cr.finalPrice)} back) with ${match.length?'more than one':'no'} matching fill — ask Freight about it, then upload again`,cr.row);
+    gone.add(match[0]);notes.push(`1 fill reversed by a credit on the statement (row ${cr.row}), not counted`);
+  }
+  return{ok:true,data:data.filter(x=>!gone.has(x)),noPlate,noPlateRows,finalSum,notes};
 }
 // Picks the company's sheet and checks its total against "<sheet> Pivot":
 // the sheet named `sheetName` (the user's pick), else the one named after the
@@ -6023,7 +6034,7 @@ async function showFreightPreview(file,wb,sheetName){
 
     const MONTH_MAP={january:'01',february:'02',march:'03',april:'04',may:'05',june:'06',july:'07',august:'08',september:'09',october:'10',november:'11',december:'12'};
     const monthFreq={};
-    data.forEach(r=>{const m=String(r.month||'').trim();if(m)monthFreq[m]=(monthFreq[m]||0)+1;});
+    [...data,...read.noPlateRows].forEach(r=>{const m=String(r.month||'').trim();if(m)monthFreq[m]=(monthFreq[m]||0)+1;}); // F3 (B-05): the no-plate rows carry the month too
     const topMonth=(Object.entries(monthFreq).sort((a,b)=>b[1]-a[1])[0]||[])[0]||'';
     let scheduleDate='';
     if(topMonth){
@@ -6032,10 +6043,16 @@ async function showFreightPreview(file,wb,sheetName){
       if(!scheduleDate){const num=topMonth.match(/(\d{1,2})[\/\.](\d{4})/);if(num)scheduleDate=`01.${num[1].padStart(2,'0')}.${num[2]}`;}
     }
     if(!scheduleDate){
-      const fd=vehicles[0]?.transactions[0]?.date;
-      if(fd&&fd!=='—'){const[,m,y]=fd.split('.');scheduleDate=`01.${m}.${y}`;}
+      const fd=[vehicles[0]?.transactions[0]?.date,...[...data,...read.noPlateRows].map(r=>fmtDate(r.date))].find(d=>d&&d!=='—'); // F3 (B-05): today's first choice, then any dated row (no-plate rows too)
+      if(fd){const[,m,y]=fd.split('.');scheduleDate=`01.${m}.${y}`;}
     }
-    if(!scheduleDate)scheduleDate=fmtDDMMYYYY(new Date());
+    if(!scheduleDate){ // F3 (B-05): never filed under today
+      hideLoading();
+      const open=document.getElementById('uploadPreview');if(open){open.__close?.();open.remove();} // a sheet-pick screen still open
+      console.warn('[FleetDesk] Freight read: refused — no transaction month');
+      showErrorBanner('This file has no transaction month.\n\nNothing was saved.');
+      return;
+    }
 
     // Partly uploaded file: only fills not saved yet. B5 (5-1): key = Order |
     // Reg Nr | date | litres as PRINTED — fixed now (uploadKey) so a plate
@@ -6059,7 +6076,7 @@ async function showFreightPreview(file,wb,sheetName){
       totals:pivotTotal!=null?{state:'ok',text:`Totals match — Final Price adds up to the file's grand total ${fmtRand(pivotTotal)}`}
         :{state:'none',text:'No grand total in this file to check against'},
       saveOffNote:mergeConflict(scheduleDate),
-      notCounted:read.otherSheets?[`${read.otherSheets} other compan${read.otherSheets===1?'y':'ies'}' sheet${read.otherSheets===1?'':'s'} in the file — not read (only "${read.sheet}")`]:[]
+      notCounted:[...(read.otherSheets?[`${read.otherSheets} other compan${read.otherSheets===1?'y':'ies'}' sheet${read.otherSheets===1?'':'s'} in the file — not read (only "${read.sheet}")`]:[]),...read.notes] // F3 (B-02): + the reversed fills
     });
     hideLoading();
     showUploadPreview(preview,{
