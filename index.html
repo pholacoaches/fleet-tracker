@@ -1053,7 +1053,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .fc-chev { border:none; background:none; font-size:18px; font-weight:700; color:var(--text3); cursor:pointer; padding:0 4px; font-family:var(--font); }
 .fc-st-pending { color:var(--amber); }
 .fc-st-confirmed { color:var(--green); }
-.fc-st-corrected { color:var(--accent); }
+.fc-st-corrected, .fc-st-added { color:var(--accent); }
 .fc-st-excluded, .fc-st-kept { color:var(--text); }
 .fc-by { font-size:13px; font-weight:600; color:var(--text2); }
 .fc-td-act { text-align:right; white-space:nowrap; }
@@ -1856,7 +1856,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
    cancels, so they look and sit exactly as before. Measured on every page at 360 / 390 / 600 / 768 / 900 (d13b_proof). */
 @media (max-width:900px) {
   .ps-pill, .band-month, .band-act, .view-btn, .pa-btn, .btn, .up-mbtn, .up-btn, .def-save, .vsf-save, .rep-tick, .ov-hi-btn, .up-row-main, .fx-btn, .nc-line, select, #rdFilters button, #rdList button { min-height:44px; }
-  .band-more, .mf-part-del, .vp-fills .fx-btn { min-width:44px; min-height:44px; }
+  .band-more, .mf-part-del, .vp-fills .fx-btn, .notif-action-btn, .cl-close, .account-close, .cl-more, .scan-retry, .fc-done .fc-chev, .login-pw-toggle { min-width:44px; min-height:44px; } /* F5a (B-12): + the bell panel, the ×s, Retry / Rotate, the Done ›, the password eye */
   .fc-more { min-height:44px; } /* a row ⋯: taller, its width kept (the licence row keeps the ⋯ beside the chip at 601) */
   input[type=text], input[type=number], input[type=date], input[type=email], input[type=password], input[type=search], input[type=tel], input:not([type]), textarea { min-height:44px; } /* D-13d: every form field 44 px tall (min-height: text stays centred) */
   .tb-search { height:44px; } .tb-search input { min-height:0; } /* D-13d: the top search box 44 px (was 38); its borderless input fills it (after the field rule, same weight) */
@@ -8787,7 +8787,7 @@ function renderFcTiles(c){
   el.innerHTML=
     tile('fcPending','Pending review',c.pending?String(c.pending):'✓ None',c.pending?'warn':'ok',c.pending?(mgr?'Waiting for the owner':'To confirm'):'Nothing waiting')+
     tile('fcChecks','Readings to check',c.toCheck?String(c.toCheck):'✓ None',c.toCheck?'warn':'ok',c.toCheck?'To decide':'All readings fit')+
-    tile('fcDecided','Decided readings',String(c.lists.excluded.length),'','Excluded or corrected')+
+    tile('fcDecided','Decided readings',String(c.lists.excluded.length),'','Excluded, corrected or added')+
     tile('fcNotCounted','Not counted',open.length?fmtRand(ncAmt):'✓ None',open.length?'':'ok',open.length?`${open.length} to restore`:'Nothing kept out');
 }
 function fcJump(id){document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -8887,7 +8887,7 @@ function renderCpkLists(lists){
   // column, Confirm on a manager's pending one, else \u22ef (Correct reading on the
   // vehicle card, Open fill).
   const n2=lists.excluded.length;
-  html+=`<div class="fc-panel" id="fcDecided"><div class="fc-head"><span class="fc-title">Decided readings${n2?` <span class="fc-chip fc-grey">${n2}</span>`:''}</span><span class="fc-note">Excluded or corrected \u00b7 money still counted \u00b7 original kept</span></div>`;
+  html+=`<div class="fc-panel" id="fcDecided"><div class="fc-head"><span class="fc-title">Decided readings${n2?` <span class="fc-chip fc-grey">${n2}</span>`:''}</span><span class="fc-note">Excluded, corrected or added \u00b7 money still counted \u00b7 original kept</span></div>`;
   if(!n2)html+='<div class="pa-note">No reading has been excluded or corrected.</div>';
   else{
     month='';
@@ -8899,7 +8899,7 @@ function renderCpkLists(lists){
       const act=!owner?'':i.st==='pending'?btn('confirm','Confirm exclusion',id,true)
         :`<div class="pa-btns fc-acts"><button type="button" class="fc-more" data-cl="more" data-id="${a(id)}" aria-label="More: correct reading, open fill">\u22ef</button><div class="fc-menu${_cl.menu===id?' open':''}">${btn('fix','Correct reading',id)}${btn('open','Open fill',id)}</div></div>`;
       return(all&&i.period!==month?(month=i.period,`<tr><td colspan="6" class="pa-h" style="padding-top:12px">${e(monthLabel(month))}</td></tr>`):'')+
-        `<tr><td class="vtd-plate">${e(vehicleLabel(i.plate))}</td><td>${e(fmtTxDate(i.fill.date))}</td><td class="vtd-num cpk-num">${e(fmtKm(i.fill.odometerAsRead??i.fill.odometer))}</td><td><strong class="fc-st fc-st-${e(i.st)}">${e(status(i))}</strong>${err}</td><td class="fc-by">${e(sub(i))}</td><td class="fc-td-act">${act}</td></tr>`;
+        `<tr><td class="vtd-plate">${e(vehicleLabel(i.plate))}</td><td>${e(fmtTxDate(i.fill.date))}</td><td class="vtd-num cpk-num">${i.st==='added'?'—':e(fmtKm(i.fill.odometerAsRead??i.fill.odometer))}</td><td><strong class="fc-st fc-st-${e(i.st)}">${e(status(i))}</strong>${err}</td><td class="fc-by">${e(sub(i))}</td><td class="fc-td-act">${act}</td></tr>`;
     }).join('');
     html+=`<div class="vehicles-table-wrap"><table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Date</th><th class="vtd-num">Printed km</th><th>Status</th><th>By</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
   }
@@ -9542,7 +9542,7 @@ function renderPlateAliases(){
   const e=escapeHtml,a=escAttr;
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
   const who=id=>id?(_paNames[id]||'a removed user'):'unknown'; // B7 (7-4a): names, never "a login"
-  const veh=p=>{const s=fleetPlateRaw[plateKey(p)];return s!==undefined?s:`${p} (not on the vehicle list)`;};
+  const veh=p=>fleetPlateRaw[plateKey(p)]!==undefined?vehicleLabel(p):`${p} (not on the vehicle list)`; // F5a (B-55)
   const row=r=>{
     const gone=!!r.deleted_at,asking=_paAsk===r.id;
     const main=`<div class="pa-main"><span class="up-nw">${e(paPrinted(r))}</span><span class="pa-arrow">→</span><span class="up-nw">${e(veh(r.plate))}</span></div>`;
@@ -9851,7 +9851,7 @@ async function saveMonthSafely(period,change){
     if(!pr.ok){markDenied(pr.status);return{ok:false,why:'write'};}
     // return=representation: 0 rows back = someone changed the month first (204 lies).
     const back=await pr.json().catch(()=>null);
-    if(!Array.isArray(back)||back.length!==1){noteDenied();return{ok:false,why:'stale'};}
+    if(!Array.isArray(back)||back.length!==1){const wd=writeDenied;noteDenied();writeDenied=wd;return{ok:false,why:'stale'};}
     noteFuelStamp(period,back[0].updated_at); // B7 (7-4c): our own save, no refetch
     const idx=state.reports.findIndex(r=>reportPeriod(r)===period);
     if(idx>=0)state.reports[idx]=rep;
@@ -12231,8 +12231,9 @@ function renderDiscViewBody(){
   // the rows shown
   const q=(document.getElementById('discSearch')?.value||'').trim().toLowerCase();
   // the rows a tab shows with the status choice and the search (D-5d: also asked for the other tabs)
-  const pick=k=>{let s=segRows[k]||[];if(status!=='all'&&k!=='archived'&&k!=='unlisted')s=s.filter(r=>r.kind==='live'&&r.docs.some(d=>d.s.status===status));if(q)s=s.filter(r=>[r.plate,r.compPlate,r.label,r.fleetNo].some(x=>String(x||'').toLowerCase().includes(q)));return s;};
-  let shown=_veh.only?rows.filter(r=>_veh.only.plates.some(p=>samePlateCanon(p,r.plate))):pick(segRows[_veh.seg]?_veh.seg:'all'); // D-13d (Q22): "Review" with several vehicles = exactly those (any kind)
+  const qHit=r=>[r.plate,r.compPlate,r.label,r.fleetNo].some(x=>String(x||'').toLowerCase().includes(q));
+  const pick=k=>{let s=segRows[k]||[];if(status!=='all'&&k!=='archived'&&k!=='unlisted')s=s.filter(r=>r.kind==='live'&&r.docs.some(d=>d.s.status===status));if(q)s=s.filter(qHit);return s;};
+  let shown=_veh.only?rows.filter(r=>_veh.only.plates.some(p=>samePlateCanon(p,r.plate))&&(!q||qHit(r))):pick(segRows[_veh.seg]?_veh.seg:'all'); // D-13d (Q22): "Review" with several vehicles = exactly those (any kind)
   const an=document.getElementById('vehAddrNote');
   if(an&&_veh.only)an.innerHTML=`<div class="vc-note note-muted veh-err veh-addr" role="status"><span>${e(`Showing ${shown.length} vehicle${shown.length===1?'':'s'} ${_veh.only.what}`)}</span><span class="pa-btns"><button type="button" class="pa-btn" onclick="vehShowAll()">Show all</button><button type="button" class="pa-btn" aria-label="Close" onclick="vehShowAll()">×</button></span></div>`;
   const rank=r=>r.kind==='live'?COMP_SORT_ORDER[r.worst]:r.kind==='fuel'?50:60;
@@ -12768,8 +12769,8 @@ async function archiveComplianceVehicle(plate,btn){
   const retry=isArchivedPlate(plate); // already archived → vehicles PATCH failed earlier, just retry it
   if(!retry){
     const inVehicles=!!fleetPlateRaw[plate];
-    let msg=`Archive ${plate}?\n\nIt moves to Archived and stops counting towards alerts. Nothing is deleted — you can restore it from Archived any time.`;
-    if(inVehicles)msg+=`\n\n⚠ ${plate} is also a fleet vehicle: it will disappear from the driver app's vehicle picker until it is restored.`;
+    let msg=`Archive ${vehicleLabel(plate)}?\n\nIt moves to Archived and stops counting towards alerts. Nothing is deleted — you can restore it from Archived any time.`;
+    if(inVehicles)msg+=`\n\n⚠ ${vehicleLabel(plate)} is also a fleet vehicle: it will disappear from the driver app's vehicle picker until it is restored.`;
     if(!confirm(msg))return;
   }
   compBusyPlates.add(plate);
@@ -12779,10 +12780,10 @@ async function archiveComplianceVehicle(plate,btn){
   compBusyPlates.delete(plate);
   if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=label;}
-    alert(failMsg(`Could not archive ${plate}. Please check your connection and try again.`));
+    alert(failMsg(`Could not archive ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
-  if(r.vehicleFailed)alert(`${plate} is archived, but drivers can still see it in the driver app. Its card shows a Retry.`);
+  if(r.vehicleFailed)alert(`${vehicleLabel(plate)} is archived, but drivers can still see it in the driver app. Its card shows a Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();
 }
 
@@ -12796,10 +12797,10 @@ async function restoreComplianceVehicle(plate,btn){
   compBusyPlates.delete(plate);
   if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=label;}
-    alert(failMsg(`Could not restore ${plate}. Please check your connection and try again.`));
+    alert(failMsg(`Could not restore ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
-  if(r.vehicleFailed)alert(`${plate} is restored, but drivers cannot see it in the driver app yet. Its card shows a Retry.`);
+  if(r.vehicleFailed)alert(`${vehicleLabel(plate)} is restored, but drivers cannot see it in the driver app yet. Its card shows a Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();
 }
 
@@ -12814,7 +12815,7 @@ async function retryDriverAppSync(plate,btn){
   compBusyPlates.delete(plate);
   if(!ok){
     if(btn){btn.disabled=false;btn.innerHTML=svgIcon('refresh')+'Retry';}
-    alert(failMsg(`The driver app still could not be updated for ${plate}. Please check your connection and try again.`));
+    alert(failMsg(`The driver app still could not be updated for ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
   renderDiscView();
@@ -13830,7 +13831,7 @@ function computeMaintFlags(){
       else if(life.months)premature=gapMonths<life.months;
       if(inWarranty){
         flags.push({type:'warranty',severity:'red',plate:curr.plate,
-          html:`<strong>Warranty claim — don't pay for this!</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(curr.plate)}</strong> failed ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(wGapMonths)+' month(s)'} after the previous one (${fmtDayMonYear(prev.date_in)}) — still inside the ${maxWM>0?maxWM+'-month':''}${maxWM>0&&maxWKM>0?' / ':''}${maxWKM>0?maxWKM.toLocaleString('en-US')+' km':''} warranty${prev.supplier?' from '+escapeHtml(prev.supplier):''}.`});
+          html:`<strong>Warranty claim — don't pay for this!</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(vehicleLabel(curr.plate))}</strong> failed ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(wGapMonths)+' month(s)'} after the previous one (${fmtDayMonYear(prev.date_out||prev.date_in)}) — still inside the ${maxWM>0?maxWM+'-month':''}${maxWM>0&&maxWKM>0?' / ':''}${maxWKM>0?maxWKM.toLocaleString('en-US')+' km':''} warranty${prev.supplier?' from '+escapeHtml(prev.supplier):''}.`});
       }else if(premature){
         flags.push({type:'repeat',severity:'red',plate:curr.plate,
           html:`<strong>Premature failure:</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(curr.plate)}</strong> replaced ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(gapMonths)+' month(s)'} after the previous one — expected life ${life.km?life.km.toLocaleString('en-US')+'+ km':life.months+'+ months'}. Check for a defective part, wrong diagnosis or driver behaviour.`});
@@ -13845,7 +13846,7 @@ function computeMaintFlags(){
   Object.entries(byComp).forEach(([comp,plates])=>{
     if(plates.size>=3){
       flags.push({type:'cluster',severity:'red',plate:null,
-        html:`<strong>Possible bad parts batch:</strong> ${escapeHtml(comp)} replaced on <strong>${plates.size} vehicles</strong> in the last 90 days (${escapeHtml([...plates.values()].join(', '))}). Check the supplier / part brand.`});
+        html:`<strong>Possible bad parts batch:</strong> ${escapeHtml(comp)} replaced on <strong>${plates.size} vehicles</strong> in the last 90 days (${escapeHtml([...plates.values()].map(p=>vehicleLabel(p)).join(', '))}). Check the supplier / part brand.`});
     }
   });
 
@@ -13858,7 +13859,7 @@ function computeMaintFlags(){
     const lastSvcOdo=Number(svc.lastServiceOdo),interval=Number(svc.interval),currentOdo=Number(r.odo.odometer),overdueBy=-d.kmRemaining;
     if(d.overdue){
       flags.push({type:'service',severity:'red',plate,
-        html:`<strong>Service overdue:</strong> <strong>${escapeHtml(plate)}</strong> is ${overdueBy.toLocaleString('en-US')} km past its ${interval.toLocaleString('en-US')} km service interval (last serviced at ${lastSvcOdo.toLocaleString('en-US')} km, now at ~${currentOdo.toLocaleString('en-US')} km).`});
+        html:`<strong>Service overdue:</strong> <strong>${escapeHtml(vehicleLabel(plate))}</strong> is ${overdueBy.toLocaleString('en-US')} km past its ${interval.toLocaleString('en-US')} km service interval (last serviced at ${lastSvcOdo.toLocaleString('en-US')} km, now at ~${currentOdo.toLocaleString('en-US')} km).`});
     }
   });
 
@@ -15695,7 +15696,7 @@ initApp();
   <div style="background:#fff;border-radius:16px;padding:0;max-width:460px;width:100%;box-shadow:0 24px 80px rgba(0,0,0,0.45);overflow:hidden;animation:fadeUp 0.25s ease both;">
     <div style="background:var(--accent);padding:18px 22px;display:flex;align-items:center;justify-content:space-between;">
       <div id="popupHeaderTitle" style="font-size:15px;font-weight:700;color:white;letter-spacing:0.3px;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bell"/></svg>New driver submission</div>
-      <button onclick="closeSubmissionModal()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:white;font-size:18px;width:28px;height:28px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>
+      <button onclick="closeSubmissionModal()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:white;font-size:18px;width:44px;height:44px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>
     </div>
     <!-- SINGLE SUBMISSION VIEW -->
     <div id="popupSingleView" style="padding:22px;">
@@ -15739,7 +15740,7 @@ initApp();
   <div style="background:#fff;border-radius:16px;max-width:520px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.45);overflow:hidden;animation:fadeUp 0.25s ease both;" onclick="event.stopPropagation()">
     <div style="background:var(--accent);padding:18px 22px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
       <div id="dhTitle" style="font-size:15px;font-weight:700;color:white;letter-spacing:0.3px;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-book"/></svg>Submission History</div>
-      <button onclick="closeDriverHistory()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:white;font-size:18px;width:28px;height:28px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>
+      <button onclick="closeDriverHistory()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:white;font-size:18px;width:44px;height:44px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>
     </div>
     <div id="dhList" style="overflow-y:auto;padding:10px 22px;"></div>
     <div style="padding:12px 22px;border-top:1px solid var(--border);flex-shrink:0;">
@@ -15840,7 +15841,7 @@ function showNotifPopup(rows){
       :'';
     const history=rows.filter(r=>r.history_flag);
     const historyWarn=history.length>0
-      ?`<div style="background:var(--red-light);border:1.5px solid var(--red);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--red);font-weight:700;margin-top:12px;">${svgIcon('alert-triangle','icon-lead')}${history.length} submission${history.length!==1?'s have':' has'} an odometer history warning — ${escapeHtml(history.map(m=>m.plate).join(', '))}</div>`
+      ?`<div style="background:var(--red-light);border:1.5px solid var(--red);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--red);font-weight:700;margin-top:12px;">${svgIcon('alert-triangle','icon-lead')}${history.length} submission${history.length!==1?'s have':' has'} an odometer history warning — ${escapeHtml(history.map(m=>vehicleLabel(m.plate)).join(', '))}</div>`
       :'';
     document.getElementById('popupBatchList').innerHTML=plateList+mismatchWarn+unverifiedWarn+noPhotoWarn+historyWarn;
   }
@@ -15910,7 +15911,7 @@ async function updateSubmissionStatus(id,status){
 async function deleteReading(id){
   if(!guardWrite())return;
   const rec=notifData.find(n=>n.id===id)||pendingData.find(n=>n.id===id)||approvedData.find(n=>n.id===id)||_dhRows.find(r=>r.id===id)||null;
-  const label=rec?`${rec.plate||'—'}, ${rec.odometer?Number(rec.odometer).toLocaleString('en-US')+' km':'—'}`:'this reading';
+  const label=rec?`${rec.plate?vehicleLabel(rec.plate):'—'}, ${rec.odometer?Number(rec.odometer).toLocaleString('en-US')+' km':'—'}`:'this reading';
   if(!confirm(`Delete this odometer reading (${label})?\n\nIt moves to Recently deleted (History tab) and can be restored from there.`))return;
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?id=eq.${id}&deleted_at=is.null&select=id`,{
@@ -15965,7 +15966,7 @@ async function approveSubmission(){
 
 function showFlagAlert(rec){
   document.getElementById('flagAlertDriver').innerHTML=svgIcon('user','icon-lead')+escapeHtml(rec.driver_name||'—');
-  document.getElementById('flagAlertPlate').textContent=rec.plate||'—';
+  document.getElementById('flagAlertPlate').textContent=rec.plate?vehicleLabel(rec.plate):'—';
   document.getElementById('flagAlertOdo').textContent=rec.odometer?rec.odometer.toLocaleString('en-US')+' km':'—';
   document.getElementById('flagAlertTime').textContent=fmtDayMonYear(rec.created_at)+' at '+fmtTimeHM(rec.created_at);
   const fp=document.getElementById('flagAlertPhoto');
