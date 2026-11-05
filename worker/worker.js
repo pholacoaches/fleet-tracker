@@ -655,6 +655,7 @@ function supabaseKey(env) {
     : env.SUPABASE_ANON_KEY;
 }
 
+const DRIVER_LOOKUP_BUSY = 'busy'; // F4 (B-18): verifyDriverCode's answer when Supabase could not be asked
 async function verifyDriverCode(env, code) {
   try {
     const key = supabaseKey(env);
@@ -668,7 +669,10 @@ async function verifyDriverCode(env, code) {
       body: JSON.stringify({ p_code: code }),
     });
     if (!res.ok) {
-      if (res.status >= 500) reportMessage(`supabase rpc ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
+      if (res.status >= 500) {
+        reportMessage(`supabase rpc ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
+        return DRIVER_LOOKUP_BUSY; // F4 (B-18): could not ask — not "not found"
+      }
       return null;
     }
     const data = await res.json();
@@ -676,7 +680,7 @@ async function verifyDriverCode(env, code) {
     return data;
   } catch (err) {
     reportMessage('supabase rpc unreachable', 'warning', { upstream: 'supabase' });
-    return null;
+    return DRIVER_LOOKUP_BUSY; // F4 (B-18)
   }
 }
 
@@ -846,6 +850,7 @@ async function driverPrelude(request, env, cors) {
   if (!DRIVER_CODE_RE.test(code)) return { fail: jsonError(cors, 401, 'authentication_error', 'Driver code missing or malformed.') };
   if (await rateLimited(env, 'DRIVER_CODE_LIMIT', code)) return { fail: rateLimitResponse(cors, 'DRIVER_CODE_LIMIT') };
   const driver = await verifyDriverCode(env, code);
+  if (driver === DRIVER_LOOKUP_BUSY) return { fail: jsonError(cors, 503, 'api_error', 'Busy right now — try again in a minute.') }; // F4 (B-18)
   if (!driver) return { fail: jsonError(cors, 401, 'authentication_error', 'Driver code not recognised.') };
   // Tenant UUID only — never the driver's name or code, never the company name.
   if (typeof driver.tenant_id === 'string' && UUID_RE.test(driver.tenant_id)) Sentry.setTag('tenant', driver.tenant_id);
@@ -1378,7 +1383,7 @@ async function handleUsersInvite(request, env, cors, origin) {
   // is refused up front, before Supabase is asked to create anything.
   const exists = await authUserExists(env, email);
   if (exists === null) return jsonError(cors, 502, 'api_error', USERS_UNAVAILABLE);
-  if (exists) return jsonError(cors, 409, 'invalid_request_error', 'That email already has a FleetDesk login.');
+  if (exists) return jsonError(cors, 409, 'invalid_request_error', 'That email already has a Fleetrix login.');
 
   // EMAIL SWITCH (see INVITE_EMAIL_ENABLED): when email delivery is set up,
   // the send goes here instead of generate_link. Off until then.
@@ -1396,7 +1401,7 @@ async function handleUsersInvite(request, env, cors, origin) {
   if (!linkRes.ok || !link) {
     const code = link && (link.error_code || link.code);
     if (linkRes.status === 422 && code === 'email_exists') {
-      return jsonError(cors, 409, 'invalid_request_error', 'That email already has a FleetDesk login.');
+      return jsonError(cors, 409, 'invalid_request_error', 'That email already has a Fleetrix login.');
     }
     reportMessage(`generate_link failed ${linkRes.status}`, 'error', { upstream: 'supabase', http_status: linkRes.status });
     return jsonError(cors, 502, 'api_error', 'Could not create the invite. Please try again.');
@@ -1415,7 +1420,7 @@ async function handleUsersInvite(request, env, cors, origin) {
   // call started was NOT made by us — never attach it or delete it.
   const createdAt = Date.parse(newUser.created_at || '');
   if (!Number.isNaN(createdAt) && createdAt < startedAt - 60 * 1000) {
-    return jsonError(cors, 409, 'invalid_request_error', 'That email already has a FleetDesk login.');
+    return jsonError(cors, 409, 'invalid_request_error', 'That email already has a Fleetrix login.');
   }
 
   // Profile row with the secret key — tenant is the CALLER's, from ownerPrelude.

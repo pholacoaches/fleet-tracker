@@ -6,7 +6,7 @@
      Workers (dev = localhost testing) and Sentry. frame-ancestors can't be
      set via meta — accepted GitHub Pages limitation. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://fleet-proxy.gjtucker83.workers.dev https://fleet-proxy-dev.gjtucker83.workers.dev https://o4512041337618432.ingest.de.sentry.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Odometer submission</title>
 <script src="sentry.bundle.min.js"></script>
 <script src="monitor.js"></script>
@@ -219,6 +219,16 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   </div>
 </div>
 
+<!-- BUSY (the code could not be checked — F4, B-18) -->
+<div id="busyScreen" class="screen">
+  <div class="center-screen">
+    <div class="big-icon">⏸</div>
+    <div class="center-title">Busy right now</div>
+    <div class="center-sub">Try again in a minute.</div>
+    <button class="big-btn outline" style="max-width:280px;" onclick="showScreen('loadingScreen');init();">Try again</button>
+  </div>
+</div>
+
 <!-- GREETING -->
 <div id="greetScreen" class="screen">
   <div class="main">
@@ -392,8 +402,9 @@ async function init(){
       method:'POST',
       headers:{'X-Driver-Code':code}
     });
+    if(res.status===401){showScreen('invalidScreen');return;} // F4 (B-18): only the Worker's "not recognised" is a bad link
     const data=res.ok?await res.json():null;
-    if(!data){showScreen('invalidScreen');return;}
+    if(!data){showScreen('busyScreen');return;} // F4 (B-18): 429, any other status, an empty answer — not the driver's link
     driver={first_name:data.first_name||'',personal_code:code,tenant_id:data.tenant_id||null};
     FleetDesk.setTenant(driver.tenant_id); // error monitoring: tenant UUID tag
     applyDriverBranding(data.branding);
@@ -415,7 +426,7 @@ async function init(){
     showScreen('greetScreen');
   }catch(err){
     console.error('[FleetDesk] code lookup failed:',err);
-    showScreen('invalidScreen');
+    showScreen('busyScreen'); // F4 (B-18): a thrown fetch, an unreadable body
   }
 }
 
@@ -707,7 +718,6 @@ function showDriverError(msg){
     </div>`;
   const form=document.querySelector('#formScreen .main');
   form.insertBefore(banner,form.firstChild);
-  setTimeout(()=>{if(document.getElementById('driverErrBanner'))document.getElementById('driverErrBanner').remove();},6000);
 }
 
 function resetFormFields(){
