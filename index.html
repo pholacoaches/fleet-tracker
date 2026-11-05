@@ -2164,10 +2164,10 @@ body.role-write [data-role="readonly"] { display: none !important; }
   <div class="empty-state" id="emptyState">
     <div class="empty-title" data-role="readonly">No data yet</div>
     <div class="empty-sub" data-role="readonly">Nothing has been added for your company yet.</div>
-    <div class="empty-title" data-role="write">No Reports Uploaded Yet</div>
-    <div class="empty-sub" data-role="write">Upload your fuel supplier statement (PDF or Excel) and the dashboard will build automatically — vehicle blocks, spend analysis, odometer checks, and fuel consumption all in one place.</div>
+    <div class="empty-title" data-role="write">No statements yet</div>
+    <div class="empty-sub" data-role="write">Upload your fuel supplier statement (PDF or Excel) and the dashboard builds itself — spend, cost per km, odometer checks and fuel use, all in one place.</div>
     <div class="drop-zone" id="dropZone" data-role="write" onclick="document.getElementById('fileInput').click()">
-      <div style="font-size:32px">📄</div>
+      <div style="font-size:32px"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-upload"/></svg></div>
       <div style="font-weight:700;margin-top:10px;font-size:14px;">Choose a file to upload, or drag & drop it here</div>
       <div class="drop-zone-text">PDF or Excel fuel statement</div>
     </div>
@@ -3973,7 +3973,7 @@ async function flushDirtyFuelReports(){
       noteFuelStamp(back[0].period,back[0].updated_at); // B7 (7-4c)
       clearPeriodDirty(p);
     }
-  }finally{if(kept.length)showErrorBanner(kept.join('\n'));}
+  }finally{if(kept.length)showErrorBanner(kept.join('\n'),{saved:true});}
 }
 
 // One-time per tenant: push local-only reports up to the DB. A period already
@@ -4903,11 +4903,12 @@ async function finaliseAndSave(reportData,uploadIds){
   hideLoading();
   if(!r.ok){
     console.warn(`[FleetDesk] Statement save refused — ${r.why.length>20?'the month holds another month\'s statement':r.why}`);
-    showErrorBanner(SAVE_STATEMENT_MSG[r.why]||r.why);
+    const refusal=SAVE_STATEMENT_MSG[r.why]||r.why;
+    showErrorBanner(r.why==='read'||r.why==='write'?failMsg(refusal):refusal); // F5a: "no permission" / session words only where a read or write really failed
     return false;
   }
   renderDashboard();
-  if(r.idsFailed)showErrorBanner('The statement was saved, but its duplicate-detection ids could not be saved to the cloud. If this same statement is uploaded again it may NOT be flagged as a duplicate.');
+  if(r.idsFailed)showErrorBanner('The statement was saved, but its duplicate-detection ids could not be saved to the cloud. If this same statement is uploaded again it may NOT be flagged as a duplicate.',{saved:true});
   return true;
 }
 
@@ -6009,7 +6010,7 @@ async function showFreightPreview(file,wb,sheetName){
     console.log(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
     function parseOdo(v){return parseInt(String(v).replace(/[^0-9]/g,''))||0;}
     const data=read.data;
-    if(data.length===0&&!read.noPlateRows.length) throw new Error('No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
+    if(data.length===0&&!read.noPlateRows.length) throw new Error(read.notes.length?'Every fill in this file is reversed by a credit on the statement, so there is nothing to save.':'No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
 
     function fmtDate(raw){
       if(raw instanceof Date){const d=raw;return`${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;}
@@ -7072,7 +7073,7 @@ function upSaveResult(ok,vehiclesAdded,aliases){
   const step=msg||'Nothing was saved — please try again.';
   // D-13d (Q19): refused AFTER the plate aliases were saved — say which plates are now remembered
   const kept=(aliases||[]).length?` These plates were remembered: ${aliases.map(a=>`${a.alias} → ${vehicleLabel(a.plate)}`).join(', ')}.`:'';
-  return{ok:false,reason:(vehiclesAdded?`${step.replace(/\s*Nothing was saved — please try again\.$/,'').trim()} New vehicles were added to the vehicle list (archived). Nothing from the statement was saved.`.trim():step)+kept};
+  return{ok:false,reason:(vehiclesAdded?`${step.replace(/\s*Nothing was (?:changed|saved)[^.]*\./g,'').trim()} New vehicles were added to the vehicle list (archived). Nothing from the statement was saved.`.trim():step)+kept};
 }
 // D-7c (Greg Q2 = A): #check with no check open (a reload, a bookmark, a pasted
 // address, Forward onto an old #check step) → the address cleared and a grey
@@ -9311,7 +9312,8 @@ document.addEventListener('drop',function(e){
   uploadFile(files[0]);
 });
 
-function showErrorBanner(msg){
+// F5a (Greg 5 Nov): {saved:true} = the thing WAS saved and this is only a note — other title, no Try again. Every banner stays until Dismiss.
+function showErrorBanner(msg,{saved=false}={}){
   const existing=document.getElementById('uploadErrorBanner');
   if(existing)existing.remove();
   const banner=document.createElement('div');
@@ -9321,16 +9323,15 @@ function showErrorBanner(msg){
     <div style="display:flex;align-items:flex-start;gap:12px;">
       <div style="font-size:22px;flex-shrink:0;">⚠️</div>
       <div style="flex:1;">
-        <div style="font-size:13px;font-weight:700;color:#C92A2A;margin-bottom:6px;">Upload Failed</div>
+        <div style="font-size:13px;font-weight:700;color:#C92A2A;margin-bottom:6px;">${saved?'Saved — please note':'Upload failed'}</div>
         <div style="font-size:12px;color:#862e2e;line-height:1.6;white-space:pre-line;">${escapeHtml(msg)}</div>
         <div style="display:flex;gap:8px;margin-top:12px;">
-          <button data-role="write" onclick="document.getElementById('fileInput').click();document.getElementById('uploadErrorBanner').remove();" style="padding:7px 16px;background:var(--accent);color:white;border:none;border-radius:6px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer;">Try Again</button>
+          ${saved?'':`<button data-role="write" onclick="document.getElementById('fileInput').click();document.getElementById('uploadErrorBanner').remove();" style="padding:7px 16px;background:var(--accent);color:white;border:none;border-radius:6px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer;">Try again</button>`}
           <button onclick="document.getElementById('uploadErrorBanner').remove();" style="padding:7px 16px;background:transparent;border:1.5px solid #CED4DA;border-radius:6px;font-family:var(--font);font-size:12px;font-weight:700;cursor:pointer;color:#495057;">Dismiss</button>
         </div>
       </div>
     </div>`;
   document.body.appendChild(banner);
-  setTimeout(()=>{if(document.getElementById('uploadErrorBanner'))document.getElementById('uploadErrorBanner').remove();},10000);
 }
 function showLoading(t,s){document.getElementById('loadingText').textContent=t;document.getElementById('loadingSub').textContent=s;document.getElementById('loadingOverlay').classList.remove('hidden');}
 function updateLoading(t,s){document.getElementById('loadingText').textContent=t;document.getElementById('loadingSub').textContent=s;}
@@ -11397,7 +11398,7 @@ function renderNotifPanel(){
       ?subBadgeHtml('flagged','Flagged')
       :subBadgeHtml('pending','New');
     const mismatchBadge=n.ai_odometer!=null&&Math.abs(n.odometer-n.ai_odometer)>25
-      ?subBadgeHtml('mismatch','Odo Mismatch')
+      ?subBadgeHtml('mismatch','Odometer mismatch')
       :'';
     // photo_verified=false: either the AI never read the photo (manual entry)
     // or — option 3, 2026-09-15 — the reading arrived with no photo at all.
@@ -12631,7 +12632,7 @@ function vpDrawDocs(r){
   const rows=COMP_ITEMS.map(it=>{
     const st=itemStatus(rc,it),nr=st.status==='not_required',exp=nr?null:rc[it.expiryField];
     const acts=nr?[['Mark required',`setNotRequired(${pj},'${it.key}',false)`]]:[['Mark renewed',`openRenewForm(${pj},'${it.key}')`],['Mark not required',`setNotRequired(${pj},'${it.key}',true)`]]; // D-13d (Q20): every row has its ⋯ — a valid row the same menu as a due one (was: due / not set only)
-    const more=acts.length?`<span class="fc-acts vp-lic-act" data-role="write"><button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for the '+it.label)}" onclick="vpLicMenu(this)">⋯</button><div class="fc-menu" role="menu">${acts.map(([l,a])=>`<button type="button" class="pa-btn" role="menuitem" onclick="vpCloseLic();${a}">${l}</button>`).join('')}</div></span>`:'';
+    const more=acts.length?`<span class="fc-acts vp-lic-act" data-role="write"><button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for the '+(it.key==='cof'?'COF':(OV_DOC_WORDS[it.key]||it.label).toLowerCase()))}" onclick="vpLicMenu(this)">⋯</button><div class="fc-menu" role="menu">${acts.map(([l,a])=>`<button type="button" class="pa-btn" role="menuitem" onclick="vpCloseLic();${a}">${l}</button>`).join('')}</div></span>`:'';
     const no=it.noField&&rc[it.noField]?`No. ${rc[it.noField]}`:'';
     const illegal=st.status==='overdue'?`<div class="comp-illegal">${svgIcon('ban')}Not road-legal — this vehicle may not legally be operated until the ${e(it.label.toLowerCase())} is renewed.</div>`:'';
     return`<div class="comp-row"><span class="comp-item-label">${OV_DOC_WORDS[it.key]||it.label}</span><span class="comp-date">${exp?fmtDayMonYear(exp):nr?'':'—'}</span><span class="fc-note vp-lic-no">${e(no)}</span><span class="comp-chip cc-${st.status}">${e(st.chip)}</span>${more}</div>${illegal}`;
@@ -12931,7 +12932,7 @@ function openRenewForm(plate,key){
     </div>
     <div class="def-row">
       <div><label>Cost (R)</label><input type="number" id="rf-cost-${id}" min="0" step="0.01" placeholder="Optional"></div>
-      ${item.noField?`<div><label>New ${escapeHtml(item.label)} No.</label><input type="text" id="rf-no-${id}" value="${escAttr(rec[item.noField]||'')}" placeholder="Optional"></div>`:''}
+      ${item.noField?`<div><label>New ${escapeHtml(item.key==='cof'?'COF':(OV_DOC_WORDS[item.key]||item.label).toLowerCase())} No.</label><input type="text" id="rf-no-${id}" value="${escAttr(rec[item.noField]||'')}" placeholder="Optional"></div>`:''}
     </div>
     <div><label>Notes</label><input type="text" id="rf-notes-${id}" placeholder="Optional — e.g. receipt number, testing station"></div>
     <div class="drf-actions">
@@ -13392,7 +13393,7 @@ function scanStatusHtml(row){
       if(row.confidence==='low')parts.push('<span class="scan-status-warn">low confidence</span>');
       // Stage 2: a date read for an item this vehicle has marked Not required
       // is saved but stays hidden behind the flag — say so here.
-      if(known)COMP_ITEMS.forEach(it=>{if(known[it.nrField]&&row.fields[it.key==='licence_disc'?'disc_expiry':it.key==='cof'?'cof_expiry':'op_licence_expiry'])parts.push(`<span class="scan-status-warn">${escapeHtml(it.label)} marked Not required</span>`);});
+      if(known)COMP_ITEMS.forEach(it=>{if(known[it.nrField]&&row.fields[it.key==='licence_disc'?'disc_expiry':it.key==='cof'?'cof_expiry':'op_licence_expiry'])parts.push(`<span class="scan-status-warn">${escapeHtml(OV_DOC_WORDS[it.key]||it.label)} marked Not required</span>`);});
       // A read row can still be sideways-and-wrong: offer the rotate here too.
       return (parts.join(' · ')||svgIcon('check')+'Read')+rotate;
     }
@@ -13622,8 +13623,8 @@ function renderTyreVehiclePanel(){
           <div class="tyre-info-row"><span class="tyre-info-label">Brand</span><span class="tyre-info-val">${escapeHtml(t.brand)||'—'}${t.model?' '+escapeHtml(t.model):''}</span></div>
           <div class="tyre-info-row"><span class="tyre-info-label">Size</span><span class="tyre-info-val">${escapeHtml(t.size)||'—'}</span></div>
           <div class="tyre-info-row"><span class="tyre-info-label">Cost</span><span class="tyre-info-val">${t.cost!=null?'R'+Number(t.cost).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'}</span></div>
-          <div class="tyre-info-row"><span class="tyre-info-label">Fitted At</span><span class="tyre-info-val">${t.odometer_fitted!=null?Number(t.odometer_fitted).toLocaleString('en-US')+' km':'—'}</span></div>
-          <div class="tyre-info-row"><span class="tyre-info-label">Date Fitted</span><span class="tyre-info-val">${escapeHtml(fmtDayMonYear(t.date_fitted))}</span></div>
+          <div class="tyre-info-row"><span class="tyre-info-label">Fitted at</span><span class="tyre-info-val">${t.odometer_fitted!=null?Number(t.odometer_fitted).toLocaleString('en-US')+' km':'—'}</span></div>
+          <div class="tyre-info-row"><span class="tyre-info-label">Date fitted</span><span class="tyre-info-val">${escapeHtml(fmtDayMonYear(t.date_fitted))}</span></div>
           ${t.supplier?`<div class="tyre-info-row"><span class="tyre-info-label">Supplier</span><span class="tyre-info-val">${escapeHtml(t.supplier)}</span></div>`:''}
           ${t.serial_dot?`<div class="tyre-info-row"><span class="tyre-info-label">Serial / DOT</span><span class="tyre-info-val">${escapeHtml(t.serial_dot)}</span></div>`:''}
           ${t.notes?`<div class="tyre-info-row"><span class="tyre-info-label">Notes</span><span class="tyre-info-val">${escapeHtml(t.notes)}</span></div>`:''}
@@ -13652,16 +13653,16 @@ function renderTyreVehiclePanel(){
         <div class="tf-field"><label>Size *</label><input type="text" id="tf-size" placeholder="e.g. 315/80R22.5"></div>
         <div class="tf-field"><label>Supplier</label><input type="text" id="tf-supplier" placeholder="e.g. Supa Quick"></div>
         <div class="tf-field"><label>Cost (Rands)</label><input type="number" id="tf-cost" min="0" step="0.01" placeholder="e.g. 4500.00"></div>
-        <div class="tf-field"><label>Retread?</label><select id="tf-retread"><option value="no">No — New tyre</option><option value="yes">Yes — Retread</option></select></div>
-        <div class="tf-field"><label>Odometer at Fitment (km) *</label><input type="number" id="tf-odo" min="0" placeholder="Loading latest..."></div>
-        <div class="tf-field"><label>Date Fitted *</label><input type="date" id="tf-date"></div>
-        <div class="tf-field"><label>Serial / DOT Number</label><input type="text" id="tf-serial" placeholder="e.g. DOT XJ4F 12345 2326"></div>
+        <div class="tf-field"><label>Retread?</label><select id="tf-retread"><option value="no">No — new tyre</option><option value="yes">Yes — retread</option></select></div>
+        <div class="tf-field"><label>Odometer at fitment (km) *</label><input type="number" id="tf-odo" min="0" placeholder="Loading latest..."></div>
+        <div class="tf-field"><label>Date fitted *</label><input type="date" id="tf-date"></div>
+        <div class="tf-field"><label>Serial / DOT number</label><input type="text" id="tf-serial" placeholder="e.g. DOT XJ4F 12345 2326"></div>
         <div class="tf-field"><label>Notes</label><input type="text" id="tf-notes" placeholder="Optional"></div>
       </div>
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <label class="tf-file-btn" for="tf-invoice">${svgIcon('paperclip')}<span id="tfInvoiceLabel">Attach invoice — photo or PDF (optional)</span></label>
         <input type="file" id="tf-invoice" accept="image/*,application/pdf,.pdf" onchange="tyreInvoiceChosen(this)">
-        <button class="def-save" data-role="write" id="tfSaveBtn" onclick="submitTyre()">${svgIcon('device-floppy')}Save Tyre</button>
+        <button class="def-save" data-role="write" id="tfSaveBtn" onclick="submitTyre()">${svgIcon('device-floppy')}Save tyre</button>
         <button class="btn btn-outline" style="font-size:12px;padding:7px 14px;" onclick="toggleAddTyreForm()">Cancel</button>
       </div>
     </div>`;
@@ -13764,7 +13765,7 @@ async function submitTyre(){
   const notes=document.getElementById('tf-notes').value.trim();
 
   if(!brand||!size||!odoRaw||!dateFitted){
-    errEl.textContent='Please fill in Brand, Size, Odometer and Date Fitted.';
+    errEl.textContent='Please fill in brand, size, odometer and date fitted.';
     errEl.classList.add('show');
     return;
   }
@@ -13787,7 +13788,7 @@ async function submitTyre(){
       errEl.textContent='Invoice upload failed — the tyre was NOT saved. Please try again (photo or PDF, max 10 MB).';
       errEl.classList.add('show');
       btn.disabled=false;
-      btn.innerHTML=svgIcon('device-floppy')+'Save Tyre';
+      btn.innerHTML=svgIcon('device-floppy')+'Save tyre';
       return;
     }
     const body={
@@ -13814,7 +13815,7 @@ async function submitTyre(){
       errEl.textContent='Could not save tyre. Please try again.';
       errEl.classList.add('show');
       btn.disabled=false;
-      btn.innerHTML=svgIcon('device-floppy')+'Save Tyre';
+      btn.innerHTML=svgIcon('device-floppy')+'Save tyre';
       return;
     }
     tyreInvoiceFile=null;
@@ -13824,7 +13825,7 @@ async function submitTyre(){
     errEl.textContent='Connection error. Please try again.';
     errEl.classList.add('show');
     btn.disabled=false;
-    btn.innerHTML=svgIcon('device-floppy')+'Save Tyre';
+    btn.innerHTML=svgIcon('device-floppy')+'Save tyre';
   }
 }
 
@@ -15623,7 +15624,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   .rep-flags{break-inside:avoid;}
   .rep-flag-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:0.5px solid #E6E8EC;font-size:13px;line-height:1.4;break-inside:avoid;}
   .rep-flag-row .rep-dot{flex-shrink:0;}
-  .rep-flag-plate{font-family:Consolas,'Courier New',monospace;font-size:12.5px;font-weight:700;white-space:nowrap;flex-shrink:0;}
+  .rep-flag-plate{font-size:12.5px;font-weight:700;white-space:nowrap;flex-shrink:0;}
   .rep-flag-text{flex:1;}
 
   .rep-footer{position:fixed;bottom:0;left:0;right:0;height:14mm;border-top:0.5px solid #CBD3DE;display:flex;align-items:center;justify-content:center;font-size:11px;color:#7A8699;}
@@ -15787,7 +15788,7 @@ initApp();
 
 <div class="notif-panel" id="notifPanel">
   <div class="notif-panel-header">
-    <span><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bell"/></svg>Driver Submissions</span>
+    <span><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bell"/></svg>Driver submissions</span>
     <span id="notifCount" style="font-size:11px;color:var(--text3);">Loading...</span>
   </div>
   <div id="notifList"><div class="notif-empty">No submissions yet</div></div>
@@ -15832,7 +15833,7 @@ initApp();
     <div id="popupBatchView" style="display:none;padding:22px;cursor:pointer;" onclick="closeSubmissionModal();openNotifPanel();">
       <div id="popupBatchCount" style="font-size:16px;font-weight:700;color:var(--text);margin-bottom:14px;"></div>
       <div id="popupBatchList" style="margin-bottom:18px;"></div>
-      <button onclick="event.stopPropagation();closeSubmissionModal();openNotifPanel();" style="width:100%;padding:12px;background:var(--accent);color:white;border:none;border-radius:8px;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bell"/></svg>Open Submissions</button>
+      <button onclick="event.stopPropagation();closeSubmissionModal();openNotifPanel();" style="width:100%;padding:12px;background:var(--accent);color:white;border:none;border-radius:8px;font-family:var(--font);font-size:14px;font-weight:700;cursor:pointer;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-bell"/></svg>Open submissions</button>
     </div>
   </div>
 </div>
@@ -15866,7 +15867,7 @@ initApp();
     <img id="flagAlertPhotoImg" src="" style="width:100%;border-radius:10px;border:3px solid rgba(255,255,255,0.5);">
   </div>
   <div style="font-size:16px;color:rgba(255,255,255,0.9);max-width:400px;line-height:1.6;">This submission has been marked as suspicious. Please investigate immediately.</div>
-  <button onclick="closeFlagAlert()" style="padding:14px 40px;background:white;color:var(--red);border:none;border-radius:10px;font-family:var(--font);font-size:16px;font-weight:700;cursor:pointer;margin-top:8px;">Acknowledged — Dismiss</button>
+  <button onclick="closeFlagAlert()" style="padding:14px 40px;background:white;color:var(--red);border:none;border-radius:10px;font-family:var(--font);font-size:16px;font-weight:700;cursor:pointer;margin-top:8px;">Acknowledged — dismiss</button>
 </div>
 
 <!-- ODOMETER PHOTO FULL-SCREEN VIEWER -->
