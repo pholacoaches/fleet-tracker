@@ -3935,39 +3935,45 @@ function rawLocalReportsState(){
 // DB copy on the next load.
 function loadDirtyPeriods(){try{return JSON.parse(localStorage.getItem(nsKey(FUEL_DIRTY_KEY)))||[];}catch{return[];}}
 function saveDirtyPeriods(a){localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}
-function markPeriodDirty(p){const a=loadDirtyPeriods();if(!a.includes(p)){a.push(p);saveDirtyPeriods(a);}}
 function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p));}
 
-async function upsertFuelReportToDb(report){
-  // select=period keeps the echoed row small (the report JSON is large)
-  const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?on_conflict=tenant_id,period&select=period,updated_at`,{
-    method:'POST',
-    headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'},
-    // deleted_at:null resurrects the period if it was previously soft-deleted
-    body:JSON.stringify({period:reportPeriod(report),report,deleted_at:null})
-  });
-  if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status+' — '+await res.text().catch(()=>''));}
-  // return=representation: 0 rows back = the DB saved nothing — a failure,
-  // never a success (204 lies). The period stays dirty and is re-sent.
-  const rows=await res.json().catch(()=>null);
-  if(!Array.isArray(rows)||rows.length===0){noteDenied();throw new Error('no row returned');}
-  noteFuelStamp(rows[0].period,rows[0].updated_at); // B7 (7-4c)
-}
-
-async function pushFuelReport(report){
-  const p=reportPeriod(report);
-  markPeriodDirty(p);
-  await upsertFuelReportToDb(report);
-  clearPeriodDirty(p);
-}
-
+// F3 (Greg 4–5 Nov): a month marked dirty by an older version (nothing marks one now) is sent only when that cannot lose
+// anything: no cloud row → POST, ignore-duplicates; a LIVE row whose statements are ALL in this copy (same source +
+// filename + uploadedAt) → PATCH guarded by updated_at + deleted_at=is.null. Otherwise — a newer live row, or a
+// soft-deleted one, which is never brought back — the cloud copy is kept, the mark cleared and ONE banner names the
+// file. A failed read / write (or 0 rows back) → the mark stays, as before, and the next load decides again.
 async function flushDirtyFuelReports(){
-  for(const p of loadDirtyPeriods()){
-    const r=(state.reports||[]).find(x=>reportPeriod(x)===p);
-    if(!r){clearPeriodDirty(p);continue;}
-    await upsertFuelReportToDb(r);
-    clearPeriodDirty(p);
-  }
+  const h={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()},base=`${SUPABASE_URL}/rest/v1/fuel_reports`,kept=[];
+  try{
+    for(const p of loadDirtyPeriods()){
+      const r=(state.reports||[]).find(x=>reportPeriod(x)===p);
+      if(!r){clearPeriodDirty(p);continue;}
+      const q=encodeURIComponent(p);
+      const res=await fetch(`${base}?period=eq.${q}&select=period,report,updated_at,deleted_at`,{headers:h});
+      if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status);}
+      const rows=await res.json();
+      if(!Array.isArray(rows)||rows.length>1)throw new Error('month not readable');
+      const row=rows[0],sk=s=>JSON.stringify([s.source||'',s.filename||'',s.uploadedAt||null]),mine=statementsOf(r),cloud=row&&row.report?statementsOf(row.report):[];
+      if(row&&(row.deleted_at||!row.report||!cloud.every(s=>mine.some(m=>sk(m)===sk(s))))){
+        const only=mine.filter(m=>row.deleted_at||!cloud.some(s=>sk(m)===sk(s))).map(m=>m.filename).filter(Boolean);
+        kept.push(`This device had an older unsent copy of ${monthLabel(p)}; the cloud's newer copy was kept. Re-upload ${only.join(', ')||r.filename||'the statement'} if it is missing.`);
+        clearPeriodDirty(p);
+        continue;
+      }
+      // select=period keeps the echoed row small (the report JSON is large)
+      const w=await fetch(row?`${base}?period=eq.${q}&updated_at=eq.${encodeURIComponent(row.updated_at)}&deleted_at=is.null&select=period,updated_at`:`${base}?on_conflict=tenant_id,period&select=period,updated_at`,{
+        method:row?'PATCH':'POST',
+        headers:{...h,'Content-Type':'application/json','Prefer':row?'return=representation':'resolution=ignore-duplicates,return=representation'},
+        body:JSON.stringify(row?{report:r}:{period:p,report:r})
+      });
+      if(!w.ok){markDenied(w.status);throw new Error('HTTP '+w.status+' — '+await w.text().catch(()=>''));}
+      // return=representation: 0 rows back = someone else was first — never a success (204 lies). The mark stays.
+      const back=await w.json().catch(()=>null);
+      if(!Array.isArray(back)||back.length!==1){noteDenied();throw new Error('no row returned');}
+      noteFuelStamp(back[0].period,back[0].updated_at); // B7 (7-4c)
+      clearPeriodDirty(p);
+    }
+  }finally{if(kept.length)showErrorBanner(kept.join('\n'));}
 }
 
 // One-time per tenant: push local-only reports up to the DB. A period already
@@ -4792,22 +4798,19 @@ function mergeConflict(scheduleDate){
   return`The ${monthLabel(period)} report already holds a statement for ${monthLabel(other.month)}${other.legacy?' (an older upload saved under the wrong month)':''}. Nothing can be saved into it until that report is corrected.`;
 }
 
-// uploadIds = {engen:[…]} / {freight:[…]} / {trojan:[…]} — the duplicate-check
-// keys of the fills being saved (B5 5-2: one map for every supplier).
-function finaliseAndSave(reportData,uploadIds){
-  const period=getPeriod(reportData.scheduleDate);
-  // B4 (4-7): never merge into a month report that holds another month's statement.
-  const conflict=mergeConflict(reportData.scheduleDate);
-  if(conflict){
-    hideLoading();
-    console.warn('[FleetDesk] Save refused — month report holds another month\'s statement');
-    showErrorBanner(conflict);
-    return;
-  }
-  const stmt=statementOf(reportData);
-  const existingIdx=state.reports.findIndex(r=>getPeriod(r.scheduleDate)===period);
-  if(existingIdx>=0){
-    const ex=state.reports[existingIdx];
+// F3 (B-01): today's statement merge, lifted out of finaliseAndSave so it runs on the FRESH cloud copy. ex = that live
+// copy, or null for a month with NO row. Returns the month report to save, or a reason: 'dupe' (a fill of this statement
+// is already in the month — the same file saved elsewhere, K4) or the B4 (4-7) sentence (never merge into a month report
+// that holds another month's statement).
+function mergeStatement(ex,reportData){
+  const period=getPeriod(reportData.scheduleDate),stmt=statementOf(reportData);
+  if(ex){
+    const other=statementsOf(ex).find(s=>s.month&&s.month!==period);
+    if(other)return`The ${monthLabel(period)} report already holds a statement for ${monthLabel(other.month)}${other.legacy?' (an older upload saved under the wrong month)':''}. Nothing can be saved into it until that report is corrected.`;
+    const key=f=>keyToSave(f.source,{...f,plateRead:f.plateAsRead??f.plateRead});
+    const have=new Set([...(ex.vehicles||[]).flatMap(v=>v.transactions||[]),...ncEntries(ex).map(x=>x.fill).filter(Boolean)].filter(t=>!t.driverSubmission).map(key).filter(Boolean));
+    const incoming=[...reportData.vehicles.flatMap(v=>v.transactions||[]),...(reportData.notCounted||[]).map(x=>x.fill).filter(Boolean)];
+    if(incoming.some(t=>{const k=key(t);return k&&have.has(k);}))return'dupe';
     // B4 (4-7): each statement keeps its own total + fee rows; the report's
     // fees = all statements' fee rows together, and its scheduleTotal = the
     // SUM of all statements' totals (null if any statement has none).
@@ -4829,30 +4832,82 @@ function finaliseAndSave(reportData,uploadIds){
     ex.filename=(ex.filename||'')+' + '+reportData.filename;
     const fa=ex.vehicles.reduce((s,v)=>s+v.totalAmount,0)/ex.vehicles.length;
     ex.vehicles=ex.vehicles.map(v=>computeVehicleStats(v,fa));
-    activeReportIndex=existingIdx;
+    return ex;
   }else{
     const report={id:Date.now(),uploadedAt:new Date().toISOString(),...reportData,statements:[stmt]};
     const fa=report.vehicles.reduce((s,v)=>s+v.totalAmount,0)/report.vehicles.length;
     report.vehicles=report.vehicles.map(v=>computeVehicleStats(v,fa));
-    state.reports.push(report);
-    activeReportIndex=state.reports.length-1;
+    return report;
   }
-  saveStorage(state);
-  // Dedup ids go to the DB. A failure here cannot un-save the report — warn
-  // instead, because a re-upload of this same file may then not be flagged.
-  appendUploadIdsToDb(uploadIds).catch(err=>{
-    console.error('[FleetDesk] Cloud save of the upload ids failed:',err);
-    alert('⚠️ The report was saved, but its duplicate-detection ids could not be saved to the cloud.\n\nIf this same statement is uploaded again it may NOT be flagged as a duplicate.');
-  });
-  // Write-through to the DB. On failure the period stays marked dirty and is
-  // re-pushed by the next syncFuelReports(), so the DB copy can't silently
-  // overwrite this newer local version on the next load.
-  pushFuelReport(state.reports[activeReportIndex]).catch(err=>{
-    console.error('[FleetDesk] Cloud save of the fuel report failed:',err);
-    alert('⚠️ The report was saved on this device but could NOT be saved to the cloud yet.\n\nIt will sync automatically the next time the app loads with a connection. Until then it will not appear on other devices.');
-  });
+}
+// F3 (B-01, Greg 4–5 Nov): THE one save for a NEW statement — never on this device only.
+//   1. a month with an unsent local copy (an older version's dirty mark) is refused ('dirty');
+//   2. the month is read fresh, live or soft-deleted (one row at most — tenant_id+period is unique);
+//   3. no row → POST, ignore-duplicates: 0 rows back = it exists after all → back to 2;
+//      a soft-deleted row → refused ('deleted'), never PATCHed, never brought back;
+//      a live row → mergeStatement into the fresh copy → PATCH guarded by updated_at + deleted_at=is.null;
+//   4. 0 rows back = someone saved the month first → read + merge again (3 rounds at most); still stale → refused;
+//   5. success: this tab's copy = what was saved, its stamp noted, the cache saved; THEN the upload ids (B-06).
+// Every round merges its own copy of reportData. No connection / a thrown fetch → 'offline'. Nothing reaches the
+// device unless the cloud took it.
+// -> {ok:true, idsFailed?} | {ok:false, why:'dirty'|'deleted'|'read'|'stale'|'write'|'offline'|'dupe'|<B4 sentence>}
+async function saveStatement(reportData,uploadIds){
+  const period=getPeriod(reportData.scheduleDate);
+  if(!period)return{ok:false,why:'read'};
+  if(loadDirtyPeriods().includes(period))return{ok:false,why:'dirty'};
+  if(!navigator.onLine)return{ok:false,why:'offline'};
+  const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`},base=`${SUPABASE_URL}/rest/v1/fuel_reports`,p=encodeURIComponent(period);
+  try{
+    for(let round=0;round<3;round++){
+      const res=await fetch(`${base}?period=eq.${p}&select=period,report,updated_at,deleted_at`,{headers:h});
+      if(!res.ok){markDenied(res.status);return{ok:false,why:'read'};}
+      const rows=await res.json().catch(()=>null);
+      if(!Array.isArray(rows)||rows.length>1)return{ok:false,why:'read'};
+      let rep,w;
+      if(!rows.length){
+        rep=mergeStatement(null,structuredClone(reportData));
+        w=await fetch(`${base}?on_conflict=tenant_id,period&select=period,updated_at`,{method:'POST',
+          headers:{...h,'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates,return=representation'},body:JSON.stringify({period,report:rep})});
+      }else{
+        const row=rows[0];
+        if(row.deleted_at)return{ok:false,why:'deleted'};
+        if(!row.report||!row.updated_at)return{ok:false,why:'read'};
+        row.report.vehicles=Array.isArray(row.report.vehicles)?row.report.vehicles:[];
+        rep=mergeStatement(row.report,structuredClone(reportData));
+        if(typeof rep==='string')return{ok:false,why:rep};
+        w=await fetch(`${base}?period=eq.${p}&updated_at=eq.${encodeURIComponent(row.updated_at)}&deleted_at=is.null&select=period,updated_at`,{method:'PATCH',
+          headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({report:rep})});
+      }
+      if(!w.ok){markDenied(w.status);return{ok:false,why:'write'};}
+      const back=await w.json().catch(()=>null);
+      if(!Array.isArray(back)||back.length!==1)continue; // the month exists after all / someone saved first: read and merge again
+      noteFuelStamp(period,back[0].updated_at); // our own save — the 3-second check will not refetch it
+      const idx=state.reports.findIndex(r=>reportPeriod(r)===period);
+      if(idx>=0)state.reports[idx]=rep;else{state.reports.push(rep);sortReportsByPeriod(state.reports);}
+      activeReportIndex=state.reports.findIndex(r=>reportPeriod(r)===period);
+      saveStorage(state);
+      try{await appendUploadIdsToDb(uploadIds);}catch(err){console.error('[FleetDesk] Cloud save of the upload ids failed:',err);return{ok:true,idsFailed:true};} // B-06
+      return{ok:true};
+    }
+    noteDenied();return{ok:false,why:'stale'};
+  }catch(err){console.error('[FleetDesk] Statement save failed:',err);return{ok:false,why:'offline'};}
+}
+// uploadIds = {engen:[…]} / {freight:[…]} / {trojan:[…]} — the duplicate-check
+// keys of the fills being saved (B5 5-2: one map for every supplier).
+// F3 (B-01): a statement is saved through saveStatement only (fresh read, merge, guarded write, then the ids). A refusal
+// is shown in the page's own banner (the Check page takes it into its footer, D-7c) — never a browser alert — and nothing
+// is saved anywhere. -> true (saved) | false (refused)
+async function finaliseAndSave(reportData,uploadIds){
+  const r=await saveStatement(reportData,uploadIds);
   hideLoading();
+  if(!r.ok){
+    console.warn(`[FleetDesk] Statement save refused — ${r.why.length>20?'the month holds another month\'s statement':r.why}`);
+    showErrorBanner(SAVE_STATEMENT_MSG[r.why]||r.why);
+    return false;
+  }
   renderDashboard();
+  if(r.idsFailed)showErrorBanner('The statement was saved, but its duplicate-detection ids could not be saved to the cloud. If this same statement is uploaded again it may NOT be flagged as a duplicate.');
+  return true;
 }
 
 function handleFileUpload(event){
@@ -6014,17 +6069,17 @@ async function showFreightPreview(file,wb,sheetName){
       // B6: the owner's new vehicles, then remembered plates; if either fails nothing more is saved.
       onSave:async(saveFills,sum)=>{
         // D-7c (Greg Q3 = A): each step's outcome goes back to the page (a failure keeps it open with its true reason).
-        const nVeh=fleetVehicles.length,nStmt=upStatementCount();
+        const nVeh=fleetVehicles.length;
         if(!await addNewVehicles(sum?.newVehicles))return upSaveResult(false,fleetVehicles.length>nVeh);
         if(!await addPlateAliases(sum?.aliases))return upSaveResult(false,fleetVehicles.length>nVeh);
         // B7 (7-2): "not our vehicle" fills saved as not counted, ids recorded.
         const nc=(sum?.notCounted||[]).map(x=>x.fill?{...x,fill:(({uploadKey,...f})=>f)(x.fill)}:x);
-        finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
+        const saved=await finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
           scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f)),
           ...(nc.length?{notCounted:nc}:{})},
           // B7 (7-3): a duplicate row shares its twin's id — each id once.
           {freight:[...new Set([...saveFills,...(sum?.notCounted||[]).filter(x=>x.fill).map(x=>x.fill)].map(f=>f.uploadKey).filter(Boolean))]});
-        return upSaveResult(upStatementCount()>nStmt,fleetVehicles.length>nVeh,sum?.aliases); // D-7c: saved (a statement added) or refused (finaliseAndSave's banner); D-13d (Q19): + the aliases already saved
+        return upSaveResult(saved,fleetVehicles.length>nVeh,sum?.aliases); // F3 (B-01): saved = the cloud took it; refused = finaliseAndSave's banner, whose words go in the page's footer (D-7c); D-13d (Q19): + the aliases already saved
       }
     });
 }
@@ -6992,9 +7047,6 @@ function upSaveResult(ok,vehiclesAdded,aliases){
   const kept=(aliases||[]).length?` These plates were remembered: ${aliases.map(a=>`${a.alias} → ${vehicleLabel(a.plate)}`).join(', ')}.`:'';
   return{ok:false,reason:(vehiclesAdded?`${step.replace(/\s*Nothing was saved — please try again\.$/,'').trim()} New vehicles were added to the vehicle list (archived). Nothing from the statement was saved.`.trim():step)+kept};
 }
-// D-7c: how many statements the saved months hold — finaliseAndSave adds one when
-// it saves and none when it refuses (a month holding another month's statement).
-function upStatementCount(){return(state.reports||[]).reduce((t,r)=>t+(Array.isArray(r.statements)?r.statements.length:0),0);}
 // D-7c (Greg Q2 = A): #check with no check open (a reload, a bookmark, a pasted
 // address, Forward onto an old #check step) → the address cleared and a grey
 // line on top: "This check was closed — nothing was saved" + ×. A password-reset
@@ -7104,7 +7156,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
     onSave:async(saveFills,sum)=>{
       // B6: the owner's new vehicles, then remembered plates; if either fails nothing more is saved.
       // D-7c (Greg Q3 = A): each step's outcome goes back to the page (a failure keeps it open with its true reason).
-      const nVeh=fleetVehicles.length,nStmt=upStatementCount();
+      const nVeh=fleetVehicles.length;
       if(!await addNewVehicles(sum?.newVehicles))return upSaveResult(false,fleetVehicles.length>nVeh);
       if(!await addPlateAliases(sum?.aliases))return upSaveResult(false,fleetVehicles.length>nVeh);
       // Fee rows of a plate choice join the report's fee rows under that plate.
@@ -7113,7 +7165,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
       // B7 (7-2): fills excluded as "not our vehicle" are saved as not counted
       // (never dropped) and their ids recorded, so a re-upload doesn't offer them again.
       const nc=sum?.notCounted||[];
-      finaliseAndSave({
+      const saved=await finaliseAndSave({
         scheduleDate:reportDate,reportDate,printDate:headerData?.scheduleDate||'',
         customer:TENANT?.display_name||'—',
         accountNo:headerData?.accountNo||'—',
@@ -7122,7 +7174,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
         filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills),
         ...(nc.length?{notCounted:nc}:{})
       },{engen:[...new Set([...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>keyToSave('Engen',f)))]}); // B7 (7-3): each id once
-      return upSaveResult(upStatementCount()>nStmt,fleetVehicles.length>nVeh,sum?.aliases); // D-7c: saved (a statement added) or refused (finaliseAndSave's banner); D-13d (Q19): + the aliases already saved
+      return upSaveResult(saved,fleetVehicles.length>nVeh,sum?.aliases); // F3 (B-01): saved = the cloud took it; refused = finaliseAndSave's banner, whose words go in the page's footer (D-7c); D-13d (Q19): + the aliases already saved
     }
   });
 }
@@ -9827,6 +9879,11 @@ const SAVE_MONTH_MSG={dirty:"This month has changes that haven't reached the clo
   read:'Could not read this month. Nothing was changed — please try again.',
   stale:'This month changed since you opened it. Reload the page, then try again. Nothing was changed.',
   write:'Could not save it. Nothing was changed — please try again.'};
+// F3 (B-01): a statement save's refusals — the edit words for dirty / read / stale / write, plus three of its own.
+const SAVE_STATEMENT_MSG={...SAVE_MONTH_MSG,
+  offline:'Could not reach the cloud, so nothing was saved — not on this device either. Check the connection and try again.',
+  dupe:'Part of this statement was just saved — probably on another device. Nothing was saved. Reload the page to see it.',
+  deleted:'This month is in Recently deleted — restore it first. Nothing was saved.'};
 async function saveMonthSafely(period,change){
   if(loadDirtyPeriods().includes(period))return{ok:false,why:'dirty'};
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
