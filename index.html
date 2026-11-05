@@ -3949,7 +3949,7 @@ async function flushDirtyFuelReports(){
       const r=(state.reports||[]).find(x=>reportPeriod(x)===p);
       if(!r){clearPeriodDirty(p);continue;}
       const q=encodeURIComponent(p);
-      const res=await fetch(`${base}?period=eq.${q}&select=period,report,updated_at,deleted_at`,{headers:h});
+      const res=await fetchAllWithTimeout(`${base}?period=eq.${q}&select=period,report,updated_at,deleted_at`,{headers:h}); // F4: the read has a time limit (a timeout throws, the mark stays)
       if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status);}
       const rows=await res.json();
       if(!Array.isArray(rows)||rows.length>1)throw new Error('month not readable');
@@ -3969,7 +3969,7 @@ async function flushDirtyFuelReports(){
       if(!w.ok){markDenied(w.status);throw new Error('HTTP '+w.status+' — '+await w.text().catch(()=>''));}
       // return=representation: 0 rows back = someone else was first — never a success (204 lies). The mark stays.
       const back=await w.json().catch(()=>null);
-      if(!Array.isArray(back)||back.length!==1){noteDenied();throw new Error('no row returned');}
+      if(!Array.isArray(back)||back.length!==1){const wd=writeDenied;noteDenied();writeDenied=wd;throw new Error('no row returned');} // F4: the role re-check, without "no permission" on later messages
       noteFuelStamp(back[0].period,back[0].updated_at); // B7 (7-4c)
       clearPeriodDirty(p);
     }
@@ -4859,7 +4859,7 @@ async function saveStatement(reportData,uploadIds){
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`},base=`${SUPABASE_URL}/rest/v1/fuel_reports`,p=encodeURIComponent(period);
   try{
     for(let round=0;round<3;round++){
-      const res=await fetch(`${base}?period=eq.${p}&select=period,report,updated_at,deleted_at`,{headers:h});
+      const res=await fetchAllWithTimeout(`${base}?period=eq.${p}&select=period,report,updated_at,deleted_at`,{headers:h}); // F4: the read has a time limit (a timeout → the catch below → 'offline'); the writes stay plain fetch — one cut off by a timer may still have landed
       if(!res.ok){markDenied(res.status);return{ok:false,why:'read'};}
       const rows=await res.json().catch(()=>null);
       if(!Array.isArray(rows)||rows.length>1)return{ok:false,why:'read'};
@@ -4889,7 +4889,8 @@ async function saveStatement(reportData,uploadIds){
       try{await appendUploadIdsToDb(uploadIds);}catch(err){console.error('[FleetDesk] Cloud save of the upload ids failed:',err);return{ok:true,idsFailed:true};} // B-06
       return{ok:true};
     }
-    noteDenied();return{ok:false,why:'stale'};
+    const wd=writeDenied;noteDenied();writeDenied=wd; // F4: a conflict is not a refusal — the role is re-checked, later messages don't say "no permission"
+    return{ok:false,why:'stale'};
   }catch(err){console.error('[FleetDesk] Statement save failed:',err);return{ok:false,why:'offline'};}
 }
 // uploadIds = {engen:[…]} / {freight:[…]} / {trojan:[…]} — the duplicate-check
@@ -5905,13 +5906,13 @@ function readFreightSheet(rows){
   // F3 (B-02, Greg 4–5 Nov): the Trojan reversal rule. A credit and its ONE exact opposite fill (same Reg Nr, same litres
   // and Final Price to the cent, opposite sign) are both left out with a note; no single exact opposite → the file is
   // refused. Every row's money is in finalSum (+X −X), so the Pivot check still ties.
-  const notes=[],gone=new Set(),c2=x=>Math.round(Math.abs(x)*100);
+  const notes=[],gone=new Set(),reversed=[],c2=x=>Math.round(Math.abs(x)*100);
   for(const cr of credits){
     const match=data.filter(x=>!gone.has(x)&&plateKey(cr.plate)&&plateKey(x.plate)===plateKey(cr.plate)&&c2(x.volume)===c2(cr.volume)&&c2(x.finalPrice)===c2(cr.finalPrice)&&Math.sign(x.finalPrice)===-Math.sign(cr.finalPrice));
     if(match.length!==1)return fail(`a credit (${fmtLitres(-cr.volume)} · ${fmtRand(-cr.finalPrice)} back) with ${match.length?'more than one':'no'} matching fill — ask Freight about it, then upload again`,cr.row);
-    gone.add(match[0]);notes.push(`1 fill reversed by a credit on the statement (row ${cr.row}), not counted`);
+    gone.add(match[0]);reversed.push({...match[0],creditRow:cr.row});notes.push(`1 fill reversed by a credit on the statement (row ${cr.row}), not counted`); // F4: reversed = the fills left out, for the saved-fill check in showFreightPreview
   }
-  return{ok:true,data:data.filter(x=>!gone.has(x)),noPlate,noPlateRows,finalSum,notes};
+  return{ok:true,data:data.filter(x=>!gone.has(x)),noPlate,noPlateRows,finalSum,notes,reversed};
 }
 // Picks the company's sheet and checks its total against "<sheet> Pivot":
 // the sheet named `sheetName` (the user's pick), else the one named after the
@@ -6061,7 +6062,16 @@ async function showFreightPreview(file,wb,sheetName){
     const saved=await fetchUploadIdsFromDb('freight');
     const noPlate=read.noPlateRows.map(toFill);
     [...fills,...noPlate].forEach(f=>{f.uploadKey=keyToSave('Freight',f);});
-    const isSaved=savedChecker('Freight',saved,[...fills,...noPlate]);
+    const reversed=read.reversed.map(r=>({...toFill(r),creditRow:r.creditRow}));
+    const isSaved=savedChecker('Freight',saved,[...fills,...noPlate,...reversed]); // F4: the reversed fills are in this file too
+    const spent=reversed.find(isSaved);
+    if(spent){ // F4 (Greg 5 Nov): a credit against a fill an earlier upload saved — that fill would stay counted, so the file is refused
+      hideLoading();
+      const open=document.getElementById('uploadPreview');if(open){open.__close?.();open.remove();} // a sheet-pick screen still open
+      console.warn('[FleetDesk] Freight read: refused — a credit reverses a fill already saved');
+      showErrorBanner(`This Freight statement could not be read: a credit reverses a fill that an earlier upload already saved (row ${spent.creditRow}) — ask Freight about it, then upload again.\n\nNothing was saved.`);
+      return;
+    }
     const isNew=f=>!isSaved(f);
     const newFills=fills.filter(isNew);
     const choices=noPlate.filter(isNew).map(f=>({reason:'a fill with no Reg Nr',fill:f,ref:''}));
