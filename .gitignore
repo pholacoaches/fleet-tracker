@@ -16,8 +16,6 @@
 *.png
 
 # App image assets remain visible to git (exceptions to the above)
-!fleetdesk-*.png
-!fleetdesk-*.svg
 !fleetrix-*.png
 !savika-hero.jpg
 !demo-hero.jpg
@@ -48,5 +46,4 @@ audit-*.md
 
 # ── Design drafts (not part of the app) ─────────────────────────
 logo-concepts.html
-fleetdesk-icon.svg
 _Archive/

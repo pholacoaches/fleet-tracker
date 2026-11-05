@@ -229,26 +229,11 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .btn-danger:hover { border-color: var(--red); color: var(--red); }
 
 /* TOOLBAR */
-.toolbar {
-  background: var(--surface); border-bottom: 1px solid var(--border);
-  padding: 10px 28px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-}
-.search-box {
-  display: flex; align-items: center; gap: 8px;
-  background: var(--surface2); border: 1.5px solid var(--border);
-  border-radius: var(--radius-sm); padding: 6px 12px; flex: 1; max-width: 260px;
-}
-.search-box input {
-  border: none; background: transparent; font-family: var(--font);
-  font-size: 12px; color: var(--text); outline: none; width: 100%;
-}
-.search-box input::placeholder { color: var(--text3); }
 .sort-select {
   border: 1.5px solid var(--border); border-radius: var(--radius-sm);
   padding: 6px 10px; font-family: var(--font); font-size: 12px;
   color: var(--text2); background: var(--surface2); cursor: pointer; outline: none;
 }
-.toolbar-right { margin-left: auto; display: flex; gap: 10px; }
 .view-toggle { display: flex; background: var(--surface2); border: 1.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
 .view-btn {
   padding: 6px 12px; border: none; background: transparent; cursor: pointer;
@@ -272,7 +257,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 65vh; text-align: center; gap: 16px;
 }
-.empty-icon { font-size: 60px; opacity: 0.2; }
 .empty-title { font-size: 24px; font-weight: 700; color: var(--text2); }
 .empty-sub { font-size: 14px; color: var(--text3); max-width: 380px; line-height: 1.7; }
 .drop-zone {
@@ -354,7 +338,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .section-actions { display: flex; gap: 8px; margin-left: auto; }
 
 /* VEHICLE BLOCKS */
-.vehicles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px,1fr)); gap: 14px; align-items: start; }
 .vehicles-table-wrap { overflow-x: auto; }
 .vehicles-table {
   width: 100%; border-collapse: collapse; background: var(--surface);
@@ -497,11 +480,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .history-amount { font-size: 16px; font-weight: 700; margin-top: 8px; color: var(--accent); }
 
 /* EXPORT */
-.export-bar {
-  display: flex; align-items: center; gap: 10px; padding: 10px 16px;
-  background: var(--surface2); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); margin-bottom: 20px; flex-wrap: wrap;
-}
 .export-label { font-size: 12px; color: var(--text2); margin-right: 4px; }
 
 /* SERVICE ROW */
@@ -1231,8 +1209,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 
 /* INLINE SVG ICONS (Tabler Icons outline, MIT). Size and colour come from the
    parent: 1em and currentColor, so existing colour rules keep working. Emitted
-   by svgIcon(name) — see the Disc Renewal JS. Change 5 will move the paths
-   into a <symbol> sprite; only svgIcon changes, not the call sites. */
+   by svgIcon(name), from the <symbol> sprite. */
 .icon { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:-0.125em; flex-shrink:0; }
 .icon-flip { transform:rotate(180deg); }
 /* Change 5: icons inside inline-text buttons / titles sit where the emoji did */
@@ -1401,43 +1378,12 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .tb-am-item:disabled:hover { background:none; }
 .veh-bulk-back { margin-bottom:10px; }
 .veh-print-head { display:none; } /* D-5d: print only (body.print-veh) */
-.discs-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px,1fr)); gap:14px; }
-.disc-card { background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; animation:fadeUp 0.35s ease both; }
-.disc-card.dc-red { border-left-color:var(--red); }
-.disc-card.dc-orange { border-left-color:#D9480F; }
-.disc-card.dc-amber { border-left-color:#F59F00; }
-.disc-card.dc-green { border-left-color:var(--green); }
-.disc-card-header { display:flex; align-items:center; justify-content:space-between; padding:11px 14px; background:var(--surface2); border-bottom:1px solid var(--border); }
-/* Change 4 (disc-visual-polish): no monospace on the cards — plates, dates,
-   make / model and the edit / renew date pickers use the page font. The
-   summary-strip numbers (.disc-summary-val, shared with Maintenance), the
-   bulk table and the scan table keep theirs. */
-.disc-card-plate { font-size:14px; font-weight:700; letter-spacing:0.5px; }
-.disc-card-badge { font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; }
-.dcb-expired { background:var(--red-light); color:var(--red); }
-.dcb-book { background:#FFE8CC; color:#D9480F; }
-.dcb-warn { background:#FFF3BF; color:#7C5C00; }
-.dcb-ok { background:var(--green-light); color:var(--green); }
-.dcb-nr { background:var(--surface2); color:var(--text3); }
-.disc-card-body { padding:11px 14px; display:flex; flex-direction:column; gap:6px; }
 .disc-info-row { display:flex; justify-content:space-between; align-items:center; font-size:11px; }
 .disc-info-label { color:var(--text3); font-weight:700; text-transform:uppercase; letter-spacing:0.5px; }
 .disc-info-val { font-size:11px; font-weight:700; color:var(--text2); }
 .disc-edit-btn { font-size:11px; padding:3px 9px; border:1.5px solid var(--border2); border-radius:var(--radius-sm); background:var(--surface); color:var(--text2); cursor:pointer; font-family:var(--font); font-weight:700; transition:border-color 0.15s, color 0.15s; }
 .disc-edit-btn:hover { border-color:var(--accent); color:var(--accent); }
 .disc-edit-btn:disabled { opacity:0.6; cursor:default; }
-/* Archive: quiet ghost variant — reversible, so not red, but it must not
-   compete with Edit Details beside it */
-.disc-edit-btn.disc-archive-btn { border-color:transparent; background:transparent; color:var(--text3); font-weight:600; }
-.disc-edit-btn.disc-archive-btn:hover { border-color:var(--border2); color:var(--text2); }
-/* Archived card: greyed, read-only, no ladder colour on the left edge */
-.disc-card.dc-archived { border-left-color:var(--border2); background:var(--surface2); }
-.disc-card.dc-archived .disc-card-header, .disc-card.dc-archived .disc-card-body { opacity:0.6; }
-.dcb-archived { background:var(--border); color:var(--text2); }
-.disc-collapse-btn { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; margin-left:8px; padding:0; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); color:var(--text3); cursor:pointer; transition:border-color 0.15s, color 0.15s; }
-.disc-collapse-btn:hover { border-color:var(--border2); color:var(--text); }
-.disc-collapse-btn .icon { width:16px; height:16px; }
-.disc-card-header-right { display:flex; align-items:center; }
 /* Driver-app out-of-sync strip: only ever rendered when vehicles.active disagrees with archived_at */
 .disc-sync-strip { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 14px; font-size:11px; font-weight:600; color:var(--amber); background:var(--amber-light); border-top:1px solid var(--border); }
 .disc-edit-form { padding:12px 14px; border-top:1px solid var(--border); background:var(--surface2); display:none; flex-direction:column; gap:10px; }
@@ -1454,8 +1400,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 /* COMPLIANCE ROWS (3 items per vehicle) */
 .comp-row { display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px dashed var(--border); flex-wrap:wrap; row-gap:4px; }
 .comp-row:last-child { border-bottom:none; }
-/* Stage 2: renew + not-required sit together and drop to their own line when the row is tight */
-.comp-actions { display:flex; align-items:center; gap:6px; margin-left:auto; }
 .comp-item-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text3); flex:0 0 118px; }
 .comp-date { font-size:11px; font-weight:700; color:var(--text2); flex:1; }
 .comp-chip { font-size:9px; font-weight:700; padding:2px 8px; border-radius:20px; white-space:nowrap; }
@@ -1468,18 +1412,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .cc-unknown { background:var(--surface2); color:var(--text3); }
 .cc-not_required { background:var(--surface2); color:var(--text3); border:1px dashed var(--border2); }
 .comp-illegal { font-size:10px; font-weight:700; color:var(--red); padding:0 0 6px 0; }
-/* Change 2 (disc-visual-polish): icon-only row actions, only on rows that need
-   action. Quiet by default, always visible (no hover-only — touch devices);
-   tick goes green on hover, minus goes dark. */
-.comp-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; padding:0; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text3); cursor:pointer; transition:border-color 0.15s, color 0.15s; }
-.comp-icon-btn .icon { width:15px; height:15px; }
-.comp-icon-btn.cib-renew:hover { color:var(--green); border-color:var(--green); }
-.comp-icon-btn.cib-nr:hover { color:var(--text); border-color:var(--text2); }
-.comp-icon-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-.comp-icon-btn:disabled, .comp-icon-btn:disabled:hover { opacity:0.6; cursor:not-allowed; color:var(--text3); border-color:var(--border); } /* D-5c: off while the documents failed to load (the .pa-btn:disabled look) */
-.comp-nr-link { font-size:9px; padding:2px 6px; border:none; background:none; color:var(--text3); cursor:pointer; font-family:var(--font); font-weight:700; white-space:nowrap; text-decoration:underline dotted; }
-.comp-nr-link:hover { color:var(--text); }
-.comp-nr-link:disabled, .comp-nr-link:disabled:hover { opacity:0.6; cursor:not-allowed; color:var(--text3); } /* D-5d: off while the documents failed to load (the .pa-btn:disabled look) */
 .ce-nr { display:inline-flex; align-items:center; gap:4px; font-size:10px !important; color:var(--text3) !important; margin-top:3px; font-weight:600 !important; }
 .ce-nr input { width:auto !important; margin:0; }
 /* Renewal form (Stage 2) — same look as the edit form */
@@ -1723,9 +1655,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .backup-dl { flex-shrink:0; }
 .backups-empty { font-size:13px; color:var(--text3); padding:6px 0; }
 
-/* HERO STATS STRIP (blue sticky bar under the hero). These were inline
-   style attributes until mobile-layout (2026-09-06); moved here unchanged so
-   the phone media query below can re-flow the bar. Desktop is identical. */
 .hidden { display: none !important; }
 input[type=file] { display: none; }
 /* D-13a (Greg 1 Nov, Q1 = A): THE FRAME of a phone up to and including 900 px — the
@@ -1778,7 +1707,6 @@ input[type=file] { display: none; }
    desktop rules above are untouched. (D-13a: the frame rules moved to the 900 px block above.) */
 @media (max-width: 600px) {
   .main { padding: 16px 12px; }
-  .vehicles-grid { grid-template-columns: 1fr; }
   /* The period switch stays off phones for now (D-1; D-13). */
   .period-switch { display:none; }
   /* D-3a: Cost per km keeps its switch on a phone — the two live pills only */
@@ -1893,17 +1821,13 @@ input[type=file] { display: none; }
   .sv-desk { display:none; }
   .sv-phone { display:inline; }
 
-  /* Disc card grid has a 320px minimum column, which overflows a 320px
-     screen (288px of room). One column on phones, like .vehicles-grid. */
-  .discs-grid { grid-template-columns:1fr; }
-
   /* Bell panel: fixed 360px wide and 20px from the right edge, so on a
      360px phone its left 20px sat off-screen. Screen width minus 20px,
      10px in from each side. */
   .notif-panel { width:calc(100vw - 20px); right:10px; }
 }
 @media print {
-  .side-menu, .topbar, .band, .toolbar, .export-bar, .history-section { display: none !important; } /* D-14: .compare-section (dead) removed */
+  .side-menu, .topbar, .band, .history-section { display: none !important; } /* D-14: .compare-section (dead) removed */
   .tab-panel { display: block !important; }
   .sub-panel { display: block !important; }
   /* D-5c: band ⋯ → Print on Vehicles (vehPrint): the Vehicles list only, full
@@ -2279,9 +2203,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
       </section>
     </div>
 
-    <!-- TAB 3: VEHICLES (design build D-5a): ONE list of vehicles in a white sheet.
-         A row opens a box under it with the vehicle's tools in tabs (Licences ·
-         Fuel fills · Tyres · Service); renderDiscView draws it. -->
+    <!-- TAB 3: VEHICLES (design build D-5a): ONE list of vehicles in a white sheet; renderDiscView
+         draws it. A row opens the vehicle's own page. -->
     <div class="tab-panel" id="tab-vehicles">
       <div class="veh-print-head" id="vehPrintHead"></div><!-- D-5d: the printed page's heading line (vehPrint); never shown on screen -->
       <section class="fc-panel veh-sheet" id="sec-discs">
@@ -2360,7 +2283,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
     <!-- TAB 8: MAINTENANCE -->
     <div class="tab-panel" id="tab-maint">
-      <!-- D-10a (board TabMaint2): four tiles + the Red flags to-do panel; the plate strip + vehicle panel below stay until D-10b -->
+      <!-- D-10a (board TabMaint2): four tiles + the Red flags to-do panel -->
       <div class="fc-tiles" id="maintTiles"></div>
       <!-- D-10b (board TabMaint2): Red flags (1) beside the Jobs panel (1.6); the job list, All jobs, the Add job picker.
            #maintVehiclePanel = today's vehicle panel, kept only as the host of today's Add form (renderMaintVehiclePanel /
@@ -2381,7 +2304,6 @@ body.role-write [data-role="readonly"] { display: none !important; }
         <div class="fc-head"><span class="fc-title">Services due</span></div>
         <div id="maintSvcList"></div>
       </section>
-      <div class="tyre-plate-strip hidden" id="maintPlateStrip"></div>
     </div>
 
     <!-- TAB 9: REPORTS -->
@@ -2462,6 +2384,9 @@ body.role-write [data-role="readonly"] { display: none !important; }
 <script src="esc.js"></script>
 <script src="storage-keys.js"></script>
 <script>
+// F5a (B-46): the app's progress lines stay out of the console unless DEBUG is switched on here. console.warn / error always show.
+const DEBUG=false;
+function dlog(...a){if(DEBUG)console.log(...a);}
 // Pick the Worker per environment — same rule as driver.html. Localhost gets
 // fleet-proxy-dev (its CORS allowlist includes localhost 8377/8787);
 // everything else gets production fleet-proxy.
@@ -3930,9 +3855,10 @@ function rawLocalReportsState(){
   }catch{return{status:'corrupt',reports:[]};}
 }
 
-// Periods whose latest local version hasn't reached the DB yet. Flushed on the
-// next sync so a failed write-through can't be silently overwritten by the
-// DB copy on the next load.
+// Periods marked by an older version of the app as not having reached the DB.
+// Since F3 nothing marks a month any more (a statement save refuses instead);
+// the old marks are flushed on the next sync (flushDirtyFuelReports), and a
+// marked month refuses edits until then.
 function loadDirtyPeriods(){try{return JSON.parse(localStorage.getItem(nsKey(FUEL_DIRTY_KEY)))||[];}catch{return[];}}
 function saveDirtyPeriods(a){localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}
 function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p));}
@@ -4007,7 +3933,7 @@ async function migrateLocalFuelReportsOnce(){
       });
       if(!ins.ok)throw new Error('HTTP '+ins.status);
     }
-    console.log('[FleetDesk] Local fuel reports migrated to the database');
+    dlog('[FleetDesk] Local fuel reports migrated to the database');
   }
   localStorage.setItem(nsKey(FUEL_MIGRATED_KEY),new Date().toISOString());
 }
@@ -4160,7 +4086,7 @@ async function migrateLocalServiceOnce(){
       });
       if(!ins.ok)throw new Error('HTTP '+ins.status);
     }
-    console.log('[FleetDesk] Local service settings migrated to the database');
+    dlog('[FleetDesk] Local service settings migrated to the database');
   }
   localStorage.setItem(nsKey(SERVICE_MIGRATED_KEY),new Date().toISOString());
 }
@@ -4250,7 +4176,7 @@ let state=loadStorage();
       r.vehicles=r.vehicles.map(v=>computeVehicleStats(v,fa));
     });
     saveStorage(state);
-    console.log('[FleetDesk] Stripped stale persisted driver submissions from localStorage');
+    dlog('[FleetDesk] Stripped stale persisted driver submissions from localStorage');
   }
 })();
 
@@ -4284,7 +4210,7 @@ async function migrateLocalUploadIdsOnce(){
       body:JSON.stringify(rows)
     });
     if(!res.ok)throw new Error('HTTP '+res.status);
-    console.log('[FleetDesk] Local upload ids migrated to the database');
+    dlog('[FleetDesk] Local upload ids migrated to the database');
   }
   localStorage.setItem(nsKey(UPLOAD_IDS_MIGRATED_KEY),new Date().toISOString());
 }
@@ -5412,7 +5338,7 @@ async function readStatementPdf(file){
     }
     return;
   }
-  console.log(`[FleetDesk] PDF text reader not used — ${text.reason}${text.page?` (page ${text.page})`:''} — reading with AI`);
+  dlog(`[FleetDesk] PDF text reader not used — ${text.reason}${text.page?` (page ${text.page})`:''} — reading with AI`);
   window.FleetDesk?.reportNote?.('PDF read with AI: '+text.reason);
   updateLoading('Reading PDF with AI...','This statement could not be read directly — sending it to AI');
   const reader=new FileReader();
@@ -5473,7 +5399,7 @@ async function readExcelStatement(file,{trojanOnly=false}={}){
     showErrorBanner(`This Trojan statement could not be read: ${r.reason}${r.row?` (row ${r.row})`:''}.\n\nNothing was saved.`);
     return;
   }
-  console.log(`[FleetDesk] Trojan read: ${r.fills.length} fills, ${r.checkItems.length} to check, ${r.notes.length} reversed fill(s) not counted, ${r.payments.count} payments skipped, Balance check: yes`);
+  dlog(`[FleetDesk] Trojan read: ${r.fills.length} fills, ${r.checkItems.length} to check, ${r.notes.length} reversed fill(s) not counted, ${r.payments.count} payments skipped, Balance check: yes`);
   // B4: "Check before saving" with Save OFF — one Trojan file covers several
   // months, and saving by real month comes later (Blocks 5 + 8). Nothing is
   // saved or sent anywhere from here.
@@ -5483,7 +5409,7 @@ async function readExcelStatement(file,{trojanOnly=false}={}){
   const chain=checkTrojanChain(r,savedTrojanChain(state.reports));
   const fresh=f=>!chain.isSaved(f.txnNo);
   const newFills=r.fills.filter(fresh),newChecks=r.checkItems.filter(c=>fresh(c.fill));
-  console.log(`[FleetDesk] Trojan chain: ${chain.inside.length} saved statement(s) inside, ${chain.gaps.length} gap(s)${chain.refuse?', refused':''}`);
+  dlog(`[FleetDesk] Trojan chain: ${chain.inside.length} saved statement(s) inside, ${chain.gaps.length} gap(s)${chain.refuse?', refused':''}`);
   const plateMatch=await loadPlateMatch(); // B6: plates checked against the vehicle list
   const preview=buildUploadPreview({
     source:'Trojan',filename:file.name,periodCheck:false,fills:newFills,plateMatch,
@@ -5495,7 +5421,7 @@ async function readExcelStatement(file,{trojanOnly=false}={}){
   });
   showUploadPreview(preview,{
     vehicles:[...fleetPlates,...r.fills.map(f=>f.plateRead)],
-    onCancel:()=>console.log('[FleetDesk] Trojan preview closed — nothing saved'),
+    onCancel:()=>dlog('[FleetDesk] Trojan preview closed — nothing saved'),
     onSave:()=>{} // never reached: Save stays off for Trojan files for now
   });
 }
@@ -5990,14 +5916,14 @@ async function showFreightPreview(file,wb,sheetName){
     const read=readFreightWorkbook(wb,TENANT?.display_name||'',sheetName);
     if(!read.ok&&read.needSheet){
       // Several companies' sheets, none named after this company: the user picks.
-      console.log(`[FleetDesk] Freight read: ${read.sheets.length} company sheets — waiting for the sheet to be picked`);
+      dlog(`[FleetDesk] Freight read: ${read.sheets.length} company sheets — waiting for the sheet to be picked`);
       hideLoading();
       showUploadPreview(buildUploadPreview({source:'Freight',filename:file.name,periodCheck:false,fills:[],
         totals:{state:'none',text:'Pick the company sheet to read the file'},sheetChoice:read.sheets}),{
         onSheet:name=>showFreightPreview(file,wb,name).catch(err=>{
           const ov=document.getElementById('uploadPreview');if(ov){ov.__close?.();ov.remove();}
           console.error(err);showErrorBanner('Something went wrong reading your Excel file.\n\n'+err.message);}),
-        onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved')});
+        onCancel:()=>dlog('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved')});
       return;
     }
     if(!read.ok){
@@ -6007,7 +5933,7 @@ async function showFreightPreview(file,wb,sheetName){
       showErrorBanner(`This Freight statement could not be read: ${read.reason}${read.row?` (row ${read.row})`:''}.\n\nNothing was saved.`);
       return;
     }
-    console.log(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
+    dlog(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
     function parseOdo(v){return parseInt(String(v).replace(/[^0-9]/g,''))||0;}
     const data=read.data;
     if(data.length===0&&!read.noPlateRows.length) throw new Error(read.notes.length?'Every fill in this file is reversed by a credit on the statement, so there is nothing to save.':'No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
@@ -6092,7 +6018,7 @@ async function showFreightPreview(file,wb,sheetName){
     hideLoading();
     showUploadPreview(preview,{
       vehicles:[...fleetPlates,...fills.map(f=>f.plateRead)],
-      onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
+      onCancel:()=>dlog('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
       // uploadKey is only for the duplicate check — it is not saved in the report.
       // B6: the owner's new vehicles, then remembered plates; if either fails nothing more is saved.
       onSave:async(saveFills,sum)=>{
@@ -6600,7 +6526,6 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   // the choice: candidates (best one as one tap only when safe) + every
   // vehicle / New vehicle / Skip; once chosen, printed vs chosen side by
   // side and each fill's odometer check.
-  const fmtKm=n=>Number(n).toLocaleString('en-US');
   const mv=preview.match?.vehicles||[];
   const allVeh=[...mv].sort((x,y)=>plateKey(x.plate).localeCompare(plateKey(y.plate)));
   const odoPart=f=>Number(f.odometer)>0?` · <span class="up-nw">odo ${e(fmtKm(f.odometer))}</span>`:'';
@@ -7132,13 +7057,13 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   const orphanCents=orphanGroups.reduce((s,g)=>s+g.sums.fillC+g.sums.feeC,0);
   const orphanRows=orphanGroups.reduce((s,g)=>s+g.fills.length+g.fees.length,0);
   const totalsMatch=scheduleTotal==null?'no Schedule Total':(fillCents+feeCents+orphanCents===Math.round(scheduleTotal*100)?'yes':'NO');
-  console.log(`[FleetDesk] PDF read (${how}): ${fills.length} fills, ${fees.count} fees${orphanRows?`, ${orphanRows} rows with no plate heading`:''}, fills + fees = Schedule Total: ${totalsMatch}`);
+  dlog(`[FleetDesk] PDF read (${how}): ${fills.length} fills, ${fees.count} fees${orphanRows?`, ${orphanRows} rows with no plate heading`:''}, fills + fees = Schedule Total: ${totalsMatch}`);
   // Per-plate check against the printed SUBTOTAL lines (plates named here,
   // in the browser console only — Sentry keeps no console breadcrumbs).
   // The "Check before saving" preview redoes it live and blocks Save.
   const statementMismatches=plateMismatches(plateSums);
   if(statementMismatches.length)console.warn(`[FleetDesk] Statement check: ${statementMismatches.length} of ${Object.keys(plateSums).length} plates don't match the statement: ${statementMismatches.join(', ')}`);
-  else console.log(`[FleetDesk] Statement check: all ${Object.keys(plateSums).length} plates match the statement`);
+  else dlog(`[FleetDesk] Statement check: all ${Object.keys(plateSums).length} plates match the statement`);
 
   const vehicles=fillsToVehicles(fills);
   if(vehicles.length===0&&!orphanGroups.length){
@@ -7176,7 +7101,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   hideLoading();
   showUploadPreview(preview,{
     vehicles:Object.keys(plateSums), // a plate choice is one of this statement's plates
-    onCancel:()=>console.log('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
+    onCancel:()=>dlog('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
     // B4: the report is saved under the month the screen shows — the Report
     // Date month. scheduleDate is what every period key, tab and CPK range
     // reads (Freight stores 01.MM.YYYY there too); the printed Schedule Date
@@ -7242,7 +7167,7 @@ async function extractWithAI(base64Data,filename){
       if(!first.cutOff&&!first.badAnswer)return[first];
       if(start===end)throw new Error(`The AI answer for page ${start} ${why(first)}.`);
       // Pages only — no plates or figures.
-      console.log(`[FleetDesk] Pages ${start}–${end}: answer ${why(first)} — reading one page at a time`);
+      dlog(`[FleetDesk] Pages ${start}–${end}: answer ${why(first)} — reading one page at a time`);
       const perPage=[];
       for(let p=start;p<=end;p++){
         updateLoading(`Re-reading page ${p} of ${totalPages}…`,'Reading that batch one page at a time');
@@ -7363,11 +7288,11 @@ async function extractWithAI(base64Data,filename){
           let h='';
           try{h=headingAfter(await readPages(startPage-1,startPage-1),'');}catch(e){console.warn('[FleetDesk] Page before could not be read:',e.message);}
           if(h)lastPlate=h;
-          console.log(`[FleetDesk] ${label}: rows with no plate heading — page ${startPage-1} read again: ${h?'heading found':'no heading found'}`);
+          dlog(`[FleetDesk] ${label}: rows with no plate heading — page ${startPage-1} read again: ${h?'heading found':'no heading found'}`);
         }
         // Orphan step 1b: still orphaned — read the batch one page at a time.
         if(hasOrphans(results)&&results.length===1&&startPage<endPage){
-          console.log(`[FleetDesk] ${label}: still rows with no plate heading — reading one page at a time`);
+          dlog(`[FleetDesk] ${label}: still rows with no plate heading — reading one page at a time`);
           const perPage=[];
           for(let p=startPage;p<=endPage;p++){
             updateLoading(`Re-reading page ${p} of ${totalPages}…`,'Reading that batch one page at a time');
@@ -7400,7 +7325,7 @@ async function extractWithAI(base64Data,filename){
             // An EMPTY carried-over (or plate-less) entry is ignored: not a plate.
             if((continued||!plate)&&empty&&!e.sub)return;
             if(!plate){
-              if(empty)console.log(`[FleetDesk] ${label}: a SUBTOTAL line with no plate heading was ignored`);
+              if(empty)dlog(`[FleetDesk] ${label}: a SUBTOTAL line with no plate heading was ignored`);
               else orphans.push({pages:label,...e});
               return;
             }
@@ -7410,7 +7335,7 @@ async function extractWithAI(base64Data,filename){
             // may take for a subtotal. Ignored. A real SUBTOTAL printed at the
             // top of the next page still counts — the plate has none yet.
             if(continued&&empty&&e.sub&&plateSums[plate.toUpperCase()]?.subN){
-              console.log(`[FleetDesk] ${label}: a carried-over subtotal line was ignored (that plate already has its SUBTOTAL)`);
+              dlog(`[FleetDesk] ${label}: a carried-over subtotal line was ignored (that plate already has its SUBTOTAL)`);
               return;
             }
             addRows(plate,e);
@@ -7448,7 +7373,7 @@ async function extractWithAI(base64Data,filename){
             feeC:o.vFees.reduce((s,f)=>s+Math.round(f.amount*100),0),feeN:o.vFees.length}});
         continue;
       }
-      console.log(`[FleetDesk] ${o.pages}: rows with no plate heading matched to ${short[0]} by its SUBTOTAL`);
+      dlog(`[FleetDesk] ${o.pages}: rows with no plate heading matched to ${short[0]} by its SUBTOTAL`);
       addRows(short[0],o,'');
     }
 
@@ -7947,7 +7872,7 @@ function fxMenuItems(loc){
 // The row under a fuel row: its open menu, its open km box, or the notice.
 function fxRowsHtml(id,tx,plate,cols=8){ // cols (D-6a): the table's column count (the vehicle page has 6)
   if(!isOwner()||(id!==_fx.menu&&id!==_fx.ask&&id!==_fx.move&&id!==_fx.noticeId))return'';
-  const e=escapeHtml,a=escAttr,fmtKm=n=>Number(n).toLocaleString('en-US');
+  const e=escapeHtml,a=escAttr;
   const btn=(act,label,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-fx="${act}" data-id="${a(id)}"${_fx.busy?' disabled':''}>${e(label)}</button>`;
   const err=_fx.err&&_fx.errKey===id?`<div class="up-mbad">${e(_fx.err)}</div>`:'';
   let inner=_fx.noticeId===id&&_fx.notice?`<div class="pa-err" role="alert">${e(_fx.notice)}</div>`:'';
@@ -8077,7 +8002,7 @@ async function correctSavedReading(value){
     return'';
   });
   if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
-  console.log('[FleetDesk] Vehicle card: reading corrected');
+  dlog('[FleetDesk] Vehicle card: reading corrected');
   fxDone();
   return true;
 }
@@ -8135,7 +8060,7 @@ async function moveSavedFill(){
     return'';
   });
   if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
-  console.log('[FleetDesk] Vehicle card: fill moved');
+  dlog('[FleetDesk] Vehicle card: fill moved');
   fxDone();
   return true;
 }
@@ -8930,10 +8855,9 @@ function renderCpkListsLink(lists){
 }
 function renderCpkLists(lists){
   const el=document.getElementById('cpkLists');if(!el)return;
-  const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
+  const e=escapeHtml,a=escAttr,owner=isOwner();
   const who=profileName; // D-2b: the one names cache
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   const dirty=loadDirtyPeriods(),all=cpkScope!=='period';
   const idOf=i=>i.period+'|'+i.plate+'|'+i.fk;
   const btn=(act,label,id,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-cl="${act}" data-id="${a(id)}"${_cl.busy||dirty.includes(id.split('|')[0])?' disabled':''}>${e(label)}</button>`;
@@ -8948,15 +8872,15 @@ function renderCpkLists(lists){
     const id=idOf(i),asking=owner&&_cl.ask===id,err=_cl.err&&_cl.errKey===id?`<div class="up-mbad">${e(_cl.err)}</div>`:'';
     const right=owner&&!asking?`<div class="pa-btns fc-acts">${btn('decide','Decide',id,true)}</div>`:'';
     const ask=!asking?err:_cl.act==='edit'
-      ?`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`
+      ?`<div class="up-mconf">${e(`The reading printed for ${vehicleLabel(i.plate)} on ${fmtTxDate(i.fill.date)} was ${fmtKm(i.fill.odometer)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-clinput="1" value="${a(_cl.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',id,true)}${btn('cancel','Cancel',id)}</div>${err}</div>`
       :`<div class="up-mconf">${e('What should happen to this reading?')}<div class="pa-btns">${btn('exclude','Exclude reading',id)}${btn('edit','Correct reading',id)}${btn('keep','Keep as printed',id)}${btn('cancel','Cancel',id)}</div>${err}</div>`;
-    html+=head(i)+`<div class="pa-row fc-row"><span class="fc-chip">${ix+1}</span><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub dc-why">${e(i.why)}</div>${ask}</div>${right}</div>`;
+    html+=head(i)+`<div class="pa-row fc-row"><span class="fc-chip">${ix+1}</span><div><div class="pa-main">${e(vehicleLabel(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub dc-why">${e(i.why)}</div>${ask}</div>${right}</div>`;
   });
   // The gap line (rule 2) as the panel's footer link + its list.
   if(lists.gap.length){
     const n=lists.gap.length;
     html+=`<div><button type="button" class="cpk-gap" data-cl="gap" data-id="">${svgIcon('list')}${e(`${n} reading${n===1?' has':'s have'} no other fill within ${CPK_MAX_GAP_DAYS} days, so no km is counted for ${n===1?'it':'them'} \u00b7 ${_cl.gapOpen?'Hide list':'View list'}`)}</button></div>`;
-    if(_cl.gapOpen){month='';html+='<div style="margin-top:8px">'+lists.gap.map(i=>head(i)+`<div class="pa-row"><div><div class="pa-main">${e(busOf(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub">${e(i.why)}</div></div></div>`).join('')+'</div>';}
+    if(_cl.gapOpen){month='';html+='<div style="margin-top:8px">'+lists.gap.map(i=>head(i)+`<div class="pa-row"><div><div class="pa-main">${e(vehicleLabel(i.plate))} \u00b7 ${e(fmtTxDate(i.fill.date))} \u00b7 ${e(fmtKm(i.fill.odometer))} km</div><div class="pa-sub">${e(i.why)}</div></div></div>`).join('')+'</div>';}
   }
   html+='</div>';
   // 2. Decided readings (D-0 wording): a table \u2014 Status as a coloured word, a By
@@ -8975,7 +8899,7 @@ function renderCpkLists(lists){
       const act=!owner?'':i.st==='pending'?btn('confirm','Confirm exclusion',id,true)
         :`<div class="pa-btns fc-acts"><button type="button" class="fc-more" data-cl="more" data-id="${a(id)}" aria-label="More: correct reading, open fill">\u22ef</button><div class="fc-menu${_cl.menu===id?' open':''}">${btn('fix','Correct reading',id)}${btn('open','Open fill',id)}</div></div>`;
       return(all&&i.period!==month?(month=i.period,`<tr><td colspan="6" class="pa-h" style="padding-top:12px">${e(monthLabel(month))}</td></tr>`):'')+
-        `<tr><td class="vtd-plate">${e(busOf(i.plate))}</td><td>${e(fmtTxDate(i.fill.date))}</td><td class="vtd-num cpk-num">${e(fmtKm(i.fill.odometerAsRead??i.fill.odometer))}</td><td><strong class="fc-st fc-st-${e(i.st)}">${e(status(i))}</strong>${err}</td><td class="fc-by">${e(sub(i))}</td><td class="fc-td-act">${act}</td></tr>`;
+        `<tr><td class="vtd-plate">${e(vehicleLabel(i.plate))}</td><td>${e(fmtTxDate(i.fill.date))}</td><td class="vtd-num cpk-num">${e(fmtKm(i.fill.odometerAsRead??i.fill.odometer))}</td><td><strong class="fc-st fc-st-${e(i.st)}">${e(status(i))}</strong>${err}</td><td class="fc-by">${e(sub(i))}</td><td class="fc-td-act">${act}</td></tr>`;
     }).join('');
     html+=`<div class="vehicles-table-wrap"><table class="vehicles-table"><thead><tr><th>Vehicle</th><th>Date</th><th class="vtd-num">Printed km</th><th>Status</th><th>By</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
   }
@@ -9070,12 +8994,8 @@ async function decideSavedReading(i,plan){
     }else{t.odoChoice={how:'kept as printed',by:by.by,at:by.at};}
     return'';
   });
-  const known={dirty:"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was changed.",
-    read:'Could not read this month. Nothing was changed \u2014 please try again.',
-    stale:'This month changed since you opened it. Reload the page, then try again. Nothing was changed.',
-    write:'Could not save it. Nothing was changed \u2014 please try again.'};
-  if(!r.ok)return fail(known[r.why]||r.why);
-  console.log('[FleetDesk] CPK lists: reading decided');
+  if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
+  dlog('[FleetDesk] CPK lists: reading decided');
   _cl.busy='';_cl.ask='';_cl.draft='';_cl.err='';_cl.errKey='';
   renderDashboard();renderCpkTab();
   return true;
@@ -9658,7 +9578,7 @@ async function forgetPlateAlias(id){
       if(!res.ok)markDenied(res.status);else noteDenied();
       console.error('[FleetDesk] forget plate alias failed:',res.status);
       _paErr=failMsg('Could not forget it. Please try again.');
-    }else{_paErr='';_paAsk=null;console.log('[FleetDesk] 1 plate alias forgotten');}
+    }else{_paErr='';_paAsk=null;dlog('[FleetDesk] 1 plate alias forgotten');}
   }catch(err){console.error('[FleetDesk] forget plate alias failed:',err);_paErr='Could not forget it. Please try again.';}
   _paBusy=false;
   await Promise.all([loadPlateAliasList(),fetchPlateAliases()]);
@@ -9764,12 +9684,11 @@ function ncPlan(rep,k){
 }
 function renderNotCounted(){
   const list=document.getElementById('ncList');if(!list)return;
-  const e=escapeHtml,a=escAttr,owner=isOwner(),fmtKm=n=>Number(n).toLocaleString('en-US');
+  const e=escapeHtml,a=escAttr,owner=isOwner();
   const rep=state.reports.find(r=>reportPeriod(r)===_nc.period);
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
   // Names only (Greg 18 Oct); D-2b: from the one names cache, every role sees every name.
   const who=profileName;
-  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   document.getElementById('ncTitleText').textContent=`Not counted · ${monthLabel(_nc.period)}`;
   const tie=monthTie(rep);
   document.getElementById('ncIntro').innerHTML=`Kept out of this month's totals.${owner?' Restore one to count it again.':' Only the owner can restore one.'}`+
@@ -9799,7 +9718,7 @@ function renderNotCounted(){
         html+=`<div class="up-mconf">${e(`Restore this ${fmtRand(x.fee.amount)} admin fee to ${monthLabel(_nc.period)} on ${vl}? It will count in the month's total again; this record is kept.`)}`+
           `<div class="pa-btns">${btn('go','Restore',k,true)}${btn('cancel','Cancel')}</div><div class="pa-sub">An admin fee can't become a fuel fill. If this was really a fill, upload the statement again.</div>${_nc.err?`<div class="up-mbad">${e(_nc.err)}</div>`:''}</div>`;
       }else if(p){
-        const vl=p.kept?p.printed:busOf(p.vehPlate);
+        const vl=p.kept?p.printed:vehicleLabel(p.vehPlate);
         if(p.fit.state==='blocked'&&!p.odo){
           const nr=p.fit.before||p.fit.after;
           html+=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${vl}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div>`+
@@ -9987,7 +9906,7 @@ async function restoreNotCounted(k){
   if(!r.ok)return fail(r.why==='dirty'?"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was restored."
     :r.why==='read'?'Could not read this month. Nothing was restored — please try again.'
     :r.why==='stale'?stale:'Could not restore it. Nothing was changed — please try again.');
-  console.log(p.fee?'[FleetDesk] Not-counted admin fee restored':'[FleetDesk] Not-counted fill restored');
+  dlog(p.fee?'[FleetDesk] Not-counted admin fee restored':'[FleetDesk] Not-counted fill restored');
   _nc.busy=false;_nc.ask=-1;_nc.veh='';_nc.odo=null;_nc.edit=false;
   renderDashboard();renderNotCounted();
   return true;
@@ -10167,10 +10086,8 @@ function renderPendingReview(){
   }
   const who=profileName; // D-2b: the one names cache
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
-  const fmtKm=n=>Number(n).toLocaleString('en-US');
   const dirty=loadDirtyPeriods();
-  const lineBtn=i=>`<button type="button" class="pr-line" data-pr="go" data-id="${a(reviewItemId(i))}">${e(busOf(i.plate))} · ${e(fmtTxDate(i.fill.date))} · ${e(reviewWhat(i))}${i.status==='corrected'?' → Corrected to '+e(reviewFixText(i)):''}</button>`;
+  const lineBtn=i=>`<button type="button" class="pr-line" data-pr="go" data-id="${a(reviewItemId(i))}">${e(vehicleLabel(i.plate))} · ${e(fmtTxDate(i.fill.date))} · ${e(reviewWhat(i))}${i.status==='corrected'?' → Corrected to '+e(reviewFixText(i)):''}</button>`;
   const btn=(act,label,go)=>`<button type="button" class="pa-btn${go?' nc-btn-go':''}" data-pr="${act}"${_pr.busy?' disabled':''}>${e(label)}</button>`;
   // D-2 (board Review2): the panel head with a grey note; an orange count only
   // when something waits — nothing waiting = a green ✓, never a red 0.
@@ -10193,15 +10110,15 @@ function renderPendingReview(){
     let ask='';
     if(asking){
       const err=_pr.err&&_pr.errKey===id?`<div class="up-mbad">${e(_pr.err)}</div>`:'';
-      if(_pr.act==='km')ask=`<div class="up-mconf">${e(`The reading printed for ${busOf(i.plate)} on ${fmtTxDate(f.date)} was ${fmtKm(f.odometerAsRead??0)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-prinput="1" value="${a(_pr.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
+      if(_pr.act==='km')ask=`<div class="up-mconf">${e(`The reading printed for ${vehicleLabel(i.plate)} on ${fmtTxDate(f.date)} was ${fmtKm(f.odometerAsRead??0)} km. Type the correct reading:`)}<div class="pa-btns"><input type="number" inputmode="numeric" min="1" class="up-oin" autocomplete="off" data-prinput="1" value="${a(_pr.draft)}" placeholder="km" aria-label="Correct odometer reading">${btn('use','Use',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
       else if(_pr.act==='back'){
         // 7-6c: ONE rule for a moved fill (as the vehicle card's Move): the reading is
         // checked on the target; doesn't fit → Exclude reading first, then Move back.
         const to=String(i.was?.from||i.choice.from||''),fit=Number(f.odometer)>0&&to?odometerFit(f,vehicleOdoHistory(to)):{state:'unchecked'};
         if(fit.state==='blocked'&&!_pr.odo){const nr=fit.before||fit.after;
-          ask=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(to)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+          ask=`<div class="up-mconf"><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${vehicleLabel(to)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
         else{const note=_pr.odo?.how==='excluded'?`Reading excluded — the amount is still counted. `:'';
-          ask=`<div class="up-mconf">${e(`Move this fill back to ${busOf(to)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move back',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+          ask=`<div class="up-mconf">${e(`Move this fill back to ${vehicleLabel(to)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move back',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
       }
       else if(_pr.act==='new'){const fleet=plateKey(f.fleetNoRead);ask=`<div class="up-mconf">${e(`Add ${plateKey(f.plateAsRead||f.plateRead)} to the vehicle list as archived${fleet?` with fleet no ${fleet}`:''} and keep this fill on it?`)}<div class="pa-btns">${btn('yes','Add as new vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
       else if(_pr.act==='nc')ask=`<div class="up-mconf">${e(`Keep this ${fmtRand(f.amount)} fill out of ${monthLabel(i.period)}'s totals? It goes under Not counted; Restore can bring it back.`)}<div class="pa-btns">${btn('yes','Not our vehicle',true)}${btn('cancel','Cancel')}</div>${err}</div>`;
@@ -10214,9 +10131,9 @@ function renderPendingReview(){
         else{
           const fit=Number(f.odometer)>0?odometerFit(f,vehicleOdoHistory(v.plate)):{state:'unchecked'};
           if(fit.state==='blocked'&&!_pr.odo){const nr=fit.before||fit.after;
-            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${busOf(v.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
+            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div><div class="up-mbad">${e(`${fmtKm(f.odometer)} km doesn't fit the other readings for ${vehicleLabel(v.plate)}${nr?` (nearest: ${fmtKm(nr.odometer)} km on ${fmtTxDate(nr.date)})`:''}.`)}</div><div class="pa-btns">${btn('oex','Exclude reading')}${btn('cancel','Cancel')}</div>${err}</div>`;}
           else{const note=_pr.odo?.how==='excluded'?`Reading excluded — the amount is still counted. `:'';
-            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div>${e(`Move this fill to ${busOf(v.plate)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
+            ask=`<div class="up-mconf"><div class="pa-btns">${sel}</div>${e(`Move this fill to ${vehicleLabel(v.plate)}? ${note}`)}${note?btn('oundo','Undo'):''}<div class="pa-btns">${btn('yes','Move',true)}${btn('cancel','Cancel')}</div>${err}</div>`;}
         }
       }
     }
@@ -10275,7 +10192,7 @@ function goToPendingReview(){
 // (the only screen with a row per fill).
 function goToFill(i){
   const idx=state.reports.findIndex(r=>reportPeriod(r)===i.period);if(idx<0)return;
-  console.info('[FleetDesk] pending review: opened',i.period,i.plate); // B7 (7-4d): period + plate only
+  dlog('[FleetDesk] pending review: opened',i.period,i.plate); // B7 (7-4d): period + plate only
   if(!i.nc)fcLeaveForFill(i.period); // D-2c: Back returns to Fuel checks (only when leaving it)
   if(idx!==activeReportIndex)switchReport(idx);
   // B7 (7-4d): a fill kept under Not counted ("Not our vehicle") lives in that panel (D-2: on the Fuel checks page).
@@ -10308,7 +10225,7 @@ async function confirmReview(i){
     :r.why==='read'?'Could not read this month. Nothing was confirmed — please try again.'
     :r.why==='stale'?'This month changed since you opened it. Reload the page, then try again. Nothing was confirmed.'
     :'Could not confirm it. Nothing was changed — please try again.');
-  console.log('[FleetDesk] Pending review: decision confirmed');
+  dlog('[FleetDesk] Pending review: decision confirmed');
   _pr.busy='';renderDashboard();
   return true;
 }
@@ -10394,12 +10311,8 @@ async function correctReview(i,plan){
     }else return'stale';
     return'';
   });
-  const known={dirty:"This month has changes that haven't reached the cloud yet. Reload the page, then try again. Nothing was changed.",
-    read:'Could not read this month. Nothing was changed — please try again.',
-    stale:'This month changed since you opened it. Reload the page, then try again. Nothing was changed.',
-    write:'Could not save it. Nothing was changed — please try again.'};
-  if(!r.ok)return fail(known[r.why]||r.why);
-  console.log('[FleetDesk] Pending review: decision corrected');
+  if(!r.ok)return fail(SAVE_MONTH_MSG[r.why]||r.why);
+  dlog('[FleetDesk] Pending review: decision corrected');
   _pr.busy='';prReset();_pr.err='';_pr.errKey='';renderDashboard();
   return true;
 }
@@ -10449,7 +10362,7 @@ async function syncFuelMonths(){
       if(currentDashTab==='cpk')renderCpkTab();
       refreshNotCounted(); // B7 (7-4f)
     }else{renderPendingReview();renderAlertBanner();refreshNotCounted();}
-    console.log('[FleetDesk] Fuel months refreshed from the cloud');
+    dlog('[FleetDesk] Fuel months refreshed from the cloud');
   }catch(err){
     if(err&&err.name==='AbortError')return;
     console.error('[FleetDesk] Fuel months check error:',err);
@@ -10516,9 +10429,8 @@ function renderDriverChecks(){
   const colLive=(approvedData||[]).some(r=>'history_cleared_at' in r);
   const canClear=owner&&colLive;
   document.getElementById('dcIntro').innerHTML=`Approved driver readings whose odometer doesn't fit the vehicle's history.${owner?(colLive?' Clear one once you have checked it.':(approvedData||[]).length?' Clearing needs the database update first.':''):' Only the owner can clear one.'}`;
-  const busOf=p=>vehicleLabel(p); // D-0: name + plate, never "bus"
   list.innerHTML=(_dc.err?`<div class="pa-err" role="alert">${e(_dc.err)}</div>`:'')+(rows.length?rows.map(r=>`<div class="pa-row"><div>
-      <div class="pa-main"><span class="up-nw">${e(busOf(r.plate))}</span> · <span class="up-nw">${e(r.driver_name||'—')}</span> · <span class="up-nw">${e(fmtDayMonYear(r.created_at))} ${e(fmtTimeHM(r.created_at))}</span> · <span class="up-nw">${e(Number(r.odometer).toLocaleString('en-US'))} km</span></div>
+      <div class="pa-main"><span class="up-nw">${e(vehicleLabel(r.plate))}</span> · <span class="up-nw">${e(r.driver_name||'—')}</span> · <span class="up-nw">${e(fmtDayMonYear(r.created_at))} ${e(fmtTimeHM(r.created_at))}</span> · <span class="up-nw">${e(Number(r.odometer).toLocaleString('en-US'))} km</span></div>
       <div class="pa-sub dc-why">${e(historyWarnText(r))}</div></div>${canClear?`<div><button type="button" class="pa-btn" data-dc="clear" data-id="${a(r.id)}"${_dc.busy?' disabled':''}>Clear</button></div>`:''}</div>`).join('')
     :'<div class="pa-note">Nothing to check.</div>');
 }
@@ -10661,7 +10573,7 @@ async function blLoad(again=false){
     const s=steps.find(x=>x.state==='run');if(s)fail(s,'the connection dropped');
   }
   steps.forEach(s=>{if(s.state==='run')s.state='bad';});
-  console.log(`[FleetDesk] bus list load: ${steps.map(s=>`${s.name} ${s.saved}/${s.n} ${s.state}`).join(', ')}`);
+  dlog(`[FleetDesk] bus list load: ${steps.map(s=>`${s.name} ${s.saved}/${s.n} ${s.state}`).join(', ')}`);
   await blReadFleet();
   _bl.busy=false;_bl.stage='done';renderBusList();
 }
@@ -10672,7 +10584,7 @@ async function blSwitchOn(plates){
   let done=0,failed=0;
   for(const p of plates){if(await patchVehicleActive(plateKey(p),true))done++;else failed++;}
   if(failed)_bl.err=failMsg(`${failed} vehicle${failed===1?'':'s'} could not be restored. Please try again.`);
-  console.log(`[FleetDesk] switched on ${done} vehicle(s)${failed?`, ${failed} failed`:''}`);
+  dlog(`[FleetDesk] switched on ${done} vehicle(s)${failed?`, ${failed} failed`:''}`);
   await fetchFleetPlates();
   _bl.busy=false;renderBusList();
 }
@@ -11461,7 +11373,7 @@ function startRealtimeListener(){
   if(pollIntervalId)clearInterval(pollIntervalId);
   lastSeenTimestamp=notifData.length>0?notifData[0].created_at:new Date().toISOString();
   pollTimestamp=lastSeenTimestamp;
-  console.log('[FleetDesk] Polling every 10s. Seeded at:',lastSeenTimestamp);
+  dlog('[FleetDesk] Polling every 10s. Seeded at:',lastSeenTimestamp);
   pollIntervalId=setInterval(pollForNewSubmissions,10000);
   // B7 (7-4c): the 3-second fuel-months check (one tiny request; paused with
   // the poll when the tab is hidden or offline).
@@ -11514,11 +11426,11 @@ async function pollForNewSubmissions(){
     filterVehicles();
     if(notifOpen)renderNotifPanel();
     refreshDriverChecks(); // B7 (7-4b2): a new approved reading with a warning (rare: approvals come later)
-    console.log('[FleetDesk]',rows.length,'row(s) added to batch. Total in window:',batchRows.length);
+    dlog('[FleetDesk]',rows.length,'row(s) added to batch. Total in window:',batchRows.length);
 
     // Open a 30s window on the first new row — more rows keep accumulating until it fires
     if(!batchTimer){
-      console.log('[FleetDesk] 30s batch window opened');
+      dlog('[FleetDesk] 30s batch window opened');
       batchTimer=setTimeout(()=>{
         // Drop rows already approved/flagged during the window — look the status
         // up by id (notifData may hold a fresher copy than the batched object).
@@ -11530,7 +11442,7 @@ async function pollForNewSubmissions(){
         lastSeenTimestamp=pollTimestamp;
         batchRows=[];
         batchTimer=null;
-        console.log('[FleetDesk] Batch window closed —',toShow.length,'still-pending submission(s)');
+        dlog('[FleetDesk] Batch window closed —',toShow.length,'still-pending submission(s)');
         if(toShow.length>0)showNotifPopup(toShow);
       },30000);
     }
@@ -11753,7 +11665,7 @@ async function addPlateAliases(list){
     if(!res.ok){markDenied(res.status);console.error('[FleetDesk] remember plates failed:',res.status);return fail();}
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] remember plates: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);return fail();}
-    console.log(`[FleetDesk] ${rows.length} plate alias(es) remembered`);
+    dlog(`[FleetDesk] ${rows.length} plate alias(es) remembered`);
     await fetchPlateAliases();
     return true;
   }catch(err){console.error('[FleetDesk] remember plates failed:',err);return fail();}
@@ -11782,7 +11694,7 @@ async function addNewVehicles(list){
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] add new vehicles: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);
       showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
-    console.log(`[FleetDesk] ${rows.length} new vehicle(s) added to the vehicle list, archived`);
+    dlog(`[FleetDesk] ${rows.length} new vehicle(s) added to the vehicle list, archived`);
     await fetchFleetPlates();
     return true;
   }catch(err){console.error('[FleetDesk] add new vehicles failed:',err);
@@ -11805,7 +11717,7 @@ async function fetchPlateAliases(){
     if(rows.length>=1000)console.warn('[FleetDesk] plate aliases: 1000 or more — the list may be cut off');
     plateAliases=rows;
     _plateViewVer++; // B6 6-11: display copies of the reports are rebuilt
-    console.log(`[FleetDesk] plate aliases loaded: ${rows.length}`);
+    dlog(`[FleetDesk] plate aliases loaded: ${rows.length}`);
     return true;
   }catch(err){console.error('[FleetDesk] fetchPlateAliases failed:',err);return false;}
 }
@@ -11831,7 +11743,7 @@ async function migrateLocalDiscData(){
   if(await upsertCompliance(rows)){
     rows.forEach(r=>complianceData[r.plate]=r);
     localStorage.setItem(nsKey(DISC_MIGRATED_KEY),new Date().toISOString());
-    console.log('[FleetDesk] Migrated',rows.length,'disc record(s) from localStorage to Supabase');
+    dlog('[FleetDesk] Migrated',rows.length,'disc record(s) from localStorage to Supabase');
   }
 }
 
@@ -12348,7 +12260,7 @@ function renderDiscViewBody(){
 }
 // The document writes switched off while the documents failed to load (the
 // list's Restore; D-6a: the same on the vehicle page's Licences tab).
-const VEH_FAILED_OFF='.veh-edit-wrap .pa-btn, .comp-icon-btn, .comp-nr-link, [onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("], .vp-lic-act .fc-more, .vp-lic-act .pa-btn, .vp-warn-btn'; // D-6b: + the vehicle page's licence ⋯ / warning button
+const VEH_FAILED_OFF='.veh-edit-wrap .pa-btn, [onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("], .vp-lic-act .fc-more, .vp-lic-act .pa-btn, .vp-warn-btn'; // D-6b: + the vehicle page's licence ⋯ / warning button
 function vehRowHtml(r){
   const e=escapeHtml,k=escAttr(JSON.stringify(r.key)),st=vehStatusText(r);
   const sub=[r.fleetNo?`Fleet no. ${r.fleetNo}`:'',r.rec&&r.rec.make_model?r.rec.make_model:''].filter(Boolean).join(' · ');
@@ -13257,10 +13169,9 @@ async function readLicenceWithAI(base64){
     const data=await response.json();
     raw=(data.content||[]).map(i=>i.text||'').join('').trim();
     stop=data.stop_reason||'';
-    // fix-scan-rotation (2026-09-04): diagnostic only — Chrome hides
-    // console.debug unless the console's Verbose level is on. Model text and
-    // stop reason only; the photo is never logged.
-    console.debug('[FleetDesk] licence scan raw answer (stop_reason='+stop+'):',raw.slice(0,600));
+    // fix-scan-rotation (2026-09-04): diagnostic only — shown only with DEBUG on.
+    // Model text and stop reason only; the photo is never logged.
+    dlog('[FleetDesk] licence scan raw answer (stop_reason='+stop+'):',raw.slice(0,600));
     // A reply cut off by the token cap is reported as such, not as "unexpected".
     if(stop==='max_tokens')return{outcome:'error',note:'AI answer was cut off — retry'};
     // Take the object from the first "{" to the last "}" so a sentence of
@@ -13602,7 +13513,7 @@ async function renderTyresTab(){
 function renderTyreVehiclePanel(){
   const panel=document.getElementById('tyreVehiclePanel');
   if(!selectedTyrePlate){
-    panel.innerHTML='<p class="tyre-empty">Select a vehicle above to view its tyres.</p>';
+    panel.innerHTML='';
     return;
   }
   const plate=selectedTyrePlate;
@@ -13870,6 +13781,7 @@ let maintFlags=[];
 let selectedMaintPlate=null;
 let maintInvoiceFile=null;
 
+function fmtKm(n){return Number(n).toLocaleString('en-US');}
 function fmtRand(x){return x!=null&&x!==''?'R'+Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';}
 function monthsBetween(a,b){return(new Date(b)-new Date(a))/(1000*60*60*24*30.44);}
 function daysSince(d){return Math.floor((Date.now()-new Date(d))/(1000*60*60*24));}
@@ -13889,15 +13801,6 @@ async function fetchMaintData(){
       });
     }
   }catch(err){console.error('[FleetDesk] fetchMaintData failed:',err);}
-}
-
-function latestOdoFromReport(plate){
-  const v=vehiclesWithDriverSubmissions().find(v=>samePlate(v.plate,plate))||null;
-  if(v&&v.transactions.length>0){
-    const last=v.transactions[v.transactions.length-1];
-    if(last.odometer)return last.odometer;
-  }
-  return null;
 }
 
 // ── RED FLAG ENGINE — 8 automatic checks ──────────────────────────────────────
@@ -14049,13 +13952,6 @@ function computeMaintFlags(){
   // Red first, then amber
   flags.sort((a,b)=>(a.severity==='red'?0:1)-(b.severity==='red'?0:1));
   return flags;
-}
-
-function getMaintPlates(){
-  const plates=new Set();
-  if(currentReport)currentReport.vehicles.forEach(v=>plates.add(canonPlate(v.plate)));
-  maintJobs.forEach(j=>plates.add(canonPlate(j.plate))); // B6 6-11: by vehicle
-  return[...plates].sort();
 }
 
 // ── D-10a MAINTENANCE TILES + RED FLAGS (board TabMaint2, Greg 31 Oct) ─────────
@@ -14321,7 +14217,7 @@ function renderMaintJobCard(j,i){
 function renderMaintVehiclePanel(){
   const panel=document.getElementById('maintVehiclePanel');
   if(!selectedMaintPlate){
-    panel.innerHTML='<p class="tyre-empty">Select a vehicle above to view its maintenance history.</p>';
+    panel.innerHTML='';
     return;
   }
   const plate=selectedMaintPlate;
@@ -16111,7 +16007,7 @@ async function rejectNotifItem(id){
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
     navigator.serviceWorker.register('/fleet-tracker/sw.js')
-      .then(r=>console.log('[FleetDesk] SW registered, scope:',r.scope))
+      .then(r=>dlog('[FleetDesk] SW registered, scope:',r.scope))
       .catch(e=>console.warn('[FleetDesk] SW registration failed:',e));
   });
 }
