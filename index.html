@@ -3803,6 +3803,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();docum
 // Compliance list's own box follows it.
 function topSearch(){
   const v=document.getElementById('searchInput')?.value||'';
+  clearTimeout(_drvOffTimer); // Block A: a new key cancels the read still waiting
   if(v&&drvTopMatch(v))return; // D-9b (Q4 A): a driver's name that matches no vehicle opens Drivers with its search set
   if(v&&currentDashTab!=='vehicles'){switchDashTab('vehicles');switchVehSub('blocks');}
   filterVehicles();
@@ -3829,8 +3830,13 @@ function drvTopMatch(v){
 // F5b (K21): nothing matched: are they a deactivated driver? Two columns only (never dates, codes or phones), and read
 // only here, so the Overview tiles, Coming up and the menu counts stay active only. Acts only if the box still holds
 // the same text. A failed read or no hit does nothing: the search goes on as it did.
-let _drvOffGen=0;
-async function drvOffLookup(v){
+// Block A: it reads 300 ms after the last key (one timer; topSearch clears it on each key).
+let _drvOffGen=0,_drvOffTimer=null;
+function drvOffLookup(v){
+  clearTimeout(_drvOffTimer);
+  _drvOffTimer=setTimeout(()=>drvOffRead(v),300);
+}
+async function drvOffRead(v){
   const gen=++_drvOffGen,q=String(v).trim().toLowerCase();
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=id,name&active=eq.false`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
