@@ -2798,7 +2798,6 @@ async function showDashboard(){
   }
   startSessionKeepAlive();
   profileReady=loadMyProfile(); // role + name; not awaited here — write controls stay hidden until applyRoleUI() runs; automatic writes await it
-  recomputeAllStats();
   renderDashboard();          // fast paint from the local cache
   if(location.hash==='#fuelchecks')switchDashTab('fuelchecks'); // D-2: reload / bookmark of the Fuel checks page
   if(currentDashTab==='overview'){fetchDriverCounts();ovDrvLoad();} // D-4b: the Overview opens first — its Drivers tile; D-9b: + the narrow driver list for Coming up
@@ -7706,8 +7705,8 @@ function ovSuppliersHtml(r){
   return`<div class="ov-sup">${ring}<div class="ov-sup-rows">${list}<div class="ov-sup-total pa-sub cpk-num">Total · ${e(fmtRand(total))} · ${ovLitres(litres)} · ${ovPerLitre(total,litres)}</div></div></div>`;
 }
 
-function renderDashboard(){
-  recomputeAllStats();
+function renderDashboard(o){ // F5b (B-44): o.sameData = a month switch with nothing changed, so no recompute
+  if(!o?.sameData)recomputeAllStats();
   const readingsOnlyMode=state.reports.length===0&&hasApprovedReadings();
   if(state.reports.length===0&&!readingsOnlyMode){
     document.getElementById('emptyState').classList.remove('hidden');
@@ -8449,7 +8448,10 @@ function perfChartHtml(month){
   }).join('')}</div>`;
 }
 
-function switchReport(i){ if(i!==activeReportIndex){_cpkWhy.clear();_vp.why=false;} /* D-13b (H3): an open Why? box closes when the month changes */ activeReportIndex=i; recomputeAllStats(); renderDashboard(); window.scrollTo({top:0,behavior:'smooth'}); }
+// F5b (B-44): set where the stats' inputs change with no full draw (approved readings, plate aliases / the
+// vehicle list, a month replaced out of sight). The next month switch then recomputes; otherwise it only draws.
+let _statsStale=false;
+function switchReport(i){ if(i!==activeReportIndex){_cpkWhy.clear();_vp.why=false;} /* D-13b (H3): an open Why? box closes when the month changes */ activeReportIndex=i; renderDashboard({sameData:!_statsStale}); _statsStale=false; window.scrollTo({top:0,behavior:'smooth'}); }
 
 // ── COST PER KM TAB ──────────────────────────────────────────────────────────
 // All maths is cpkCalc's (tank-to-tank, see computeVehicleStats). "Overall"
@@ -10373,7 +10375,7 @@ async function syncFuelMonths(){
       open.forEach(id=>document.getElementById(id)?.classList.add('open'));
       if(currentDashTab==='cpk')renderCpkTab();
       refreshNotCounted(); // B7 (7-4f)
-    }else{renderPendingReview();renderAlertBanner();refreshNotCounted();}
+    }else{_statsStale=true;renderPendingReview();renderAlertBanner();refreshNotCounted();}
     dlog('[FleetDesk] Fuel months refreshed from the cloud');
   }catch(err){
     if(err&&err.name==='AbortError')return;
@@ -10409,15 +10411,15 @@ async function syncFlaggedReadings(){
   if(!Array.isArray(rows))return false;
   const byId=new Map(rows.map(r=>[r.id,r]));
   let changed=false;
-  const drop=id=>{approvedData=approvedData.filter(n=>n.id!==id);pendingData=pendingData.filter(n=>n.id!==id);notifData=notifData.filter(n=>n.id!==id);};
+  const drop=id=>{approvedData=approvedData.filter(n=>n.id!==id);_statsStale=true;pendingData=pendingData.filter(n=>n.id!==id);notifData=notifData.filter(n=>n.id!==id);};
   [...approvedData,...pendingData].filter(n=>n&&n.history_flag).forEach(n=>{
     const r=byId.get(n.id);
     // Gone (deleted) or flagged elsewhere: it belongs in neither list.
     if(!r||r.status==='flagged'){drop(n.id);changed=true;return;}
     if((r.history_cleared_at??null)!==(n.history_cleared_at??null)||(r.history_cleared_by??null)!==(n.history_cleared_by??null)){n.history_cleared_at=r.history_cleared_at??null;n.history_cleared_by=r.history_cleared_by??null;changed=true;}
     const st=r.status||'pending';
-    if(st==='approved'&&!approvedData.some(x=>x.id===n.id)){pendingData=pendingData.filter(x=>x.id!==n.id);n.status='approved';approvedData.unshift(n);changed=true;}
-    else if(st==='pending'&&!pendingData.some(x=>x.id===n.id)){approvedData=approvedData.filter(x=>x.id!==n.id);n.status='pending';pendingData.unshift(n);changed=true;}
+    if(st==='approved'&&!approvedData.some(x=>x.id===n.id)){pendingData=pendingData.filter(x=>x.id!==n.id);n.status='approved';approvedData.unshift(n);_statsStale=true;changed=true;}
+    else if(st==='pending'&&!pendingData.some(x=>x.id===n.id)){approvedData=approvedData.filter(x=>x.id!==n.id);_statsStale=true;n.status='pending';pendingData.unshift(n);changed=true;}
   });
   if(changed){rebuildNotifData();updateNotifBadge();if(notifOpen)renderNotifPanel();filterVehicles();refreshDriverChecks();}
   return changed;
@@ -11148,7 +11150,7 @@ async function fetchSubmissions(){
     ]);
     if(pendRes.ok)pendingData=await pendRes.json();
     else console.error('[FleetDesk] Pending fetch failed:',pendRes.status,await pendRes.text().catch(()=>''));
-    if(apprRes.ok)approvedData=await apprRes.json();
+    if(apprRes.ok){approvedData=await apprRes.json();_statsStale=true;}
     else console.error('[FleetDesk] Approved RPC failed:',apprRes.status,await apprRes.text().catch(()=>''));
     if(pendRes.ok||apprRes.ok){
       rebuildNotifData();
@@ -11431,7 +11433,7 @@ async function pollForNewSubmissions(){
       // Keep the split arrays in sync — the badge counts pendingData, and
       // blocks read approvedData.
       if(!rec.status||rec.status==='pending')pendingData.unshift(rec);
-      else if(rec.status==='approved')approvedData.unshift(rec);
+      else if(rec.status==='approved'){approvedData.unshift(rec);_statsStale=true;}
       pollTimestamp=rec.created_at;
     });
     updateNotifBadge();
@@ -11635,7 +11637,7 @@ async function fetchFleetPlates(){
     fleetPlateRaw=raw;
     fleetPlates=active;
     fleetVehicles=rows.filter(r=>normalisePlate(r.plate)).map(r=>({plate:r.plate,fleet_no:r.fleet_no||'',active:!!r.active}));
-    _plateViewVer++; // B6 6-11: display copies of the reports are rebuilt
+    _plateViewVer++;_statsStale=true; // B6 6-11: display copies of the reports are rebuilt
     return true;
   }catch(err){console.error('[FleetDesk] fetchFleetPlates failed:',err);return false;}
 }
@@ -11728,7 +11730,7 @@ async function fetchPlateAliases(){
     if(!Array.isArray(rows)){console.error('[FleetDesk] fetchPlateAliases: unexpected reply');return false;}
     if(rows.length>=1000)console.warn('[FleetDesk] plate aliases: 1000 or more — the list may be cut off');
     plateAliases=rows;
-    _plateViewVer++; // B6 6-11: display copies of the reports are rebuilt
+    _plateViewVer++;_statsStale=true; // B6 6-11: display copies of the reports are rebuilt
     dlog(`[FleetDesk] plate aliases loaded: ${rows.length}`);
     return true;
   }catch(err){console.error('[FleetDesk] fetchPlateAliases failed:',err);return false;}
@@ -15905,6 +15907,7 @@ async function updateSubmissionStatus(id,status){
     if(status==='approved'&&rec&&!approvedData.some(n=>n.id===id)){
       rec.status='approved';
       approvedData.unshift(rec);
+      _statsStale=true;
     }
     updateNotifBadge();
     filterVehicles();
@@ -15949,6 +15952,7 @@ async function deleteReading(id){
     notifData=notifData.filter(n=>n.id!==id);
     pendingData=pendingData.filter(n=>n.id!==id);
     approvedData=approvedData.filter(n=>n.id!==id);
+    _statsStale=true;
     updateNotifBadge();
     renderNotifPanel();
     // Same refresh rule as fetchSubmissions: readings-only mode may need the
