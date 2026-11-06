@@ -13862,7 +13862,7 @@ function computeMaintFlags(){
           html:`<strong>Warranty claim — don't pay for this!</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(vehicleLabel(curr.plate))}</strong> failed ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(wGapMonths)+' month(s)'} after the previous one (${fmtDayMonYear(prev.date_out||prev.date_in)}) — still inside the ${maxWM>0?maxWM+'-month':''}${maxWM>0&&maxWKM>0?' / ':''}${maxWKM>0?maxWKM.toLocaleString('en-US')+' km':''} warranty${prev.supplier?' from '+escapeHtml(prev.supplier):''}.`});
       }else if(premature){
         flags.push({type:'repeat',severity:'red',plate:curr.plate,
-          html:`<strong>Premature failure:</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(curr.plate)}</strong> replaced ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(gapMonths)+' month(s)'} after the previous one — expected life ${life.km?life.km.toLocaleString('en-US')+'+ km':life.months+'+ months'}. Check for a defective part, wrong diagnosis or driver behaviour.`});
+          html:`<strong>Premature failure:</strong> ${escapeHtml(curr.component)} on <strong>${escapeHtml(vehicleLabel(curr.plate))}</strong> replaced ${gapKm!=null&&gapKm>=0?gapKm.toLocaleString('en-US')+' km':Math.round(gapMonths)+' month(s)'} after the previous one — expected life ${life.km?life.km.toLocaleString('en-US')+'+ km':life.months+'+ months'}. Check for a defective part, wrong diagnosis or driver behaviour.`});
       }
     }
   });
@@ -13913,18 +13913,18 @@ function computeMaintFlags(){
     const src=estimated?' — estimated from last COF job':'';
     if(st.status==='overdue'){
       flags.push({type:'cof',severity:'red',plate,
-        html:`<strong>COF OVERDUE:</strong> <strong>${escapeHtml(plate)}</strong>'s Certificate of Fitness expired ${Math.abs(st.days)} day(s) ago (${fmtDayMonYear(expiryIso)}${src}). This vehicle may not legally be operated.`});
+        html:`<strong>COF OVERDUE:</strong> <strong>${escapeHtml(vehicleLabel(plate))}</strong>'s Certificate of Fitness expired ${Math.abs(st.days)} day(s) ago (${fmtDayMonYear(expiryIso)}${src}). This vehicle may not legally be operated.`});
     }else{
       const action=st.status==='soon'?'Plan the inspection.':'Book the inspection now.';
       flags.push({type:'cof',severity:st.status==='week'?'red':'amber',plate,
-        html:`<strong>COF ${escapeHtml(st.label.toLowerCase())}:</strong> <strong>${escapeHtml(plate)}</strong>'s Certificate of Fitness expires in ${st.days} day(s) (${fmtDayMonYear(expiryIso)}${src}). ${action}`});
+        html:`<strong>COF ${escapeHtml(st.label.toLowerCase())}:</strong> <strong>${escapeHtml(vehicleLabel(plate))}</strong>'s Certificate of Fitness expires in ${st.days} day(s) (${fmtDayMonYear(expiryIso)}${src}). ${action}`});
     }
   });
 
   // 6: vehicle stuck in workshop (open job, 7+ days)
   maintJobs.filter(j=>!j.date_out&&daysSince(j.date_in)>=7).forEach(j=>{
     flags.push({type:'stuck',severity:'amber',plate:j.plate,
-      html:`<strong>Still in workshop:</strong> <strong>${escapeHtml(j.plate)}</strong> has been in for "${escapeHtml(j.description)}" for ${daysSince(j.date_in)} days (since ${fmtDayMonYear(j.date_in)}).`});
+      html:`<strong>Still in workshop:</strong> <strong>${escapeHtml(vehicleLabel(j.plate))}</strong> has been in for "${escapeHtml(j.description)}" for ${daysSince(j.date_in)} days (since ${fmtDayMonYear(j.date_in)}).`});
   });
 
   // 7: cost outliers — vehicle total vs fleet average, and single job vs category average
@@ -13936,7 +13936,7 @@ function computeMaintFlags(){
     costPlates.forEach(p=>{
       if(costByPlate[p]>avg*2){
         flags.push({type:'cost',severity:'amber',plate:p,
-          html:`<strong>High maintenance cost:</strong> <strong>${escapeHtml(p)}</strong> has cost ${fmtRand(costByPlate[p])} in maintenance — more than double the fleet average of ${fmtRand(avg)}.`});
+          html:`<strong>High maintenance cost:</strong> <strong>${escapeHtml(vehicleLabel(p))}</strong> has cost ${fmtRand(costByPlate[p])} in maintenance — more than double the fleet average of ${fmtRand(avg)}.`});
       }
     });
   }
@@ -13948,7 +13948,7 @@ function computeMaintFlags(){
     jobs.forEach(j=>{
       if(Number(j.total_cost)>avg*2.5){
         flags.push({type:'cost',severity:'amber',plate:j.plate,
-          html:`<strong>Unusually expensive job:</strong> "${escapeHtml(j.description)}" on <strong>${escapeHtml(j.plate)}</strong> cost ${fmtRand(j.total_cost)} — well above the ${fmtRand(avg)} average for ${escapeHtml((MAINT_CATEGORIES[cat]||{}).label||cat)} jobs.`});
+          html:`<strong>Unusually expensive job:</strong> "${escapeHtml(j.description)}" on <strong>${escapeHtml(vehicleLabel(j.plate))}</strong> cost ${fmtRand(j.total_cost)} — well above the ${fmtRand(avg)} average for ${escapeHtml((MAINT_CATEGORIES[cat]||{}).label||cat)} jobs.`});
       }
     });
   });
@@ -13973,7 +13973,7 @@ function computeMaintFlags(){
       if(v.avgKmPerLitre<prevAvg*0.9){
         const dropPct=((prevAvg-v.avgKmPerLitre)/prevAvg*100).toFixed(0);
         flags.push({type:'fuel',severity:'amber',plate:v.plate,
-          html:`<strong>Fuel efficiency dropped ${dropPct}%:</strong> <strong>${escapeHtml(v.plate)}</strong> is averaging ${v.avgKmPerLitre} km/L vs its usual ${prevAvg.toFixed(2)} km/L. Often an early sign of injector, filter or turbo problems — worth an inspection.`});
+          html:`<strong>Fuel efficiency dropped ${dropPct}%:</strong> <strong>${escapeHtml(vehicleLabel(v.plate))}</strong> is averaging ${v.avgKmPerLitre} km/L vs its usual ${prevAvg.toFixed(2)} km/L. Often an early sign of injector, filter or turbo problems — worth an inspection.`});
       }
     });
   }
@@ -14037,10 +14037,9 @@ const MAINT_FLAG_TITLE={warranty:'Repair inside warranty: check before paying',r
 function maintFlagTitle(f){return f.type==='cof'?(f.severity==='red'?'COF overdue':'COF due soon'):MAINT_FLAG_TITLE[f.type]||f.type;}
 // The grey line: the flag's html (built with escapeHtml) minus its first <strong>…</strong> label, as plain text
 // (stripTags removes the tags and decodes the entities); the row escapes it again.
-// D-13c (E, F): a flag as the SCREEN shows it — its vehicle named as the app names it (vehicleLabel) and proper
-// plurals ("5 days", not "5 day(s)"). computeMaintFlags and f.html stay as they are: f.html is also the Reports
-// PDF's flag text (the PDF wording is D-13e) and nothing stores or compares it.
-function maintFlagScreen(f){let h=f.plate?String(f.html).split(`<strong>${escapeHtml(f.plate)}</strong>`).join(`<strong>${escapeHtml(vehicleLabel(f.plate))}</strong>`):String(f.html);if(f.type==='cluster')h=h.replace(/in the last 90 days \(([^()]*)\)/,(m,l)=>`in the last 90 days (${l.split(', ').map(p=>escapeHtml(vehicleLabel(p))).join(', ')})`); /* D-13d (c-Q4): the batch flag's plate list named too */return h.replace(/(\d+) (day|month)\(s\)/g,(m,n,w)=>`${n} ${w}${n==='1'?'':'s'}`);}
+// A flag as the screen and the Reports PDF show it: proper plurals ("5 days", not "5 day(s)"). computeMaintFlags
+// already names the vehicle (vehicleLabel) in every sentence; nothing stores or compares f.html.
+function maintFlagScreen(f){return String(f.html).replace(/(\d+) (day|month)\(s\)/g,(m,n,w)=>`${n} ${w}${n==='1'?'':'s'}`);}
 function maintFlagLine(f){return stripTags(maintFlagScreen(f).replace(/^<strong>[\s\S]*?<\/strong>\s*/,'')).trim();}
 function renderMaintFlags(){
   const list=document.getElementById('maintFlagsList'),note=document.getElementById('maintFlagsNote');if(!list)return;
