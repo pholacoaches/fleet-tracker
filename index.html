@@ -479,8 +479,11 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .history-meta { font-size: 11px; color: var(--text3); }
 .history-amount { font-size: 16px; font-weight: 700; margin-top: 8px; color: var(--accent); }
 
-/* EXPORT */
-.export-label { font-size: 12px; color: var(--text2); margin-right: 4px; }
+/* FLAG ALERT (F5b): smaller on phones, so the dismiss button stays within reach */
+.flag-alert-title { font-size: 36px; }
+.flag-alert-plate { font-size: 30px; }
+.flag-alert-odo { font-size: 44px; }
+@media (max-width:600px) { .flag-alert-title { font-size: 26px; } .flag-alert-plate { font-size: 22px; } .flag-alert-odo { font-size: 32px; } }
 
 /* SERVICE ROW */
 .vc-service-row {
@@ -3819,7 +3822,9 @@ function drvTopMatch(v){
 // reloadTenantState() before anything tenant-specific renders).
 const STORAGE_KEY='fleet_tracker_v2';
 function loadStorage(){try{return JSON.parse(localStorage.getItem(nsKey(STORAGE_KEY)))||{reports:[]};}catch{return{reports:[]};}}
-function saveStorage(d){localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}
+let _deviceCopyWarned=false;
+// F5b: a full device must not stop the draw: the cloud holds the data, this is only the fast-paint copy.
+function saveStorage(d){try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
 
 // ── FUEL REPORTS ↔ DATABASE (build #4b) ──────────────────────────────────────
 // fuel_reports is the source of truth: one row per tenant per period, soft
@@ -5936,7 +5941,14 @@ async function showFreightPreview(file,wb,sheetName){
     dlog(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
     function parseOdo(v){return parseInt(String(v).replace(/[^0-9]/g,''))||0;}
     const data=read.data;
-    if(data.length===0&&!read.noPlateRows.length) throw new Error(read.notes.length?'Every fill in this file is reversed by a credit on the statement, so there is nothing to save.':'No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
+    if(data.length===0&&!read.noPlateRows.length&&read.notes.length){
+      hideLoading();
+      const open=document.getElementById('uploadPreview');if(open){open.__close?.();open.remove();} // a sheet-pick screen still open
+      console.warn('[FleetDesk] Freight read: refused — every fill is reversed by a credit');
+      showErrorBanner('Every fill in this file is reversed by a credit on the statement, so there is nothing to save.\n\nNothing was saved.');
+      return;
+    }
+    if(data.length===0&&!read.noPlateRows.length) throw new Error('No valid fuel rows found. Check the browser console (F12) for raw row data to diagnose the column layout.');
 
     function fmtDate(raw){
       if(raw instanceof Date){const d=raw;return`${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;}
@@ -10263,7 +10275,7 @@ async function correctReview(i,plan){
   if(plan.act==='choose'&&!(fleetVehicles||[]).some(v=>samePlate(v.plate,plan.plate)&&!samePlate(v.plate,i.plateSaved)))return fail('Choose the vehicle this fill belongs to.');
   _pr.busy=id;_pr.err='';_pr.errKey='';renderPendingReview();
   if(plan.act==='new'){
-    const ok=await addNewVehicles([{plate:plateKey(local.plateAsRead||local.plateRead),fleet_no:plateKey(local.fleetNoRead)||''}]);
+    const ok=await addNewVehicles([{plate:plateKey(local.plateAsRead||local.plateRead),fleet_no:plateKey(local.fleetNoRead)||''}],{banner:false});
     if(!ok)return fail('Could not add the vehicle to the vehicle list. Nothing was changed — please try again.');
   }
   const r=await saveMonthSafely(i.period,(rep,by)=>{
@@ -11165,7 +11177,7 @@ function driverSubmissionTx(submission){
   // must still show as a row — computeVehicleStats flags the decrease (⚠).
   return{
     date:fmtDDMMYYYY(submission.created_at),
-    merchant:'Driver Submission'+(submission.driver_name?' — '+submission.driver_name:''),
+    merchant:'Driver submission'+(submission.driver_name?' — '+submission.driver_name:''),
     odometer:submission.odometer,
     litres:0,
     amount:0,
@@ -11334,7 +11346,7 @@ function renderNotifPanel(){
       :`<div data-role="write" style="display:flex;gap:6px;margin-top:8px;justify-content:flex-end;">${delBtn}</div>`;
     return`<div class="notif-item">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-        <span class="notif-item-plate">${escapeHtml(n.plate)}</span>
+        <span class="notif-item-plate">${escapeHtml(vehicleLabel(n.plate))}</span>
         <span class="notif-item-odo">${n.odometer?n.odometer.toLocaleString('en-US')+' km':'—'}</span>
         ${statusBadge}${mismatchBadge}${historyBadge}${unverifiedBadge}
       </div>
@@ -11675,9 +11687,9 @@ async function addPlateAliases(list){
 // (not in the driver app until the owner restores them), before the
 // fills are saved. A fleet no another vehicle already has is left out.
 // false = nothing was added and the upload must stop (nothing saved).
-async function addNewVehicles(list){
+async function addNewVehicles(list,{banner=true}={}){ // F5b: banner:false = the caller shows its own message (correctReview)
   if(!list?.length)return true;
-  if(!isOwner()){showErrorBanner('Only the owner can add vehicles. Nothing was saved.');return false;}
+  if(!isOwner()){if(banner)showErrorBanner('Only the owner can add vehicles. Nothing was saved.');return false;}
   const taken=new Set(fleetVehicles.map(v=>String(v.fleet_no||'')).filter(Boolean));
   const rows=list.filter(v=>fleetPlateRaw[plateKey(v.plate)]===undefined)
     .map(v=>({plate:plateKey(v.plate),active:false,fleet_no:v.fleet_no&&!taken.has(v.fleet_no)?v.fleet_no:null}));
@@ -11689,16 +11701,16 @@ async function addNewVehicles(list){
       body:JSON.stringify(rows)
     });
     if(!res.ok){markDenied(res.status);console.error('[FleetDesk] add new vehicles failed:',res.status);
-      showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
+      if(banner)showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
     // return=representation: fewer rows back than sent = not all were added (204 lies)
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] add new vehicles: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);
-      showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
+      if(banner)showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
     dlog(`[FleetDesk] ${rows.length} new vehicle(s) added to the vehicle list, archived`);
     await fetchFleetPlates();
     return true;
   }catch(err){console.error('[FleetDesk] add new vehicles failed:',err);
-    showErrorBanner(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`);return false;}
+    if(banner)showErrorBanner(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`);return false;}
 }
 
 // B6 (6-5): the company's LIVE plate aliases (forgotten ones excluded), for
@@ -12362,7 +12374,7 @@ function vpFigures(r){
 function vpFillsHtml(r,fig){
   const e=escapeHtml,a=escAttr,v=r.v,period=vpMonth();
   if(!v||!(v.transactions||[]).length)return`<p class="fc-note vp-none">No fills or driver readings in ${e(period?monthLabel(period):'this month')}.</p>`;
-  const plate=v.plate,multiSource=(currentReport?.sources||[]).length>1,seen=new Map(),money=x=>'R'+Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const plate=v.plate,multiSource=(currentReport?.sources||[]).length>1,seen=new Map();
   const rows=v.transactions.map((tx,ri)=>{
     const src=multiSource&&!tx.driverSubmission&&tx.source?`<div class="cpk-left">${e(tx.source)}</div>`:'';
     const photo=tx.driverSubmission?odoThumbHtml(tx.photoPath):'';
@@ -12381,7 +12393,7 @@ function vpFillsHtml(r,fig){
     const odo=Number(tx.odometer)>0?`${tx.odometer.toLocaleString('en-US')}${tx.odometerFlag?svgIcon('alert-triangle'):''}`:tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
     const noRate=!!(fig&&fig.row&&fig.row.rkm==null); // D-13d (Q21): the Cost per km box says "No rate" — one story: no per-fill R/km either
     const cons=tx.kmPerLitre||(tx.costPerKm&&!noRate)?`<div class="cpk-left">${tx.kmPerLitre?e(tx.kmPerLitre+' km/L'):'—'}${noRate?'':` · ${tx.costPerKm?e('R'+Number(tx.costPerKm).toFixed(2)+'/km'):'—'}`}</div>`:'';
-    return`<tr class="${cls.trim()}"${attrs}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverified}${tag}${photo}${src}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num${tx.odometerFlag?' flagged':''}">${odo}${cons}${add}</td>${fx}</tr>${under}`;
+    return`<tr class="${cls.trim()}"${attrs}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverified}${tag}${photo}${src}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(fmtRand(tx.amount))}</td><td class="td-odo r cpk-num${tx.odometerFlag?' flagged':''}">${odo}${cons}${add}</td>${fx}</tr>${under}`;
   }).reverse().join('');
   const head='<thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th><th class="td-fx" data-role="owner"></th></tr></thead>';
   // the grey line + Why? box: ONLY the classifier's fills (fuelWithoutKm) — a
@@ -12423,7 +12435,7 @@ function vpHistoryHtml(r){
       const noOdo=!tx.driverSubmission&&!(Number(tx.odometer)>0),st=tx.driverSubmission?null:fillStory(tx,v?v.plate:r.plate);
       const odo=Number(tx.odometer)>0?tx.odometer.toLocaleString('en-US'):tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
       const go=`data-period="${a(period)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}"${tx.driverSubmission?'':` data-n="${twin.get(tx)}"`} onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`;
-      return`<tr class="vp-hist-row${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(money(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
+      return`<tr class="vp-hist-row${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(fmtRand(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
     }).join('');
     html+=`<div class="vp-hist-h"><span>${e(monthLabel(period))}</span><span class="fc-note cpk-num">${fuel.length} fill${fuel.length===1?'':'s'} · ${e(money(sum))}</span></div><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   });
@@ -13555,7 +13567,7 @@ function renderTyreVehiclePanel(){
       <div class="tyre-form-title">${svgIcon('plus')}Add tyre — ${escapeHtml(vehicleLabel(plate))}</div>
       <div class="tyre-form-err" id="tyreFormErr"></div>
       <div class="tf-grid">
-        <div class="tf-field"><label>Vehicle</label><input type="text" id="tf-plate" value="${escAttr(plate)}" readonly style="background:var(--surface2);"></div>
+        <div class="tf-field"><label>Vehicle</label><input type="text" id="tf-plate" value="${escAttr(vehicleLabel(plate))}" readonly style="background:var(--surface2);"></div>
         <div class="tf-field"><label>Position *</label><select id="tf-position">${TYRE_POSITIONS.map(p=>`<option value="${p}">${p}</option>`).join('')}</select></div>
         <div class="tf-field"><label>Brand *</label>
           <select id="tf-brand" onchange="tyreBrandChanged(this)">${TYRE_BRANDS.map(b=>`<option value="${b}">${b}</option>`).join('')}</select>
@@ -14244,7 +14256,7 @@ function renderMaintVehiclePanel(){
       <div class="tyre-form-title">${svgIcon('plus')}Add maintenance job — ${escapeHtml(vehicleLabel(plate))}</div>
       <div class="tyre-form-err" id="maintFormErr"></div>
       <div class="tf-grid">
-        <div class="tf-field"><label>Vehicle</label><input type="text" id="mf-plate" value="${escapeHtml(plate)}" readonly style="background:var(--surface2);"></div>
+        <div class="tf-field"><label>Vehicle</label><input type="text" id="mf-plate" value="${escapeHtml(vehicleLabel(plate))}" readonly style="background:var(--surface2);"></div>
         <div class="tf-field"><label>Category *</label><select id="mf-category" onchange="maintCategoryChanged(this)">${Object.entries(MAINT_CATEGORIES).map(([k,c])=>`<option value="${k}">${c.label}</option>`).join('')}</select></div>
         <div class="tf-field"><label>Component</label><select id="mf-component">${MAINT_CATEGORIES.service.components.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></div>
         <div class="tf-field"><label>Odometer (km) *</label><input type="number" id="mf-odo" min="0" placeholder="Loading latest..."></div>
@@ -15394,7 +15406,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     let list=tyresData.slice();
     if(vehFilter!=='__all__')list=list.filter(t=>samePlateCanon(t.plate,vehFilter));
     const rows=list.map(t=>[vehicleLabel(t.plate),t.position,(t.brand||'')+(t.model?' '+t.model:''),t.size||'—',t.cost!=null?fmtRand(t.cost):'—',t.odometer_fitted?t.odometer_fitted.toLocaleString('en-US')+' km':'—',t.date_fitted?fmtDayMonYear(t.date_fitted):'—']); // D-13e (a, b)
-    body.push({title:'Tyre inventory',html:'<div class="rep-nw7">'+repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted At','Date Fitted'],rows,[4,5])+'</div>'}); // D-14 (G5 a)
+    body.push({title:'Tyre inventory',html:'<div class="rep-nw7">'+repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted at','Date fitted'],rows,[4,5])+'</div>'}); // D-14 (G5 a)
   }
 
   // ── Maintenance history ──
@@ -15751,13 +15763,13 @@ initApp();
 </div>
 
 <!-- FLAG ALERT OVERLAY -->
-<div id="flagAlert" style="display:none;position:fixed;inset:0;background:var(--red);z-index:10001;align-items:center;justify-content:center;flex-direction:column;gap:20px;padding:32px;text-align:center;">
+<div id="flagAlert" style="display:none;position:fixed;inset:0;background:var(--red);z-index:10001;align-items:center;justify-content:center;justify-content:safe center;flex-direction:column;gap:20px;padding:32px;text-align:center;overflow-y:auto;">
   <svg class="icon" aria-hidden="true" style="width:72px;height:72px;color:white;"><use href="#icon-alert-triangle"/></svg>
-  <div style="font-size:36px;font-weight:700;color:white;letter-spacing:1px;">SUBMISSION FLAGGED</div>
+  <div class="flag-alert-title" style="font-weight:700;color:white;letter-spacing:1px;">SUBMISSION FLAGGED</div>
   <div style="background:rgba(0,0,0,0.25);border-radius:12px;padding:20px 32px;max-width:480px;">
     <div style="font-size:16px;font-weight:700;color:rgba(255,255,255,0.9);margin-bottom:6px;" id="flagAlertDriver"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-user"/></svg>—</div>
-    <div style="font-family:var(--font-mono);font-size:30px;font-weight:700;color:white;margin-bottom:8px;" id="flagAlertPlate">—</div>
-    <div style="font-family:var(--font-mono);font-size:44px;font-weight:700;color:var(--gold);" id="flagAlertOdo">—</div>
+    <div class="flag-alert-plate" style="font-family:var(--font-mono);font-weight:700;color:white;margin-bottom:8px;" id="flagAlertPlate">—</div>
+    <div class="flag-alert-odo" style="font-family:var(--font-mono);font-weight:700;color:var(--gold);" id="flagAlertOdo">—</div>
     <div style="font-size:13px;color:rgba(255,255,255,0.8);margin-top:8px;" id="flagAlertTime"></div>
   </div>
   <div id="flagAlertPhoto" style="display:none;width:100%;max-width:360px;">
