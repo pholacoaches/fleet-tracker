@@ -3809,11 +3809,25 @@ function drvTopMatch(v){
   const names=[...(driversData||[]).filter(d=>d.active).map(d=>d.name),...((typeof _ovDrv!=='undefined'&&_ovDrv.rows)||[]).map(d=>d.name)];
   const hit=n=>String(n||'').toLowerCase().includes(q);
   if(!names.some(hit)){ // D-13d (Q15): a DEACTIVATED driver's name (from the list already read) opens the Deactivated tab
-    if(!(driversData||[]).some(d=>!d.active&&hit(d.name)))return false;
+    if(!(driversData||[]).some(d=>!d.active&&hit(d.name))){drvOffLookup(v);return false;}
     drvOpenSearch(String(v).trim(),'off');return true;
   }
   drvOpenSearch(String(v).trim());
   return true;
+}
+// F5b (K21): nothing matched: are they a deactivated driver? Two columns only (never dates, codes or phones), and read
+// only here, so the Overview tiles, Coming up and the menu counts stay active only. Acts only if the box still holds
+// the same text. A failed read or no hit does nothing: the search goes on as it did.
+let _drvOffGen=0;
+async function drvOffLookup(v){
+  const gen=++_drvOffGen,q=String(v).trim().toLowerCase();
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=id,name&active=eq.false`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    if(!res.ok)return;
+    const rows=await res.json().catch(()=>null);
+    if(gen!==_drvOffGen||document.getElementById('searchInput')?.value!==v||!Array.isArray(rows))return;
+    if(rows.some(d=>String(d.name||'').toLowerCase().includes(q)))drvOpenSearch(String(v).trim(),'off');
+  }catch{}
 }
 
 // Data keys are namespaced per tenant via nsKey() once the tenant is known
