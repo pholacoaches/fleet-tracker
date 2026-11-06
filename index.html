@@ -5836,7 +5836,7 @@ function readFreightSheet(rows){
     finalSum+=fp;
     const plate=String(val(r,'plate')??'').trim();
     if(!plate){
-      if(volume<0){credits.push({plate,volume,finalPrice:fp,row});continue;} // F3 (B-02): no plate → no match → refused below
+      if(volume<0||fp<0){credits.push({plate,volume,finalPrice:fp,row});continue;} // F3 (B-02): no plate → no match → refused below. Block A (B-60): a minus Final Price is a credit too
       noPlate++;
       noPlateRows.push({date:val(r,'date'),month:val(r,'month'),plate:'',fleet:String(val(r,'fleet')??'').trim(),odometer:val(r,'odometer'),volume,finalPrice:fp,
         order:String(val(r,'order')??'').trim(),row});
@@ -5844,7 +5844,7 @@ function readFreightSheet(rows){
     }
     // A plate always has letters; digits only = a fleet number in the Reg Nr column.
     if(/^[\d\s.-]+$/.test(plate))return fail('a Reg Nr with no letters (it looks like a fleet number)',row);
-    if(volume<0){credits.push({plate,volume,finalPrice:fp,row});continue;} // F3 (B-02): a credit / reversal row — paired below, never dropped silently
+    if(volume<0||fp<0){credits.push({plate,volume,finalPrice:fp,row});continue;} // F3 (B-02): a credit / reversal row — paired below, never dropped silently. Block A (B-60): a minus Final Price is a credit too
     data.push({date:val(r,'date'),month:val(r,'month'),plate,fleet:String(val(r,'fleet')??'').trim(),odometer:val(r,'odometer'),volume,finalPrice:fp,
       order:String(val(r,'order')??'').trim(),row});
   }
@@ -5854,7 +5854,7 @@ function readFreightSheet(rows){
   const notes=[],gone=new Set(),reversed=[],c2=x=>Math.round(Math.abs(x)*100);
   for(const cr of credits){
     const match=data.filter(x=>!gone.has(x)&&plateKey(cr.plate)&&plateKey(x.plate)===plateKey(cr.plate)&&c2(x.volume)===c2(cr.volume)&&c2(x.finalPrice)===c2(cr.finalPrice)&&Math.sign(x.finalPrice)===-Math.sign(cr.finalPrice));
-    if(match.length!==1)return fail(`a credit (${fmtLitres(-cr.volume)} · ${fmtRand(-cr.finalPrice)} back) with ${match.length?'more than one':'no'} matching fill — ask Freight about it, then upload again`,cr.row);
+    if(match.length!==1)return fail(`a credit (${fmtLitres(Math.abs(cr.volume))} · ${fmtRand(-cr.finalPrice)} back) with ${match.length?'more than one':'no'} matching fill — ask Freight about it, then upload again`,cr.row);
     gone.add(match[0]);reversed.push({...match[0],creditRow:cr.row});notes.push(`1 fill reversed by a credit on the statement (row ${cr.row}), not counted`); // F4: reversed = the paired fills dropped from data, for the saved-fill check in showFreightPreview
   }
   return{ok:true,data:data.filter(x=>!gone.has(x)),noPlate,noPlateRows,finalSum,notes,reversed};
@@ -9234,7 +9234,9 @@ function exportCSV(){
   // not-counted fills ("No — Not our vehicle" / "No — Duplicate row").
   const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','R/km','Competitor','Odometer Flag','Plate as printed','Counted']];
   vehiclesWithDriverSubmissions().forEach(v=>{v.transactions.forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No',tx.driverSubmission?'':(tx.printedPlate||tx.plateAsRead||v.plate),tx.driverSubmission?'':'Yes']);});});
-  ncOpenEntries(state.reports[activeReportIndex]).forEach(x=>{const f=x.fill;const pl=f.plateRead||f.plateAsRead||'';
+  ncOpenEntries(state.reports[activeReportIndex]).forEach(x=>{
+    if(!x.fill){rows.push([x.plateAsRead||'',x.fee.date,'Admin fee','','',x.fee.amount,'','','No','No',x.plateAsRead||'','No — '+(NC_REASON[x.reason]||x.reason)]);return;} // Block A (B-77): an admin fee has no fill: its own row
+    const f=x.fill;const pl=f.plateRead||f.plateAsRead||'';
     rows.push([pl,f.date,f.merchant||'',f.odometer||'',f.litres,f.amount,'','',f.isCompetitor?'Yes':'No','No',f.plateAsRead||pl,'No — '+(NC_REASON[x.reason]||x.reason)]);});
   downloadCsv(`fleet_fuel_${currentReport.scheduleDate||'export'}.csv`,rows);
 }
@@ -15070,6 +15072,8 @@ function repQuarters(){
 }
 // D-11a: the quarter a Period value stands for (null for a month or All periods)
 function repQuarter(v){return /^q\d{4}-[1-4]$/.test(String(v))?repQuarters().find(q=>q.value===v)||null:null;}
+// Block A (B-67): a quarter value's three calendar months as 'MM.YYYY' (null for a month or All periods)
+function repQuarterMonths(v){const m=/^q(\d{4})-([1-4])$/.exec(String(v));return m?[0,1,2].map(i=>String((m[2]-1)*3+1+i).padStart(2,'0')+'.'+m[1]):null;}
 
 // D-11a: a doorway tile — setReportType (unchanged), then the tiles' pressed state and the ticks
 let _repCustom=null; // D-13b (B3): the Custom ticks while Full is shown (this visit, in memory only)
@@ -15233,6 +15237,10 @@ function stripTags(s){
   return String(s).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
 }
 
+// Block A (B-66): the PDF counts statement fills, not driver readings. A vehicle whose rows are all driver readings has no fill to count.
+function repFillCount(v){return v.transactions.filter(t=>!t.driverSubmission).length;}
+function repReadingsOnly(v){return v.transactions.length>0&&repFillCount(v)===0;}
+
 async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(); Create PDF = generateReport(true)
   if(state.reports.length===0){alert('Upload a fuel report first — there is no data to report on yet.');return;}
   const sections=selectedSectionKeys();
@@ -15274,7 +15282,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   let glanceHtml='';
   {
     let gSpend=0,gLitres=0;const gPlates=new Set();
-    reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{gSpend+=v.totalAmount;gLitres+=v.totalLitres;gPlates.add(v.plate);}));
+    reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{gSpend+=v.totalAmount;gLitres+=v.totalLitres;if(!repReadingsOnly(v))gPlates.add(v.plate);})); // Block A (B-66): vehicles with fuel only
     const gCPL=gLitres>0?gSpend/gLitres:0;
     const s1=`Total fuel spend of <strong>${fmtRand(gSpend)}</strong> across <strong>${gPlates.size}</strong> vehicle${gPlates.size===1?'':'s'} — ${fmtLitres(gLitres)} at an average of ${fmtRand(gCPL)} per litre.`;
     const attention=[];
@@ -15320,7 +15328,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // ── Fuel spend summary ──
   if(sections.includes('fuel')){
     let spend=0,litres=0,fills=0;
-    reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{spend+=v.totalAmount;litres+=v.totalLitres;fills+=v.transactions.length;}));
+    reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{spend+=v.totalAmount;litres+=v.totalLitres;fills+=repFillCount(v);})); // Block A (B-66): statement fills only
     const avgCPL=litres>0?spend/litres:0;
     body.push({title:'Fuel spend summary',html:repTiles(
       [['Total fuel spend',fmtRand(spend)],
@@ -15336,18 +15344,19 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   if(sections.includes('blocks')){
     let html='';
     reports.forEach(({r})=>{
-      const vs=filterVeh(repVeh(r));
+      const vs=filterVeh(repVeh(r)).filter(v=>!repReadingsOnly(v)); // Block A (B-66): a vehicle with driver readings only is left out
       if(vs.length===0)return;
       html+=`<div class="rep-subhead">${escapeHtml(fmtTxDate(r.scheduleDate||'Report'))}</div>`; // D-13e (a): a plain date
       vs.forEach(v=>{
-        html+=`<div class="rep-vehicle-block"><div class="rep-vehicle-name">${escapeHtml(vehicleLabel(v.plate))} — ${fmtRand(v.totalAmount)} · ${fmtLitres(v.totalLitres)} · ${v.transactions.length} fill${v.transactions.length===1?'':'s'}</div>`; // D-13e (b, e): vehicleLabel; a proper plural
+        const nFills=repFillCount(v); // Block A (B-66)
+        html+=`<div class="rep-vehicle-block"><div class="rep-vehicle-name">${escapeHtml(vehicleLabel(v.plate))} — ${fmtRand(v.totalAmount)} · ${fmtLitres(v.totalLitres)} · ${nFills} fill${nFills===1?'':'s'}</div>`; // D-13e (b, e): vehicleLabel; a proper plural
         html+=repTable(['Date','Merchant','Odometer','Litres','KM/L','Amount'],
           v.transactions.map(tx=>[
             tx.date&&fmtTxDate(tx.date), tx.merchant, // D-13e (a): a plain date (an empty date stays empty)
             tx.odometer?tx.odometer.toLocaleString('en-US'):'—',
-            fmtLitres(tx.litres),
+            tx.driverSubmission?'—':fmtLitres(tx.litres), // Block A (B-66, Greg's go): a driver reading has no litres or money to print
             tx.kmPerLitre?tx.kmPerLitre.toFixed(2):'—',
-            fmtRand(tx.amount)
+            tx.driverSubmission?'—':fmtRand(tx.amount)
           ]),[2,3,4,5]);
         html+='</div>';
       });
@@ -15427,7 +15436,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // ── Maintenance history ──
   if(sections.includes('maint')){
     let list=maintJobs.slice();
-    if(periodVal!=='__all__'){const months=new Set(reports.map(({i})=>reportPeriod(state.reports[i])));list=list.filter(j=>months.has(isoMonthKey(j.date_in)));} // F2 (K8): the report's months only (a job by its date_in); All periods = every job
+    if(periodVal!=='__all__'){const months=new Set(repQuarterMonths(periodVal)||reports.map(({i})=>reportPeriod(state.reports[i])));list=list.filter(j=>months.has(isoMonthKey(j.date_in)));} // F2 (K8): the report's months only (a job by its date_in); All periods = every job. Block A (B-67): a quarter = its three calendar months
     if(vehFilter!=='__all__')list=list.filter(j=>samePlateCanon(j.plate,vehFilter));
     const rows=list.map(j=>[
       vehicleLabel(j.plate),fmtDayMonYear(j.date_in),(MAINT_CATEGORIES[j.category]||{}).label||j.category, // D-13e (a, b)
