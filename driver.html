@@ -137,7 +137,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .photo-area:hover, .photo-area.has-photo { border-color: var(--brand); border-style: solid; }
 .photo-area img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; border-radius: 8px; }
 .photo-area-text { font-size: 14px; color: var(--text3); text-align: center; line-height: 1.6; z-index: 1; }
-.photo-area-icon { font-size: 40px; z-index: 1; }
+.photo-area-icon { font-size: 40px; z-index: 1; color: var(--brand); }
 .photo-overlay {
   position: absolute; bottom: 0; left: 0; right: 0;
   background: rgba(0,0,0,0.5); padding: 8px; text-align: center;
@@ -198,9 +198,30 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .page-loading { display: flex; align-items: center; justify-content: center; min-height: 50vh; color: var(--text3); font-size: 14px; }
+
+/* F5b (B-20): the icons, as index.html: their size and colour come from the parent */
+.icon { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; vertical-align:-0.125em; flex-shrink:0; }
+.search-wrap { position: relative; }
+.search-wrap .icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; color: var(--text3); pointer-events: none; }
+.search-wrap .search-input { padding-left: 46px; }
 </style>
 </head>
 <body>
+
+<!-- F5b (B-20): only the icons this page uses, copied from index.html's sprite -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="icon-camera" viewBox="0 0 24 24"><path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2" /><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></symbol>
+  <symbol id="icon-pencil" viewBox="0 0 24 24"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" /><path d="M13.5 6.5l4 4" /></symbol>
+  <symbol id="icon-arrow-back-up" viewBox="0 0 24 24"><path d="M9 14l-4 -4l4 -4" /><path d="M5 10h11a4 4 0 1 1 0 8h-1" /></symbol>
+  <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" /><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" /></symbol>
+  <symbol id="icon-alert-triangle" viewBox="0 0 24 24"><path d="M12 9v4" /><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0" /><path d="M12 16h.01" /></symbol>
+  <symbol id="icon-note" viewBox="0 0 24 24"><path d="M13 20l7 -7" /><path d="M13 20v-6a1 1 0 0 1 1 -1h6v-7a2 2 0 0 0 -2 -2h-12a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7" /></symbol>
+  <symbol id="icon-ban" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M5.7 5.7l12.6 12.6" /></symbol>
+  <symbol id="icon-circle-check" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /><path d="M9 12l2 2l4 -4" /></symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10" /></symbol>
+  <symbol id="icon-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /><path d="M12 7v5l3 3" /></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24"><path d="M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" /><path d="M21 21l-6 -6" /></symbol>
+</svg>
 
 <div class="header">
   <div class="header-logo" id="headerLogo"><span class="hl-brand" role="img" aria-label="Fleetrix"><img src="fleetrix-cube-white.png" alt="" width="233" height="256"><span class="hl-name">FLEETRIX</span></span></div>
@@ -213,7 +234,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 <!-- INVALID LINK -->
 <div id="invalidScreen" class="screen">
   <div class="center-screen">
-    <div class="big-icon">🚫</div>
+    <div class="big-icon" style="color:var(--red);"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-ban"/></svg></div>
     <div class="center-title">Link not recognised</div>
     <div class="center-sub">Please ask the office for your new link.</div>
   </div>
@@ -222,8 +243,8 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 <!-- BUSY (the code could not be checked — F4, B-18) -->
 <div id="busyScreen" class="screen">
   <div class="center-screen">
-    <div class="big-icon">⏸</div>
-    <div class="center-title">Busy right now</div>
+    <div class="big-icon" style="color:var(--text);"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-clock"/></svg></div>
+    <div class="center-title" style="color:var(--text);">Busy right now</div>
     <div class="center-sub">Try again in a minute. If this keeps happening, ask the office.</div>
     <button class="big-btn outline" style="max-width:280px;" onclick="showScreen('loadingScreen');init();">Try again</button>
   </div>
@@ -232,7 +253,6 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 <!-- GREETING -->
 <div id="greetScreen" class="screen">
   <div class="main">
-    <div style="text-align:center;font-size:56px;margin-top:24px;">👋</div>
     <div class="greet-title" id="greetName">Hi</div>
     <div class="greet-sub">Ready to submit your odometer reading?</div>
     <div class="dup-banner" id="dupBanner" style="display:none;">You already submitted a reading today — continue?</div>
@@ -244,7 +264,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 <div id="plateScreen" class="screen">
   <div class="main">
     <div class="step-title">Which vehicle are you driving?</div>
-    <input type="text" class="search-input" id="plateSearch" placeholder="🔍 Fleet number or plate..." oninput="renderPlateList()" autocomplete="off">
+    <div class="search-wrap"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><input type="text" class="search-input" id="plateSearch" placeholder="Fleet number or plate..." oninput="renderPlateList()" autocomplete="off"></div>
     <div class="plate-list" id="plateList"><div class="plate-none">Loading vehicles...</div></div>
   </div>
 </div>
@@ -258,7 +278,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
       <div class="confirm-q">Is this the vehicle you are driving?</div>
       <div class="confirm-btns">
         <button class="big-btn green" onclick="confirmVehicle()">✅ Yes</button>
-        <button class="big-btn outline" onclick="showScreen('plateScreen')">↩ No — choose again</button>
+        <button class="big-btn outline" onclick="showScreen('plateScreen')"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-back-up"/></svg> No — choose again</button>
       </div>
     </div>
   </div>
@@ -274,23 +294,23 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
     </div>
 
     <div class="card">
-      <div class="card-header">📷 Step 1 — Take odometer photo</div>
+      <div class="card-header"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-camera"/></svg> Step 1 — Take odometer photo</div>
       <div class="card-body">
         <div class="photo-area" id="photoArea" onclick="document.getElementById('cameraInput').click()">
-          <div class="photo-area-icon">📷</div>
+          <div class="photo-area-icon"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-camera"/></svg></div>
           <div class="photo-area-text">Tap here to take a photo<br>of your odometer</div>
         </div>
         <div class="ai-status" id="aiStatus"></div>
         <!-- Pilot fix 1c: connection errors re-run the AI read on the SAME photo -->
-        <button class="photo-btn secondary" id="aiRetryBtn" style="display:none" onclick="retryAiRead()">🔁 Retry</button>
+        <button class="photo-btn secondary" id="aiRetryBtn" style="display:none" onclick="retryAiRead()"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-refresh"/></svg> Retry</button>
         <div class="odo-ai-result" id="aiResult"></div>
         <input type="file" id="cameraInput" accept="image/*" capture="environment" style="display:none" onchange="handlePhoto(event)">
-        <button class="photo-btn secondary" onclick="document.getElementById('cameraInput').click()" style="display:none" id="retakeBtn">🔄 Retake photo</button>
+        <button class="photo-btn secondary" onclick="document.getElementById('cameraInput').click()" style="display:none" id="retakeBtn"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-camera"/></svg> Retake photo</button>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-header">🔢 Step 2 — Confirm odometer reading</div>
+      <div class="card-header"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-pencil"/></svg> Step 2 — Confirm odometer reading</div>
       <div class="card-body">
         <input type="number" class="odo-input" id="odoInput" placeholder="000000" inputmode="numeric" oninput="checkAiMismatch()">
         <div class="odo-label">Type the total km reading shown on the dashboard</div>
@@ -300,7 +320,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
     </div>
 
     <div class="card">
-      <div class="card-header">📝 Step 3 — Notes (optional)</div>
+      <div class="card-header"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-note"/></svg> Step 3 — Notes (optional)</div>
       <div class="card-body">
         <textarea class="notes-input" id="notesInput" placeholder="Any issues to report? e.g. warning light on, tyre looks low..."></textarea>
       </div>
@@ -321,7 +341,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 <!-- THANK YOU -->
 <div id="thanksScreen" class="screen">
   <div class="center-screen">
-    <div class="big-icon">✅</div>
+    <div class="big-icon" style="color:var(--green);"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-circle-check"/></svg></div>
     <div class="success-title" id="thanksTitle">Thank you, reading received</div>
     <div class="success-plate" id="successPlate">—</div>
     <div class="success-odo" id="successOdo">—</div>
@@ -356,6 +376,15 @@ function showScreen(id){
 }
 
 // escapeHtml / escAttr live in esc.js (shared with index.html).
+
+// F5b (B-20): as index.html. iconText: an icon span + a text span; the words go in as text, never as markup.
+function svgIcon(name,cls){
+  return`<svg class="icon${cls?' '+cls:''}" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
+}
+function iconText(el,icon,text){
+  el.innerHTML=`<span>${svgIcon(icon)}</span> <span></span>`;
+  el.lastElementChild.textContent=text;
+}
 
 // ── Tenant branding (build #4a): driver_page_init returns the driver's
 // tenant's branding row — apply name + accent. Default palette stays for Phola.
@@ -533,7 +562,7 @@ async function handlePhoto(event){
     if(!preview){showDriverError('Could not process the photo. Please try again.');return;}
     photoBase64=preview;
     const photoArea=document.getElementById('photoArea');
-    photoArea.innerHTML=`<img src="${photoBase64}"><div class="photo-overlay">📷 Tap to retake</div>`;
+    photoArea.innerHTML=`<img src="${photoBase64}"><div class="photo-overlay">${svgIcon('camera')} Tap to retake</div>`;
     photoArea.classList.add('has-photo');
     document.getElementById('retakeBtn').style.display='block';
     document.getElementById('photoRequiredBanner').style.display='none';
@@ -552,7 +581,7 @@ async function readOdometerWithAI(base64){
   const status=document.getElementById('aiStatus');
   const result=document.getElementById('aiResult');
   status.className='ai-status reading';
-  status.textContent='🤖 AI is reading your odometer...';
+  iconText(status,'search','AI is reading your odometer...');
   result.classList.remove('show');
   document.getElementById('aiRetryBtn').style.display='none';
   // P1: the photo travels to the Worker ONCE (POST /driver/photo) — it stores
@@ -599,7 +628,7 @@ async function readOdometerWithAI(base64){
   if(outcome==='ok'){
     aiDetectedOdometer=aiOdo;
     status.className='ai-status success';
-    status.textContent='✅ Photo read — now type the reading yourself below';
+    iconText(status,'check','Photo read — now type the reading yourself below');
     result.textContent=`Photo shows: ${aiOdo.toLocaleString('en-ZA')} km`;
     result.classList.add('show');
     document.getElementById('submitBtn').disabled=false;
@@ -610,7 +639,7 @@ async function readOdometerWithAI(base64){
   checkAiMismatch();
   status.className='ai-status error';
   if(outcome==='limited'){
-    status.textContent='⏸ Too many photos in a short time — wait a minute and tap Retry, or type the reading below and submit';
+    iconText(status,'clock','Too many photos in a short time — wait a minute and tap Retry, or type the reading below and submit');
     document.getElementById('aiRetryBtn').style.display='block';
     document.getElementById('submitBtn').disabled=false;
     return;
@@ -619,7 +648,7 @@ async function readOdometerWithAI(base64){
     // The photo was never judged (and may not have reached the server).
     // Retry re-sends the same photo once the signal is back, but the driver
     // can also type the reading and submit.
-    status.textContent='⚠ Connection problem — tap Retry, or type the reading below and submit';
+    iconText(status,'alert-triangle','Connection problem — tap Retry, or type the reading below and submit');
     document.getElementById('aiRetryBtn').style.display='block';
     document.getElementById('submitBtn').disabled=false;
     return;
@@ -627,7 +656,7 @@ async function readOdometerWithAI(base64){
   // Option 3 (2026-09-15): the AI read is an assistant, not a gatekeeper.
   // Any unreadable photo unlocks manual entry immediately (ai_odometer stays
   // null, so the office sees the reading as photo-unverified).
-  status.textContent='⚠ Couldn’t read the odometer — retake the photo, or type the reading below and submit';
+  iconText(status,'alert-triangle','Couldn’t read the odometer — retake the photo, or type the reading below and submit');
   document.getElementById('submitBtn').disabled=false;
 }
 
@@ -643,7 +672,7 @@ function checkAiMismatch(){
   const el=document.getElementById('odoMismatch');
   const typed=parseInt(document.getElementById('odoInput').value);
   if(aiDetectedOdometer!==null&&typed&&typed!==aiDetectedOdometer){
-    el.textContent=`📷 Photo shows ${aiDetectedOdometer.toLocaleString('en-ZA')} — please double-check`;
+    iconText(el,'camera',`Photo shows ${aiDetectedOdometer.toLocaleString('en-ZA')} — please double-check`);
     el.style.display='block';
   }else{
     el.style.display='none';
@@ -725,7 +754,7 @@ function resetFormFields(){
   document.getElementById('odoInput').value='';
   document.getElementById('notesInput').value='';
   document.getElementById('cameraInput').value='';
-  document.getElementById('photoArea').innerHTML=`<div class="photo-area-icon">📷</div><div class="photo-area-text">Tap here to take a photo<br>of your odometer</div>`;
+  document.getElementById('photoArea').innerHTML=`<div class="photo-area-icon">${svgIcon('camera')}</div><div class="photo-area-text">Tap here to take a photo<br>of your odometer</div>`;
   document.getElementById('photoArea').classList.remove('has-photo');
   document.getElementById('retakeBtn').style.display='none';
   document.getElementById('aiStatus').className='ai-status';
