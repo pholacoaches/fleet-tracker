@@ -15344,7 +15344,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   if(sections.includes('blocks')){
     let html='';
     reports.forEach(({r})=>{
-      const vs=filterVeh(repVeh(r)).filter(v=>!repReadingsOnly(v)); // Block A (B-66): a vehicle with driver readings only is left out
+      const vs=filterVeh(repVeh(r)).filter(v=>!repReadingsOnly(v)); // Block A (B-66): no block for a vehicle with driver readings only
       if(vs.length===0)return;
       html+=`<div class="rep-subhead">${escapeHtml(fmtTxDate(r.scheduleDate||'Report'))}</div>`; // D-13e (a): a plain date
       vs.forEach(v=>{
