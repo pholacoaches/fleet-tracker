@@ -49,9 +49,9 @@ NEVER inside the repo. Check the date with Get-Date first.
 Claude Code NEVER writes to the database. No INSERT, UPDATE, DELETE,
 no DDL, no migrations, no Supabase MCP write tools (apply_migration,
 execute_sql with writes, create_branch, etc.). All SQL runs from the
-planning chat with Greg's explicit go. Read-only SELECTs are
-tolerable; writes never. If a task needs a write, write the SQL out
-for Greg and STOP.
+planning chat with Greg's explicit go. Claude Code never runs SQL,
+not even a SELECT; the planning chat runs all SQL. If a task needs
+a write, write the SQL out for Greg and STOP.
 
 ## Release rule
 Bump BOTH sw.js const CACHE and monitor.js FLEETDESK_RELEASE to the
