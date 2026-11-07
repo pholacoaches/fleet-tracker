@@ -3898,11 +3898,10 @@ function loadDirtyPeriods(){try{return JSON.parse(localStorage.getItem(nsKey(FUE
 function saveDirtyPeriods(a){try{localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
 function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p));}
 
-// F3 (Greg 4–5 Nov): a month marked dirty by an older version (nothing marks one now) is sent only when that cannot lose
-// anything: no cloud row → POST, ignore-duplicates; a LIVE row whose statements are ALL in this copy (same source +
-// filename + uploadedAt) → PATCH guarded by updated_at + deleted_at=is.null. Otherwise — a newer live row, or a
-// soft-deleted one, which is never brought back — the cloud copy is kept, the mark cleared and ONE banner names the
-// file. A failed read / write (or 0 rows back) → the mark stays, as before, and the next load decides again.
+// F3 (Greg 4–5 Nov), B-61: a month marked dirty by an older version (nothing marks one now) is sent only when that cannot
+// lose anything: no cloud row → POST, ignore-duplicates. Any row — live, or soft-deleted, which is never brought back —
+// the cloud copy is kept, the mark cleared and ONE banner says so, naming any file this copy holds that the cloud lacks.
+// A failed read / write (or 0 rows back) → the mark stays, as before, and the next load decides again.
 async function flushDirtyFuelReports(){
   const h={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()},base=`${SUPABASE_URL}/rest/v1/fuel_reports`,kept=[];
   try{
@@ -3915,17 +3914,17 @@ async function flushDirtyFuelReports(){
       const rows=await res.json();
       if(!Array.isArray(rows)||rows.length>1)throw new Error('month not readable');
       const row=rows[0],sk=s=>JSON.stringify([s.source||'',s.filename||'',s.uploadedAt||null]),mine=statementsOf(r),cloud=row&&row.report?statementsOf(row.report):[];
-      if(row&&(row.deleted_at||!row.report||!cloud.every(s=>mine.some(m=>sk(m)===sk(s))))){
+      if(row){
         const only=mine.filter(m=>row.deleted_at||!cloud.some(s=>sk(m)===sk(s))).map(m=>m.filename).filter(Boolean);
-        kept.push(`This device had an older unsent copy of ${monthLabel(p)}; the cloud's newer copy was kept. Re-upload ${only.join(', ')||r.filename||'the statement'} if it is missing.`);
+        kept.push(`This device had an older unsent copy of ${monthLabel(p)}; the cloud's newer copy was kept.${!only.length&&!row.deleted_at?'':` Re-upload ${only.join(', ')||r.filename||'the statement'} if it is missing.`}`);
         clearPeriodDirty(p);
         continue;
       }
       // select=period keeps the echoed row small (the report JSON is large)
-      const w=await fetch(row?`${base}?period=eq.${q}&updated_at=eq.${encodeURIComponent(row.updated_at)}&deleted_at=is.null&select=period,updated_at`:`${base}?on_conflict=tenant_id,period&select=period,updated_at`,{
-        method:row?'PATCH':'POST',
-        headers:{...h,'Content-Type':'application/json','Prefer':row?'return=representation':'resolution=ignore-duplicates,return=representation'},
-        body:JSON.stringify(row?{report:r}:{period:p,report:r})
+      const w=await fetch(`${base}?on_conflict=tenant_id,period&select=period,updated_at`,{
+        method:'POST',
+        headers:{...h,'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates,return=representation'},
+        body:JSON.stringify({period:p,report:r})
       });
       if(!w.ok){markDenied(w.status);throw new Error('HTTP '+w.status+' — '+await w.text().catch(()=>''));}
       // return=representation: 0 rows back = someone else was first — never a success (204 lies). The mark stays.
@@ -4553,6 +4552,8 @@ function odometerFit(fill,history){
   }
   return{...r,state:'ok',reason:''};
 }
+// B-76: a typed correction is accepted when the vehicle has no other reading to check it against.
+function fitAccepts(fit){return fit.state==='ok'||(fit.state==='unchecked'&&fit.reason==='this vehicle has no odometer history yet — not odometer-checked');}
 // B7 (7-1): the odometer check for EVERY fill of an upload, vehicle by vehicle.
 // A vehicle's readings = its history (saved fills + approved readings, from
 // historyOf) + this file's fills for it. The longest run of readings that fit
@@ -5980,7 +5981,7 @@ async function showFreightPreview(file,wb,sheetName){
       return;
     }
     dlog(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
-    function parseOdo(v){return parseInt(String(v).replace(/[^0-9]/g,''))||0;}
+    function parseOdo(v){const t=String(v).replace(/[\s,]/g,'');return typeof v==='number'?Math.round(v)||0:/^\d+(\.\d+)?$/.test(t)?Math.round(parseFloat(t)):parseInt(String(v).replace(/[^0-9]/g,''))||0;}
     const data=read.data;
     if(data.length===0&&!read.noPlateRows.length&&read.notes.length){
       hideLoading();
@@ -6540,7 +6541,7 @@ function odoItemState(item,choices,match){
     const v=Math.round(Number(c.value));
     if(!(v>0)||v>9999999)return{state:'open',err:'Type the reading in km (numbers only).'};
     const fit=odometerFit({...f,odometer:v},histOf(f.plateRead));
-    if(fit.state!=='ok')return{state:'open',err:`${v.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`};
+    if(!fitAccepts(fit))return{state:'open',err:`${v.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`};
     return{state:'corrected',value:v};
   }
   if(c.how==='moved'){
@@ -8044,7 +8045,7 @@ async function correctSavedReading(value){
     const cur=Number(t.odometer)||0;
     const hist=vehicleOdoHistory(f.v.plate).filter(h=>!(cur>0&&h.date===t.date&&Number(h.odometer)===cur));
     const fit=odometerFit({...t,odometer:val},hist);
-    if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit: ${fit.reason}`;
+    if(!fitAccepts(fit))return`${val.toLocaleString('en-US')} km doesn't fit: ${fit.reason}`;
     if(t.odometerAsRead==null)t.odometerAsRead=cur; // what was printed — kept once, never overwritten
     const was=t.odoChoice&&typeof t.odoChoice==='object'?t.odoChoice:null;
     t.odometer=val;t.odoChoice={how:'corrected',value:val,by:by.by,at:by.at,was}; // value: the `was` chain keeps every reading set (7-6a)
@@ -9045,7 +9046,7 @@ async function decideSavedReading(i,plan){
       if(!(val>0)||val>9999999)return'Type the reading in km (numbers only).';
       const hist=vehicleOdoHistory(f.v.plate).filter(h=>!(h.date===t.date&&Number(h.odometer)===printed));
       const fit=odometerFit({...t,odometer:val},hist);
-      if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+      if(!fitAccepts(fit))return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
       t.odometerAsRead=printed;t.odometer=val;t.odoChoice={how:'corrected',value:val,by:by.by,at:by.at}; // value as every correction (7-6c)
     }else{t.odoChoice={how:'kept as printed',by:by.by,at:by.at};}
     return'';
@@ -9847,7 +9848,7 @@ function ncClick(ev){
     const v=Math.round(Number(_nc.draft));
     if(!p||!(v>0)||v>9999999)_nc.err='Type the reading in km (numbers only).';
     else{const fit=odometerFit({...p.f,odometer:v},vehicleOdoHistory(p.vehPlate));
-      if(fit.state!=='ok')_nc.err=`${v.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+      if(!fitAccepts(fit))_nc.err=`${v.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
       else{_nc.odo={how:'corrected',value:v};_nc.edit=false;_nc.err='';}}
   }
   else if(act==='go'){restoreNotCounted(k);return;}
@@ -9893,7 +9894,7 @@ async function saveMonthSafely(period,change){
   if(loadDirtyPeriods().includes(period))return{ok:false,why:'dirty'};
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&select=period,report,updated_at`,{headers:h});
+    const res=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&select=period,report,updated_at`,{headers:h});
     if(!res.ok){markDenied(res.status);return{ok:false,why:'read'};}
     const rows=await res.json().catch(()=>null);
     if(!Array.isArray(rows)||rows.length!==1||!rows[0]?.report||!rows[0].updated_at)return{ok:false,why:'stale'};
@@ -10340,7 +10341,7 @@ async function correctReview(i,plan){
       const val=Math.round(Number(plan.value));
       if(!(val>0)||val>9999999)return'Type the reading in km (numbers only).';
       const fit=odometerFit({...fill,odometer:val},vehicleOdoHistory(v.plate));
-      if(fit.state!=='ok')return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
+      if(!fitAccepts(fit))return`${val.toLocaleString('en-US')} km doesn't fit either: ${fit.reason}`;
       fill.odometer=val;fill.odoChoice=stamp({how:'corrected',value:val}); // value / to: the `was` chain keeps every value set (7-6a)
     }else if(plan.act==='back'){
       const to=String(was.from||'');if(!to)return'stale';
@@ -12975,7 +12976,7 @@ function renderDiscBulk(plates){
   const list=search?plates.filter(p=>p.toLowerCase().includes(search)):plates;
   document.getElementById('discBulkWrap').innerHTML=`
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-      <div style="font-size:12px;color:var(--text3);">Tab through the fields and click Save all when done. Blank fields are left unchanged for existing vehicles.</div>
+      <div style="font-size:12px;color:var(--text3);">Tab through the fields and click Save all when done. Clearing a box clears it. Only the rows you change are saved.</div>
       <button class="def-save" data-role="write" onclick="saveDiscBulk()" id="discBulkSaveBtn">${svgIcon('device-floppy')}Save all</button>
     </div>
     <table class="disc-bulk-table">
@@ -13000,7 +13001,8 @@ async function saveDiscBulk(){
   if(!guardWrite())return;
   const btn=document.getElementById('discBulkSaveBtn');
   btn.disabled=true;btn.textContent='Saving...';
-  const rows=[...document.querySelectorAll('#discBulkWrap tbody tr')].map(tr=>{
+  // B-88: only a row with a box that differs from what was drawn; a changed row goes whole.
+  const rows=[...document.querySelectorAll('#discBulkWrap tbody tr')].filter(tr=>[...tr.querySelectorAll('input')].some(b=>b.value.trim()!==b.defaultValue.trim())).map(tr=>{
     const plate=tr.dataset.plate;
     const id=plateDomId(plate);
     const g=f=>{const el=document.getElementById('bk-'+f+'-'+id);return el?el.value.trim():'';};
@@ -13014,7 +13016,7 @@ async function saveDiscBulk(){
       operating_licence_no:g('ono')||null
     };
   });
-  const ok=await upsertCompliance(rows);
+  const ok=rows.length?await upsertCompliance(rows):true; // nothing changed: no write, the edit mode closes as after a save
   btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save all';
   if(!ok){alert(failMsg('Could not save. Please check your connection and try again.'));return;}
   rows.forEach(r=>complianceData[r.plate]={...(complianceData[r.plate]||{}),...r});
@@ -15144,7 +15146,7 @@ function repSetType(t){
 function repEmptyFor(veh,periodVal){
   const out=new Set();if(!veh||veh==='__all__')return out;
   const pick=periodVal==='__all__'?state.reports.map(r=>reportView(r)):repQuarter(periodVal)?repQuarter(periodVal).idx.map(i=>reportView(state.reports[i])):state.reports[+periodVal]?[reportView(state.reports[+periodVal])]:[];
-  const repVeh=r=>r===currentReport?vehiclesWithDriverSubmissions():r.vehicles,mine=vs=>(vs||[]).filter(v=>v.plate===veh);
+  const repVeh=r=>currentReport&&!r.virtual&&!currentReport.virtual&&reportPeriod(r)===reportPeriod(currentReport)?vehiclesWithDriverSubmissions():r.vehicles,mine=vs=>(vs||[]).filter(v=>v.plate===veh);
   const fills=pick.some(r=>mine(repVeh(r)).some(v=>(v.transactions||[]).length));
   if(!fills){out.add('fuel');out.add('blocks');out.add('highspend');}
   if(!pick.some(r=>mine(r.vehicles).length))out.add('cpk');
@@ -15309,7 +15311,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // Approved driver submissions live in the DB, not in stored reports — merge
   // them into the ACTIVE report at export time (same view as the vehicle
   // blocks). Older reports export exactly as stored.
-  const repVeh=r=>r===currentReport?vehiclesWithDriverSubmissions():r.vehicles;
+  const repVeh=r=>currentReport&&!r.virtual&&!currentReport.virtual&&reportPeriod(r)===reportPeriod(currentReport)?vehiclesWithDriverSubmissions():r.vehicles; // by month, not by object: a plate-list read makes reportView hand back a new object
   // One cpkCalc per plate over every fill in the selected period(s), across
   // ALL vehicles (before the vehicle filter), so "Fuel missing?" compares a
   // vehicle with the fleet median km/L of the same view.
@@ -15416,7 +15418,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // ── Odometer alerts ──
   if(sections.includes('odo')){
     const rows=[];
-    reports.forEach(({r})=>filterVeh(repVeh(r)).filter(v=>v.hasOdometerIssue).forEach(v=>{
+    reports.forEach(({r})=>filterVeh(repVeh(r)).filter(v=>!repReadingsOnly(v)).filter(v=>v.hasOdometerIssue).forEach(v=>{
       v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([vehicleLabel(v.plate),fmtTxDate(r.scheduleDate),t.date&&fmtTxDate(t.date),t.odometer?t.odometer.toLocaleString('en-US'):'—',odoFlagText(t,vehicleFuelFlags(v.plate).get(fuelFillFlagKey(t)))])); // B7 (7-4b): + why
     }));
     body.push({title:'Odometer readings flagged',html:rows.length?'<div class="rep-nw2 rep-nw3">'+repTable(['Vehicle','Period','Date','Flagged Odometer','Why'],rows,[3])+'</div>':'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording; D-13e (a, b, c): plain dates, vehicleLabel, sentence case
@@ -15425,7 +15427,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // ── High spend vehicles: top-5 total-spend bar chart (spend + litres per bar) ──
   if(sections.includes('highspend')){
     const agg={};
-    reports.forEach(({r})=>filterVeh(repVeh(r)).forEach(v=>{const a=agg[v.plate]||(agg[v.plate]={spend:0,litres:0});a.spend+=v.totalAmount;a.litres+=v.totalLitres;}));
+    reports.forEach(({r})=>filterVeh(repVeh(r)).filter(v=>!repReadingsOnly(v)).forEach(v=>{const a=agg[v.plate]||(agg[v.plate]={spend:0,litres:0});a.spend+=v.totalAmount;a.litres+=v.totalLitres;}));
     const top=Object.entries(agg).sort((a,b)=>b[1].spend-a[1].spend).slice(0,5);
     const maxSpend=top.length?top[0][1].spend:0;
     const shades=['#0D2B4E','#14508A','#1971C2','#3E8FD4','#74C0FC'];
