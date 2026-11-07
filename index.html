@@ -1863,7 +1863,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
    cancels, so they look and sit exactly as before. Measured on every page at 360 / 390 / 600 / 768 / 900 (d13b_proof). */
 @media (max-width:900px) {
   .ps-pill, .band-month, .band-act, .view-btn, .pa-btn, .btn, .up-mbtn, .up-btn, .def-save, .vsf-save, .rep-tick, .ov-hi-btn, .up-row-main, .fx-btn, .nc-line, select, #rdFilters button, #rdList button { min-height:44px; }
-  .band-more, .mf-part-del, .vp-fills .fx-btn, .notif-action-btn, .cl-close, .account-close, .cl-more, .scan-retry, .fc-done .fc-chev, .login-pw-toggle { min-width:44px; min-height:44px; } /* F5a (B-12): + the bell panel, the ×s, Retry / Rotate, the Done ›, the password eye */
+  .band-more, .mf-part-del, .vp-fills .fx-btn, .notif-action-btn, .cl-close, .account-close, .cl-more, .scan-retry, .fc-done .fc-chev, .login-pw-toggle, .dh-del { min-width:44px; min-height:44px; } /* F5a (B-12): + the bell panel, the ×s, Retry / Rotate, the Done ›, the password eye; B-87: the driver history bin */
   .fc-more { min-height:44px; } /* a row ⋯: taller, its width kept (the licence row keeps the ⋯ beside the chip at 601) */
   input[type=text], input[type=number], input[type=date], input[type=email], input[type=password], input[type=search], input[type=tel], input:not([type]), textarea { min-height:44px; } /* D-13d: every form field 44 px tall (min-height: text stays centred) */
   .tb-search { height:44px; } .tb-search input { min-height:0; } /* D-13d: the top search box 44 px (was 38); its borderless input fills it (after the field rule, same weight) */
@@ -2369,7 +2369,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       </section>
       </div>
 
-      <!-- Tab consolidation: former History tab, now the History sub-tab -->
+      <!-- Tab consolidation: Recently deleted on the Reports page -->
       <div class="sub-panel" id="sec-history">
       <section class="fc-panel rep-hist history-section">
         <div class="fc-head"><span class="fc-title">Upload history</span></div>
@@ -3882,7 +3882,7 @@ function saveStorage(d){try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringi
 // ── FUEL REPORTS ↔ DATABASE (build #4b) ──────────────────────────────────────
 // fuel_reports is the source of truth: one row per tenant per period, soft
 // delete via deleted_at (app never issues DELETE — restore lives in the
-// History tab's Recently Deleted section since gap B phase 1).
+// Recently deleted on the Reports page since gap B phase 1).
 // localStorage (fleet_tracker_v2) is only a cache for fast paint
 // and offline viewing. DB writes happen at the mutation points — upload,
 // per-report delete, Clear Data — never on render.
@@ -5615,7 +5615,7 @@ function readTrojanSheet(rows){
     const first=(Array.isArray(rows?.[0])?rows[0]:[]).map(v=>String(v??'').trim().slice(0,40));
     while(first.length&&!first[first.length-1])first.pop();
     if(first.length===TROJAN_COLUMNS_8.length&&TROJAN_COLUMNS_8.every((h,i)=>first[i]===h))
-      return fail('this Trojan export has no odometer column. Export it again with odometers ticked, like the April–October file');
+      return fail('this Trojan export has no odometer column. Export it again with odometers ticked');
     // Compare with the closer layout (a Ref. / Sub Acc# column means the 13-column one).
     const W=first.includes('Ref.')||first.includes('Sub Acc#')?TROJAN_COLUMNS_13:TROJAN_COLUMNS;
     const i=W.findIndex((h,k)=>first[k]!==h);
@@ -8227,13 +8227,13 @@ function renderHistory(){
 }
 
 // Soft-deletes one period (UPDATE deleted_at — never a real DELETE). Gap B
-// phase 1: restorable from the History tab's Recently Deleted section.
+// phase 1: restorable from Recently deleted on the Reports page.
 async function deleteReport(i){
   if(!guardWrite())return;
   const r=state.reports[i];
   if(!r)return;
   const period=reportPeriod(r);
-  if(!confirm(`Delete the ${period} report for ${TENANT?.display_name||'your company'}?\n\nIt moves to Recently deleted (History tab) and can be restored from there.`))return;
+  if(!confirm(`Delete the ${monthLabel(period)} report for ${TENANT?.display_name||'your company'}?\n\nIt moves to Recently deleted on the Reports page and can be restored from there.`))return;
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&select=id,period`,{
       method:'PATCH',
@@ -8300,7 +8300,7 @@ async function renderRecentlyDeleted(){
         label:`${j.plate||'—'} · ${(MAINT_CATEGORIES[j.category]||MAINT_CATEGORIES.other).label}${j.total_cost?' · '+fmtRand(j.total_cost):''}`,
         sub:`${j.description?String(j.description).slice(0,60):''} · in ${fmtDayMonYear(j.date_in)}`})),
       ...reports.map(f=>({type:'fuel_reports',id:f.id,deleted_at:f.deleted_at,deleted_by_name:f.deleted_by_name,
-        label:`${f.period} fuel report`,sub:''}))
+        label:`${monthLabel(f.period)} fuel report`,sub:''}))
     ].sort((a,b)=>new Date(b.deleted_at)-new Date(a.deleted_at));
     renderRdList();
   }catch(err){
@@ -8346,7 +8346,7 @@ async function restoreDeleted(table,id){
   if(!guardWrite())return;
   if(!RD_TYPES[table])return;
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}&deleted_at=not.is.null&select=id`,{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}&deleted_at=not.is.null&select=${table==='fuel_reports'?'id,period':'id'}`,{
       method:'PATCH',
       headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'return=representation'},
       body:JSON.stringify({deleted_at:null})
@@ -8369,7 +8369,8 @@ async function restoreDeleted(table,id){
     if(table==='maintenance_jobs')await renderMaintTab();
     if(table==='fuel_reports'){
       state.reports=await fetchFuelReportsFromDb();
-      activeReportIndex=state.reports.length-1;
+      const restored=state.reports.findIndex(r=>reportPeriod(r)===rows[0].period); // B-72: show the month just restored
+      activeReportIndex=restored>=0?restored:state.reports.length-1;
       currentReport=null;
       renderDashboard();
     }
@@ -9094,7 +9095,7 @@ function backupTimestamp(){
 // prefix). Returns the stored object path, or throws so the caller can abort
 // the clear.
 async function uploadBackupToSupabase(json){
-  const filename=`${TENANT.id}/fleetdesk-backup-${backupTimestamp()}.json`;
+  const filename=`${TENANT.id}/fleetrix-backup-${backupTimestamp()}.json`;
   const res=await fetch(`${SUPABASE_URL}/storage/v1/object/${BACKUPS_BUCKET}/${filename}`,{
     method:'POST',
     headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','x-upsert':'false'},
@@ -9113,7 +9114,7 @@ async function clearAllData(){
   // Build #4b: typed confirmation, then a SOFT delete of every report in the
   // DB (deleted_at=now()) — restorable by support, never a real DELETE.
   const who=TENANT?.display_name||'your company';
-  const typed=prompt(`⚠️ This deletes ALL fuel reports for ${who} on every device. Type DELETE to confirm. Reports can be restored by support within 30 days.\n\n(A JSON backup is also downloaded to your computer and saved to your cloud backups first.)`);
+  const typed=prompt(`⚠️ This deletes ALL fuel reports for ${who} on every device. Type DELETE to confirm. Cleared months move to Recently deleted on the Reports page, where you can restore them.\n\n(A JSON backup is also downloaded to your computer and saved to your cloud backups first.)`);
   if(typed===null)return;
   if(typed.trim()!=='DELETE'){alert('Nothing was deleted — you must type DELETE (in capitals) to confirm.');return;}
   // Upload ids come fresh from the DB (the authoritative copy) — an
@@ -9132,7 +9133,7 @@ async function clearAllData(){
   // 1) Download the local backup first (existing behaviour)
   const a=document.createElement('a');
   a.href='data:application/json;charset=utf-8,'+encodeURIComponent(json);
-  a.download='fleetrix_backup_'+new Date().toISOString().slice(0,10)+'.json';
+  a.download=`fleetrix-backup-${backupTimestamp()}.json`; // B-68: one name, local time
   a.click();
   // 2) Upload the same JSON to Supabase — must succeed before we clear anything
   let cloudName;
@@ -9193,8 +9194,9 @@ async function clearAllData(){
   alert('✓ Data cleared.\n\nCloud backup saved as:\n'+cloudName.split('/').pop());
 }
 
-// List stored backups, newest first (filenames are timestamped so name-desc =
-// newest-first). Build #4b: backups live under the tenant's prefix; the
+// List stored backups, newest first by the time stamp in the name (B-68: old
+// fleetdesk-backup-… files sit among the fleetrix-backup-… ones, so not by the
+// name's first letters). Build #4b: backups live under the tenant's prefix; the
 // pre-multi-tenant root-level files remain visible to Phola only (the storage
 // policy has a matching grandfather clause), so Phola also lists the root.
 async function listSupabaseBackups(){
@@ -9215,7 +9217,8 @@ async function listSupabaseBackups(){
   if(TENANT.id===LEGACY_TENANT_ID){
     try{items.push(...await listPrefix(''));}catch{/* legacy root list is best-effort */}
   }
-  return items.sort((a,b)=>b.name.localeCompare(a.name));
+  const stamp=n=>(n.match(/\d{4}-\d{2}-\d{2}-\d{4}/)||[''])[0];
+  return items.sort((a,b)=>stamp(b.name).localeCompare(stamp(a.name))||b.name.localeCompare(a.name));
 }
 
 // Pull a single backup from Supabase and save it to the user's computer.
@@ -9237,7 +9240,7 @@ async function downloadBackupFromSupabase(objectPath){
   }
 }
 
-// Turn fleetdesk-backup-2026-06-13-1430.json into a friendly date/time.
+// Turn fleetrix-backup-2026-06-13-1430.json (or an older fleetdesk-backup-…) into a friendly date/time.
 function prettyBackupDate(name){
   const m=name.match(/(\d{4})-(\d{2})-(\d{2})-(\d{2})(\d{2})/);
   if(!m)return name;
@@ -10371,13 +10374,13 @@ async function correctReview(i,plan){
       // 7-6c: ONE rule for a moved fill — the reading must fit the target or be excluded (as Choose vehicle / the card's Move).
       const patch={plateChoice:stamp({how:'moved',from:v.plate,to})};
       if(plan.odo?.how==='excluded'){patch.odometerAsRead=Number(fill.odometer)||0;patch.odometer=0;patch.odoChoice={how:'excluded',by:by.by,at:by.at};}
-      else if(Number(fill.odometer)>0&&odometerFit(fill,vehicleOdoHistory(to)).state==='blocked')return`${Number(fill.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${to}. Exclude the reading first.`;
+      else if(Number(fill.odometer)>0&&odometerFit(fill,vehicleOdoHistory(to)).state==='blocked')return`${Number(fill.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${vehicleLabel(to)}. Exclude the reading first.`;
       relocateFill(rep,vi,i.k,to,patch); // 7-6b: shared with the vehicle card's Move
     }else if(plan.act==='choose'){
       const tv=(fleetVehicles||[]).find(x=>samePlate(x.plate,plan.plate));if(!tv)return'stale';
       const patch={plateChoice:stamp({how:'picked',to:tv.plate})};
       if(plan.odo?.how==='excluded'){patch.odometerAsRead=Number(fill.odometer)||0;patch.odometer=0;patch.odoChoice={how:'excluded',by:by.by,at:by.at};}
-      else if(Number(fill.odometer)>0&&odometerFit(fill,vehicleOdoHistory(tv.plate)).state==='blocked')return`${Number(fill.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${tv.plate}. Exclude the reading first.`;
+      else if(Number(fill.odometer)>0&&odometerFit(fill,vehicleOdoHistory(tv.plate)).state==='blocked')return`${Number(fill.odometer).toLocaleString('en-US')} km doesn't fit the other readings for ${vehicleLabel(tv.plate)}. Exclude the reading first.`;
       relocateFill(rep,vi,i.k,tv.plate,patch);
     }else if(plan.act==='new'){
       fill.plateChoice=stamp({how:'new vehicle'});
@@ -12956,7 +12959,7 @@ async function saveRenewal(plate,key){
   const cur=rec[item.expiryField]||null;
   const newIso=g('exp');
   if(!SCAN_DATE_RE.test(newIso)||isNaN(new Date(newIso+'T00:00:00'))){say('Enter the new expiry date.',true);return;}
-  if(cur&&newIso<=cur){say('The new expiry is not after the current one. Use Edit Details to correct a date instead.',true);return;}
+  if(cur&&newIso<=cur){say('The new expiry is not after the current one. Use Edit details to correct a date instead.',true);return;}
   const costRaw=g('cost');
   const cost=costRaw&&!isNaN(parseFloat(costRaw))?parseFloat(costRaw):null;
   const newNo=item.noField?g('no'):'';
@@ -14435,7 +14438,7 @@ async function submitMaintJob(){
   const notes=document.getElementById('mf-notes').value.trim();
 
   if(!description||!odoRaw||!dateIn){
-    errEl.textContent='Please fill in Description, Odometer and Date In.';
+    errEl.textContent='Please fill in description, odometer and date in.';
     errEl.classList.add('show');
     return;
   }
@@ -14543,7 +14546,7 @@ async function saveMaintParts(jobId,parts){
   }catch(err){console.error('[FleetDesk] Parts save error:',err);}
   document.getElementById('maintAddForm').dataset.savedJob=jobId;
   const errEl=document.getElementById('maintFormErr'),btn=document.getElementById('mfSaveBtn');
-  errEl.textContent='The job was saved, but its parts were not — add them again.';
+  errEl.textContent='The job was saved, but its parts were not. Press Save parts to try again.';
   errEl.classList.add('show');
   btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save parts';
   return false;
@@ -14898,7 +14901,7 @@ function renderDriverHistoryList(hasMore){
       <span style="font-weight:700;letter-spacing:0.5px;color:var(--accent);">${escapeHtml(r.plate||'—')}</span>
       <span style="font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;">${r.odometer?r.odometer.toLocaleString('en-US')+' km':'—'}</span>
       ${badge}${unverifiedBadge}
-      <button data-role="write" title="Delete reading" onclick="deleteReading(${escapeHtml(JSON.stringify(r.id))})" style="background:transparent;border:none;color:var(--red);cursor:pointer;padding:2px;display:inline-flex;flex-shrink:0;">${svgIcon('trash')}</button>
+      <button class="dh-del" data-role="write" title="Delete reading" onclick="deleteReading(${escapeHtml(JSON.stringify(r.id))})" style="background:transparent;border:none;color:var(--red);cursor:pointer;padding:2px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${svgIcon('trash')}</button>
     </div>`;
   }).join('');
   btn.style.display=hasMore?'block':'none';
@@ -14965,7 +14968,7 @@ function openDriverForm(mode){
       <div class="tf-field"><label>Licence expiry</label><input type="date" id="df-licence" value="${d.licence_expiry||''}"></div>
       <div class="tf-field"><label>PrDP expiry</label><input type="date" id="df-prdp" value="${d.prdp_expiry||''}"></div>`:''}
     </div>
-    ${editing?'':'<div style="font-size:11px;color:var(--text3);margin-bottom:14px;">A personal code (e.g. THA-4827) is made automatically when you save. Licence and PrDP expiry dates can be added afterwards via Edit.</div>'}
+    ${editing?'':'<div style="font-size:11px;color:var(--text3);margin-bottom:14px;">A personal code is made automatically when you save. Licence and PrDP expiry dates can be added afterwards via Edit.</div>'}
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
       <button class="def-save" data-role="write" id="dfSaveBtn" onclick="submitDriver()">${svgIcon('device-floppy')}${editing?'Save changes':'Save driver'}</button>
       <button class="btn btn-outline" style="font-size:12px;padding:7px 14px;" onclick="closeDriverForm()">Cancel</button>
@@ -15199,10 +15202,11 @@ let _repMade=null,_repMadeAll=false,_repMadeFailed=false;
 // The six fields of one record, from the choices the report was just made with (period = '__all__', the month's
 // 'MM.YYYY' key or the quarter value; period_label = the text shown in the Period picker)
 function repRecordOf(sections,periodVal,vehFilter){
-  const ps=document.getElementById('repPeriod'),q=repQuarter(periodVal);
-  return{report_type:reportType==='custom'?'custom':'full',vehicle:vehFilter,
-    period:periodVal==='__all__'?'__all__':q?q.value:reportPeriod(state.reports[+periodVal]),
-    period_label:ps&&ps.selectedIndex>=0?ps.options[ps.selectedIndex].text:'',
+  const ps=document.getElementById('repPeriod'),q=repQuarter(periodVal),period=periodVal==='__all__'?'__all__':q?q.value:reportPeriod(state.reports[+periodVal]);
+  // K9: the database takes 1–40 characters for vehicle and period_label; an empty label uses the period value
+  return{report_type:reportType==='custom'?'custom':'full',vehicle:String(vehFilter).slice(0,40),
+    period,
+    period_label:((ps&&ps.selectedIndex>=0?ps.options[ps.selectedIndex].text:'')||period).slice(0,40),
     sections:sections.slice(),include_detail:!!document.getElementById('repIncludeDetail')?.checked};
 }
 // D-11b (c): Create PDF only, owner / manager only. Never awaited: the report and the print box never wait for it;
@@ -15215,7 +15219,7 @@ function repRecord(make){
     method:'POST',
     headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=minimal'},
     body:JSON.stringify(rec)
-  }).then(res=>{if(!res.ok){console.warn('[FleetDesk] Report record not saved:',res.status);return;}repMadeLoad();})
+  }).then(res=>{if(!res.ok){markDenied(res.status);console.warn('[FleetDesk] Report record not saved:',res.status);return;}repMadeLoad();}) // K9: a 403 re-checks the role
     .catch(()=>console.warn('[FleetDesk] Report record not saved (no connection)'));
 }
 // ONE read, own company (RLS), newest first; on opening the tab and after a record is saved
@@ -15420,11 +15424,11 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     reports.forEach(({r})=>{
       const vs=filterVeh(repVeh(r)).filter(v=>!repReadingsOnly(v)); // Block A (B-66): no block for a vehicle with driver readings only
       if(vs.length===0)return;
-      html+=`<div class="rep-subhead">${escapeHtml(fmtTxDate(r.scheduleDate||'Report'))}</div>`; // D-13e (a): a plain date
+      html+=`<div class="rep-subhead">${escapeHtml(fmtPeriod(r.scheduleDate||'Report'))}</div>`; // B-91: a month as a month
       vs.forEach(v=>{
         const nFills=repFillCount(v); // Block A (B-66)
         html+=`<div class="rep-vehicle-block"><div class="rep-vehicle-name">${escapeHtml(vehicleLabel(v.plate))} — ${fmtRand(v.totalAmount)} · ${fmtLitres(v.totalLitres)} · ${nFills} fill${nFills===1?'':'s'}</div>`; // D-13e (b, e): vehicleLabel; a proper plural
-        html+=repTable(['Date','Merchant','Odometer','Litres','KM/L','Amount'],
+        html+=repTable(['Date','Merchant','Odometer','Litres','km/L','Amount'],
           v.transactions.map(tx=>[
             tx.date&&fmtTxDate(tx.date), tx.merchant, // D-13e (a): a plain date (an empty date stays empty)
             tx.odometer?tx.odometer.toLocaleString('en-US'):'—',
@@ -15442,9 +15446,9 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   if(sections.includes('odo')){
     const rows=[];
     reports.forEach(({r})=>filterVeh(repVeh(r)).filter(v=>!repReadingsOnly(v)).filter(v=>v.hasOdometerIssue).forEach(v=>{
-      v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([vehicleLabel(v.plate),fmtTxDate(r.scheduleDate),t.date&&fmtTxDate(t.date),t.odometer?t.odometer.toLocaleString('en-US'):'—',odoFlagText(t,vehicleFuelFlags(v.plate).get(fuelFillFlagKey(t)))])); // B7 (7-4b): + why
+      v.transactions.filter(t=>t.odometerFlag).forEach(t=>rows.push([vehicleLabel(v.plate),fmtPeriod(r.scheduleDate),t.date&&fmtTxDate(t.date),t.odometer?t.odometer.toLocaleString('en-US'):'—',odoFlagText(t,vehicleFuelFlags(v.plate).get(fuelFillFlagKey(t)))])); // B7 (7-4b): + why
     }));
-    body.push({title:'Odometer readings flagged',html:rows.length?'<div class="rep-nw2 rep-nw3">'+repTable(['Vehicle','Period','Date','Flagged Odometer','Why'],rows,[3])+'</div>':'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording; D-13e (a, b, c): plain dates, vehicleLabel, sentence case
+    body.push({title:'Odometer readings flagged',html:rows.length?'<div class="rep-nw2 rep-nw3">'+repTable(['Vehicle','Period','Date','Flagged odometer','Why'],rows,[3])+'</div>':'<p class="rep-empty">No flagged odometer readings. ✓</p>'}); // B7 (7-4b) wording; D-13e (a, b, c): plain dates, vehicleLabel, sentence case
   }
 
   // ── High spend vehicles: top-5 total-spend bar chart (spend + litres per bar) ──
@@ -15518,7 +15522,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       j.total_cost!=null?fmtRand(j.total_cost):'—',
       j.date_out?'Done':'In workshop'
     ]);
-    body.push({title:'Maintenance history',html:'<div class="rep-nw2">'+repTable(['Vehicle','Date In','Category','Component','Description','Total','Status'],rows,[5])+'</div>'}); // D-14 (G5 a)
+    body.push({title:'Maintenance history',html:'<div class="rep-nw2">'+repTable(['Vehicle','Date in','Category','Component','Description','Total','Status'],rows,[5])+'</div>'}); // D-14 (G5 a)
   }
 
   // ── Red flags only ──
@@ -15540,7 +15544,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   const now=new Date();
   const dateStr=fmtDDMMYYYY(now)+' '+fmtTimeHM(now);
   const madeStr=fmtDayMonYear(now)+' '+fmtTimeHM(now); // D-13e (a, d): the reader's "Made on" date in plain words (dateStr stays the document title = the saved PDF's file name)
-  const scopeLine=(vehFilter==='__all__'?'All vehicles':escapeHtml(vehicleLabel(vehFilter)))+' · '+(periodVal==='__all__'?'All periods':repQuarter(periodVal)?escapeHtml(repQuarter(periodVal).label):escapeHtml(fmtTxDate(state.reports[+periodVal].scheduleDate||'Selected period'))); // D-11a (b, Greg's go): a quarter's name; D-13e (a, b, c): plain date, vehicleLabel, sentence case
+  const scopeLine=(vehFilter==='__all__'?'All vehicles':escapeHtml(vehicleLabel(vehFilter)))+' · '+(periodVal==='__all__'?'All periods':repQuarter(periodVal)?escapeHtml(repQuarter(periodVal).label):escapeHtml(fmtPeriod(state.reports[+periodVal].scheduleDate||'Selected period'))); // D-11a (b, Greg's go): a quarter's name; D-13e (a, b, c): plain date, vehicleLabel, sentence case
 
   const reportTitle=reportType==='full'?(vehFilter!=='__all__'?'Vehicle report':'Full fleet report'):'Custom report';
 
@@ -15643,7 +15647,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   @media print{ .rep-toolbar{display:none !important;} }
 </style></head>
 <body>
-  <div class="rep-toolbar"><button class="rep-print-btn" onclick="window.print()">🖨 Print / Save as PDF</button></div>
+  <div class="rep-toolbar"><button class="rep-print-btn" onclick="window.print()"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:1em;height:1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-0.125em;margin-right:6px;"><path d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2" /><path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4" /><path d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4" /></svg>Print / Save as PDF</button></div>
   <div class="rep-header">
     <div class="rep-header-left">
       <div class="rep-title-main">${escapeHtml(TENANT?.display_name||'Fleetrix')}</div>
@@ -15880,7 +15884,7 @@ initApp();
 
 <!-- ODOMETER PHOTO FULL-SCREEN VIEWER -->
 <div id="odoPhotoOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.92);z-index:10002;align-items:center;justify-content:center;padding:24px;" onclick="event.stopPropagation();closeOdoPhotoOverlay();">
-  <button onclick="event.stopPropagation();closeOdoPhotoOverlay();" style="position:absolute;top:16px;right:16px;background:rgba(255,255,255,0.15);border:none;border-radius:8px;color:white;font-size:24px;width:40px;height:40px;cursor:pointer;line-height:1;">×</button>
+  <button onclick="event.stopPropagation();closeOdoPhotoOverlay();" style="position:absolute;top:16px;right:16px;background:rgba(255,255,255,0.15);border:none;border-radius:8px;color:white;font-size:24px;width:44px;height:44px;cursor:pointer;line-height:1;">×</button>
   <div id="odoPhotoOverlayMsg" style="color:rgba(255,255,255,0.85);font-size:14px;font-weight:700;">Loading photo…</div>
   <img id="odoPhotoOverlayImg" src="" alt="Odometer photo" style="display:none;max-width:100%;max-height:100%;border-radius:8px;image-orientation:from-image;object-fit:contain;">
 </div>
@@ -16019,12 +16023,12 @@ async function updateSubmissionStatus(id,status){
 
 // Gap B phase 1: admin soft-delete of a reading. The row keeps living in the
 // DB (deleted_at set; deleted_by + deleted_by_name stamped by the DB); every reading query filters it out and
-// the History tab's Recently deleted section can restore it.
+// Recently deleted on the Reports page can restore it.
 async function deleteReading(id){
   if(!guardWrite())return;
   const rec=notifData.find(n=>n.id===id)||pendingData.find(n=>n.id===id)||approvedData.find(n=>n.id===id)||_dhRows.find(r=>r.id===id)||null;
   const label=rec?`${rec.plate?vehicleLabel(rec.plate):'—'}, ${rec.odometer?Number(rec.odometer).toLocaleString('en-US')+' km':'—'}`:'this reading';
-  if(!confirm(`Delete this odometer reading (${label})?\n\nIt moves to Recently deleted (History tab) and can be restored from there.`))return;
+  if(!confirm(`Delete this odometer reading (${label})?\n\nIt moves to Recently deleted on the Reports page and can be restored from there.`))return;
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?id=eq.${id}&deleted_at=is.null&select=id`,{
       method:'PATCH',
