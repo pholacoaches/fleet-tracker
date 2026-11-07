@@ -277,7 +277,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
       <div class="confirm-plate" id="confirmPlate">—</div>
       <div class="confirm-q">Is this the vehicle you are driving?</div>
       <div class="confirm-btns">
-        <button class="big-btn green" onclick="confirmVehicle()">✅ Yes</button>
+        <button class="big-btn green" onclick="confirmVehicle()"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg> Yes</button>
         <button class="big-btn outline" onclick="showScreen('plateScreen')"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-arrow-back-up"/></svg> No — choose again</button>
       </div>
     </div>
@@ -327,10 +327,10 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
     </div>
 
     <div class="photo-required-banner" id="photoRequiredBanner">
-      <div style="font-size:20px;">📷</div>
+      <div style="font-size:20px;color:var(--red);line-height:0;"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-camera"/></svg></div>
       <div class="prb-text">A photo of the odometer is required before you can submit.</div>
     </div>
-    <button class="big-btn green" id="submitBtn" disabled>✅ Submit odometer reading</button>
+    <button class="big-btn green" id="submitBtn" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-check"/></svg> Submit odometer reading</button>
 
     <div style="font-size:11px;color:var(--text3);text-align:center;padding-bottom:24px;">
       Submission is recorded with date, time, your name and the vehicle plate automatically.
@@ -634,7 +634,7 @@ async function readOdometerWithAI(base64){
     aiDetectedOdometer=aiOdo;
     status.className='ai-status success';
     iconText(status,'check','Photo read — now type the reading yourself below');
-    result.textContent=`Photo shows: ${aiOdo.toLocaleString('en-ZA')} km`;
+    result.textContent=`Photo shows: ${aiOdo.toLocaleString('en-US')} km`;
     result.classList.add('show');
     document.getElementById('submitBtn').disabled=false;
     checkAiMismatch();
@@ -677,7 +677,7 @@ function checkAiMismatch(){
   const el=document.getElementById('odoMismatch');
   const typed=parseInt(document.getElementById('odoInput').value);
   if(aiDetectedOdometer!==null&&typed&&typed!==aiDetectedOdometer){
-    iconText(el,'camera',`Photo shows ${aiDetectedOdometer.toLocaleString('en-ZA')} — please double-check`);
+    iconText(el,'camera',`Photo shows ${aiDetectedOdometer.toLocaleString('en-US')} — please double-check`);
     el.style.display='block';
   }else{
     el.style.display='none';
@@ -719,7 +719,7 @@ async function submitReading(){
         ||'Something went wrong. Please try again or contact the office.';
       showDriverError(msg);
       btn.disabled=false;
-      btn.innerHTML='✅ Submit odometer reading';
+      btn.innerHTML=svgIcon('check')+' Submit odometer reading';
       return;
     }
     // Pilot fix 3: drop the photo references as soon as the reading is
@@ -728,13 +728,13 @@ async function submitReading(){
     // delete the photo belonging to the reading just submitted.
     photoBase64='';photoToken='';
     document.getElementById('thanksTitle').textContent=`Thank you ${driver.first_name}, reading received`;
-    document.getElementById('successOdo').textContent=odo.toLocaleString('en-ZA')+' km';
+    document.getElementById('successOdo').textContent=odo.toLocaleString('en-US')+' km';
     showScreen('thanksScreen');
   }catch(err){
     console.error('[FleetDesk] submit failed:',err);
     showDriverError('Something went wrong. Please try again or contact the office.');
     btn.disabled=false;
-    btn.innerHTML='✅ Submit odometer reading';
+    btn.innerHTML=svgIcon('check')+' Submit odometer reading';
   }
 }
 
@@ -746,7 +746,7 @@ function showDriverError(msg){
   banner.style.cssText='background:var(--red-light);border:1.5px solid var(--red-border);border-radius:var(--radius-sm);padding:6px 6px 6px 16px;font-family:var(--font);'; // D-14: the new look (tokens)
   banner.innerHTML=`
     <div style="display:flex;align-items:center;gap:10px;">
-      <div style="font-size:20px;">⚠️</div>
+      <div style="font-size:20px;color:var(--red);line-height:0;">${svgIcon('alert-triangle')}</div>
       <div style="font-size:14px;color:var(--red);font-weight:700;flex:1;line-height:1.5;">${escapeHtml(msg)}</div>
       <button onclick="document.getElementById('driverErrBanner').remove()" aria-label="Close" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--red);min-width:44px;min-height:44px;border-radius:var(--radius-sm);">×</button>
     </div>`;
@@ -769,8 +769,9 @@ function resetFormFields(){
   document.getElementById('photoRequiredBanner').style.display='flex';
   const btn=document.getElementById('submitBtn');
   btn.disabled=true;
-  btn.innerHTML='✅ Submit odometer reading';
+  btn.innerHTML=svgIcon('check')+' Submit odometer reading';
   photoBase64='';photoToken='';aiDetectedOdometer=null;
+  photoReadSeq++; // BC §7 item 2: an answer that arrives after "start another reading" changes nothing
 }
 
 function startAnother(){
