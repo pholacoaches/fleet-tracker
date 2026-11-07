@@ -2736,8 +2736,30 @@ async function keepSessionAlive(){
   try{
     const s=await sharedSessionStatus();
     if(s==='dead'||s==='none'){logout('local',true);return;}
-    if(s==='fresh'&&await profileGone()&&await restRowsEmpty('tenants?select=id'))kickRemoved();
+    if(s==='fresh')await keepAliveProfile();
   }finally{_keepAliveRunning=false;}
+}
+// B-83: one read of this person's own profile each round. A clear "200 with 0 rows" takes the removal path. One row
+// with a known role updates the role and name, so a change shows without a reload (and a failed first read heals).
+// Anything else changes nothing: a failed role read never downgrades anyone.
+async function keepAliveProfile(){
+  const uid=getAuthUserId();
+  if(!uid)return;
+  let rows;
+  try{
+    const res=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/profiles?select=id,role,full_name&id=eq.${encodeURIComponent(uid)}`,{
+      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()}
+    });
+    if(!res.ok)return;
+    rows=await res.json();
+  }catch{return;}
+  if(!Array.isArray(rows))return;
+  if(rows.length===0){if(await restRowsEmpty('tenants?select=id'))kickRemoved();return;}
+  if(rows.length!==1||!PROFILE_ROLES.includes(rows[0].role))return;
+  const role=rows[0].role,full_name=typeof rows[0].full_name==='string'?rows[0].full_name.trim():'';
+  if(PROFILE.loaded&&PROFILE.role===role&&PROFILE.full_name===full_name)return;
+  PROFILE={role,full_name,loaded:true};
+  applyRoleUI();
 }
 function startSessionKeepAlive(){
   if(_keepAliveId)return;
@@ -2869,6 +2891,7 @@ async function logout(scope='local',sessionDead=false){
   clearDeadSession();
   // Full reload wipes all in-memory state — timers, poll intervals, per-tenant
   // globals — that an in-page showLogin() would leave running.
+  try{document.getElementById('uploadPreview')?.__close?.();}catch{} // B-85: close an open check so its "Leave site?" listener is gone before the reload
   window.location.reload();
 }
 
@@ -2905,9 +2928,9 @@ async function login(){
       headers:{'Content-Type':'application/json','apikey':SUPABASE_KEY},
       body:JSON.stringify({email,password})
     });
-    const data=await response.json();
-    if(!response.ok||!data.access_token){
-      errEl.textContent='Incorrect email or password.';
+    const data=await response.json().catch(()=>null);
+    if(!response.ok||!data?.access_token){
+      errEl.textContent=response.status===429?'Too many tries — wait a minute, then try again.':response.status>=500?'Could not sign in right now. Please try again in a minute.':'Incorrect email or password.'; // B-84
       btn.disabled=false;
       btn.textContent='Log in';
       return;
