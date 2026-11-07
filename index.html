@@ -2449,7 +2449,7 @@ async function initTenant(){
       const rows=await res.json();
       if(rows.length===1){
         TENANT=rows[0];
-        localStorage.setItem(TENANT_CACHE_KEY,JSON.stringify(TENANT));
+        lsSetSafe(TENANT_CACHE_KEY,JSON.stringify(TENANT)); // B-94: a full device must not stop applyBranding
         applyBranding();
       }else if(Array.isArray(rows)&&rows.length===0&&await profileGone()){
         // Job 1 block 3: "OK, no company" used to fall back to the cached
@@ -2613,7 +2613,7 @@ function migrateLegacyLocalData(){
   LEGACY_LOCAL_KEYS.forEach(k=>{
     const bare=localStorage.getItem(k);
     if(bare===null)return;
-    if(localStorage.getItem(k+':'+TENANT.id)===null)localStorage.setItem(k+':'+TENANT.id,bare);
+    if(localStorage.getItem(k+':'+TENANT.id)===null&&!lsSetSafe(k+':'+TENANT.id,bare))return; // B-94: the copy failed, so the old key stays for the next load
     localStorage.removeItem(k);
   });
 }
@@ -2826,7 +2826,7 @@ async function showDashboard(){
   if(tenantState==='removed'){kickRemoved();return;}
   if(tenantState!=='ok'){
     showLogin();
-    document.getElementById('loginErr').textContent='Could not load your company profile. Please check your connection and try again.';
+    document.getElementById('loginErr').textContent='Couldn\'t load your company. Check your connection and try again.';
     return;
   }
   startSessionKeepAlive();
@@ -2860,6 +2860,7 @@ function showLogin(){
   document.getElementById('loginEmail').value='';
   document.getElementById('loginPassword').value='';
   document.getElementById('loginErr').textContent='';
+  const b=document.getElementById('loginBtn');if(b){b.disabled=false;b.textContent='Log in';} // B-93: the button always comes back
 }
 
 // Audit fix #3 item 4: scope 'local' (default, the Log out button) revokes
@@ -3878,6 +3879,8 @@ function loadStorage(){try{return JSON.parse(localStorage.getItem(nsKey(STORAGE_
 let _deviceCopyWarned=false;
 // F5b: a full device must not stop the draw: the cloud holds the data, this is only the fast-paint copy.
 function saveStorage(d){try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
+// B-94: as saveStorage, for the one-time flags and the small copies; true = written. A missing flag only means the migration runs again next load as a no-op.
+function lsSetSafe(k,v){try{localStorage.setItem(k,v);return true;}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}return false;}}
 
 // ── FUEL REPORTS ↔ DATABASE (build #4b) ──────────────────────────────────────
 // fuel_reports is the source of truth: one row per tenant per period, soft
@@ -3992,7 +3995,7 @@ async function migrateLocalFuelReportsOnce(){
     }
     dlog('[FleetDesk] Local fuel reports migrated to the database');
   }
-  localStorage.setItem(nsKey(FUEL_MIGRATED_KEY),new Date().toISOString());
+  lsSetSafe(nsKey(FUEL_MIGRATED_KEY),new Date().toISOString());
 }
 
 // DB → state: live rows only, ordered chronologically by period (MM.YYYY).
@@ -4145,7 +4148,7 @@ async function migrateLocalServiceOnce(){
     }
     dlog('[FleetDesk] Local service settings migrated to the database');
   }
-  localStorage.setItem(nsKey(SERVICE_MIGRATED_KEY),new Date().toISOString());
+  lsSetSafe(nsKey(SERVICE_MIGRATED_KEY),new Date().toISOString());
 }
 
 async function fetchVehicleServiceFromDb(){
@@ -4269,7 +4272,7 @@ async function migrateLocalUploadIdsOnce(){
     if(!res.ok)throw new Error('HTTP '+res.status);
     dlog('[FleetDesk] Local upload ids migrated to the database');
   }
-  localStorage.setItem(nsKey(UPLOAD_IDS_MIGRATED_KEY),new Date().toISOString());
+  lsSetSafe(nsKey(UPLOAD_IDS_MIGRATED_KEY),new Date().toISOString());
 }
 
 // Authoritative read: migrate-once, then fetch the tenant's ids for one source
@@ -5675,7 +5678,7 @@ function readTrojanSheet(rows){
     const refDisagrees=hasRefCol&&refText!==descRef;
     const q=cents(qty),p=parseFloat(txt(price).replace(/,/g,''));
     if(isNaN(q)||!q||!isFinite(p)||!/^-?[\d,]+\.\d+$/.test(price))return fail('a Qty or Price not understood',row);
-    if(Math.abs(q*p/100+v/100)>0.5)return fail('a Value does not match Qty x Price',row);
+    if(Math.abs(q*p/100+v/100)>0.5)return fail('an amount that doesn\'t equal litres × price',row);
     const om=odo.match(/^([\d,]+)(?:\.\d+)? Km$/);
     if(!om)return fail('an odometer not understood',row);
     // "INCORRECTLY DUPLICATED (IN<n>)": Trojan's reversal of invoice <n>, entered twice.
@@ -6004,7 +6007,7 @@ async function showFreightPreview(file,wb,sheetName){
       return;
     }
     dlog(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
-    function parseOdo(v){const t=String(v).replace(/[\s,]/g,'');return typeof v==='number'?Math.round(v)||0:/^\d+(\.\d+)?$/.test(t)?Math.round(parseFloat(t)):parseInt(String(v).replace(/[^0-9]/g,''))||0;}
+    function parseOdo(v){if(typeof v==='number')return v>0?Math.round(v):0;const s=String(v);if(/[-−]/.test(s))return 0;const t=s.replace(/[^0-9.]/g,'');const n=Math.round(parseFloat(t.split('.').length>2?t.replace(/\./g,''):t));return n>0?n:0;} // B-100 + Greg 7 Nov: a negative cell reads 0; two or more dots = thousands marks
     const data=read.data;
     if(data.length===0&&!read.noPlateRows.length&&read.notes.length){
       hideLoading();
@@ -9293,7 +9296,7 @@ function exportCSV(){
     if(!x.fill){rows.push([x.plateAsRead||'',x.fee.date,'Admin fee','','',x.fee.amount,'','','No','No',x.plateAsRead||'','No — '+(NC_REASON[x.reason]||x.reason)]);return;} // Block A (B-77): an admin fee has no fill: its own row
     const f=x.fill;const pl=f.plateRead||f.plateAsRead||'';
     rows.push([pl,f.date,f.merchant||'',f.odometer||'',f.litres,f.amount,'','',f.isCompetitor?'Yes':'No','No',f.plateAsRead||pl,'No — '+(NC_REASON[x.reason]||x.reason)]);});
-  downloadCsv(`fleet_fuel_${currentReport.scheduleDate||'export'}.csv`,rows);
+  downloadCsv(currentReport.virtual?`fleet_driver_readings_${backupTimestamp().slice(0,10)}.csv`:`fleet_fuel_${currentReport.scheduleDate||'export'}.csv`,rows); // B-102
 }
 // B7 (7-4a): every CSV download goes through here. The UTF-8 BOM in front
 // makes Excel read the file as UTF-8, so "—" and "·" show correctly (without
@@ -11824,10 +11827,10 @@ async function migrateLocalDiscData(){
   const rows=Object.entries(old)
     .filter(([,d])=>d&&(d.expiryDate||d.licenceNo||d.makeModel))
     .map(([plate,d])=>({plate,make_model:d.makeModel||null,licence_disc_expiry:toIso(d.expiryDate),licence_disc_no:d.licenceNo||null}));
-  if(rows.length===0){localStorage.setItem(nsKey(DISC_MIGRATED_KEY),new Date().toISOString());return;}
+  if(rows.length===0){lsSetSafe(nsKey(DISC_MIGRATED_KEY),new Date().toISOString());return;}
   if(await upsertCompliance(rows)){
     rows.forEach(r=>complianceData[r.plate]=r);
-    localStorage.setItem(nsKey(DISC_MIGRATED_KEY),new Date().toISOString());
+    lsSetSafe(nsKey(DISC_MIGRATED_KEY),new Date().toISOString());
     dlog('[FleetDesk] Migrated',rows.length,'disc record(s) from localStorage to Supabase');
   }
 }
@@ -14898,7 +14901,7 @@ function renderDriverHistoryList(hasMore){
       :'';
     return`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;">
       <span style="color:var(--text3);white-space:nowrap;">${fmtDayMonYear(r.created_at)} ${fmtTimeHM(r.created_at)}</span>
-      <span style="font-weight:700;letter-spacing:0.5px;color:var(--accent);">${escapeHtml(r.plate||'—')}</span>
+      <span style="font-weight:700;letter-spacing:0.5px;color:var(--accent);">${r.plate?escapeHtml(vehicleLabel(r.plate)):'—'}</span>
       <span style="font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;">${r.odometer?r.odometer.toLocaleString('en-US')+' km':'—'}</span>
       ${badge}${unverifiedBadge}
       <button class="dh-del" data-role="write" title="Delete reading" onclick="deleteReading(${escapeHtml(JSON.stringify(r.id))})" style="background:transparent;border:none;color:var(--red);cursor:pointer;padding:2px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${svgIcon('trash')}</button>
@@ -15853,7 +15856,7 @@ initApp();
 <div id="driverHistoryModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.72);z-index:10000;align-items:center;justify-content:center;padding:20px;" onclick="closeDriverHistory()">
   <div style="background:#fff;border-radius:16px;max-width:520px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,0.45);overflow:hidden;animation:fadeUp 0.25s ease both;" onclick="event.stopPropagation()">
     <div style="background:var(--accent);padding:18px 22px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
-      <div id="dhTitle" style="font-size:15px;font-weight:700;color:white;letter-spacing:0.3px;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-book"/></svg>Submission History</div>
+      <div id="dhTitle" style="font-size:15px;font-weight:700;color:white;letter-spacing:0.3px;"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-book"/></svg>Submission history</div>
       <button onclick="closeDriverHistory()" style="background:rgba(255,255,255,0.2);border:none;border-radius:6px;color:white;font-size:18px;width:44px;height:44px;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;">×</button>
     </div>
     <div id="dhList" style="overflow-y:auto;padding:10px 22px;"></div>
@@ -15961,11 +15964,6 @@ function showNotifPopup(rows){
     document.getElementById('popupBatchList').innerHTML=plateList+mismatchWarn+unverifiedWarn+noPhotoWarn+historyWarn;
   }
   modal.style.display='flex';
-}
-
-// Keep showSubmissionPopup for approve/flag flows that open it directly
-function showSubmissionPopup(rec){
-  showNotifPopup([rec]);
 }
 
 function closeSubmissionModal(){
