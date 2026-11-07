@@ -1035,7 +1035,8 @@ async function handleDriverPhoto(request, env, cors) {
   // Retake: replace, don't accumulate. Only a token for the SAME code counts.
   if (body.prev_token) {
     const prev = await readPhotoToken(env, body.prev_token);
-    if (prev && prev.c === pre.code && typeof prev.p === 'string') await storageDelete(env, prev.p);
+    if (prev && prev.c === pre.code && typeof prev.p === 'string'
+        && await photoFreeToDelete(env, pre.driver.tenant_id, `${ODO_PHOTO_BUCKET}/${prev.p}`)) await storageDelete(env, prev.p);
   }
 
   // B-82: a random file name — no driver code, no time. Storage policies key only
@@ -1120,6 +1121,29 @@ async function photoAlreadyUsed(env, tenantId, photoPath) {
     }
     const rows = await res.json();
     return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    reportMessage('photo check error', 'warning', { upstream: 'supabase' });
+    return false;
+  }
+}
+
+// B-95: may a retake delete this photo? True ONLY on a clean 200 with an empty list.
+// Any failure, a non-list or any row (deleted or not) returns false: the photo stays.
+// A photo no reading holds is then an orphan, which the retention run removes after
+// RETENTION_ORPHAN_DAYS. photoAlreadyUsed answers false on failure, right for the
+// submit path, wrong here.
+async function photoFreeToDelete(env, tenantId, photoPath) {
+  try {
+    const url = `${env.SUPABASE_URL}/rest/v1/odometer_readings?photo_path=eq.${encodeURIComponent(photoPath)}&tenant_id=eq.${encodeURIComponent(tenantId)}&select=id&limit=1`;
+    const res = await fetch(url, {
+      headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` },
+    });
+    if (res.status !== 200) {
+      reportMessage(`photo check failed ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
+      return false;
+    }
+    const rows = await res.json();
+    return Array.isArray(rows) && rows.length === 0;
   } catch {
     reportMessage('photo check error', 'warning', { upstream: 'supabase' });
     return false;
