@@ -669,7 +669,7 @@ async function verifyDriverCode(env, code) {
       body: JSON.stringify({ p_code: code }),
     });
     if (!res.ok) {
-      if (res.status >= 500) {
+      if (res.status >= 500 || res.status === 429 || res.status === 408) { // B-65: throttled or timed out = could not ask
         reportMessage(`supabase rpc ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
         return DRIVER_LOOKUP_BUSY; // F4 (B-18): could not ask — not "not found"
       }
@@ -1038,7 +1038,9 @@ async function handleDriverPhoto(request, env, cors) {
     if (prev && prev.c === pre.code && typeof prev.p === 'string') await storageDelete(env, prev.p);
   }
 
-  const path = `${pre.driver.tenant_id}/${pre.code}_${Date.now()}.jpg`;
+  // B-82: a random file name — no driver code, no time. Storage policies key only
+  // on the first folder (the company id). Older photos keep their old names.
+  const path = `${pre.driver.tenant_id}/${crypto.randomUUID()}.jpg`;
   if (!(await storageUpload(env, path, bytes))) return jsonError(cors, 502, 'api_error', 'Photo upload failed. Please try again.');
 
   const { status, ok, text } = await fetchAnthropic(env, {
@@ -1104,6 +1106,26 @@ async function computeHistoryFlag(env, tenantId, plate, odometer) {
   }
 }
 
+// B-79: is this photo already on a reading (deleted or not)? Any failure returns
+// false and the insert goes ahead — a broken check must never block a driver.
+async function photoAlreadyUsed(env, tenantId, photoPath) {
+  try {
+    const url = `${env.SUPABASE_URL}/rest/v1/odometer_readings?photo_path=eq.${encodeURIComponent(photoPath)}&tenant_id=eq.${encodeURIComponent(tenantId)}&select=id&limit=1`;
+    const res = await fetch(url, {
+      headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` },
+    });
+    if (!res.ok) {
+      reportMessage(`photo check failed ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
+      return false;
+    }
+    const rows = await res.json();
+    return Array.isArray(rows) && rows.length > 0;
+  } catch {
+    reportMessage('photo check error', 'warning', { upstream: 'supabase' });
+    return false;
+  }
+}
+
 // ── Route: POST /driver/submit ───────────────────────────────────────────────
 // Writes the reading. Everything the row claims is server-derived: driver_name
 // and tenant from the RPC, photo path + ai_odometer from the verified token,
@@ -1141,6 +1163,12 @@ async function handleDriverSubmit(request, env, cors) {
     return jsonError(cors, 400, 'invalid_request_error', 'Vehicle not recognised — please pick it from the list again.');
   }
   const notes = typeof body.notes === 'string' && body.notes.trim() ? body.notes.trim().slice(0, NOTES_MAX) : null;
+
+  // B-79: one reading per photo. A repeat answers like a success, so a driver
+  // whose first reply was lost sees the normal screen; the first reading stands.
+  if (token && await photoAlreadyUsed(env, pre.driver.tenant_id, `${ODO_PHOTO_BUCKET}/${token.p}`)) {
+    return jsonOk(cors, { ok: true });
+  }
 
   const aiOdo = token && Number.isInteger(token.a) ? token.a : null;
   const photoVerified = aiOdo !== null && Math.abs(odometer - aiOdo) <= AI_MATCH_TOLERANCE_KM;
@@ -1922,15 +1950,23 @@ const handler = {
     try {
       if (path === '/ai/dashboard') return await handleDashboard(request, env, cors);
       if (path === '/ai/compliance') return await handleCompliance(request, env, cors);
-      if (path === '/driver/init') return await handleDriverInit(request, env, cors);
-      if (path === '/driver/photo') return await handleDriverPhoto(request, env, cors);
-      return await handleDriverSubmit(request, env, cors);
     } catch (err) {
       // Never echo internals to the client. Sentry gets the error class and
       // message (scrubbed in beforeSend) plus the route/upstream tags.
       console.error('fleet-proxy error:', err && err.message);
       Sentry.captureException(err);
       return jsonError(cors, 502, 'api_error', 'The AI service could not be reached. Please try again.');
+    }
+
+    // B-80: the driver routes have their own catch and their own words.
+    try {
+      if (path === '/driver/init') return await handleDriverInit(request, env, cors);
+      if (path === '/driver/photo') return await handleDriverPhoto(request, env, cors);
+      return await handleDriverSubmit(request, env, cors);
+    } catch (err) {
+      console.error('fleet-proxy error:', err && err.message);
+      Sentry.captureException(err);
+      return jsonError(cors, 502, 'api_error', 'Could not save the reading. Please try again.');
     }
   },
 

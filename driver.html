@@ -174,7 +174,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 
 .notes-input {
   width: 100%; min-height: 44px; padding: 12px 14px; border: 2px solid var(--border);
-  border-radius: var(--radius-sm); font-family: var(--font); font-size: 14px;
+  border-radius: var(--radius-sm); font-family: var(--font); font-size: 16px;
   color: var(--text); outline: none; resize: none; height: 80px;
   transition: border-color 0.15s;
 }
@@ -368,6 +368,7 @@ let currentPlate='';
 let currentFleetNo='';    // fleet/bus number of the picked vehicle ('' when not set)
 let photoBase64='';       // compressed JPEG dataURL (preview + AI retry)
 let photoToken='';        // P1: Worker-issued HMAC token binding the stored photo + its AI read
+let photoReadSeq=0;       // B-64: the newest photo read alone owns the screen and photoToken
 let aiDetectedOdometer=null;
 
 function showScreen(id){
@@ -578,6 +579,7 @@ async function handlePhoto(event){
 }
 
 async function readOdometerWithAI(base64){
+  const readNo=++photoReadSeq; // B-64: a newer read started since → this answer is ignored completely
   const status=document.getElementById('aiStatus');
   const result=document.getElementById('aiResult');
   status.className='ai-status reading';
@@ -612,8 +614,10 @@ async function readOdometerWithAI(base64){
       headers:{'Content-Type':'application/json','X-Driver-Code':driver.personal_code},
       body:JSON.stringify({image:base64,...(photoToken?{prev_token:photoToken}:{})})
     });
+    if(readNo!==photoReadSeq)return;
     if(response.ok){
       const data=await response.json();
+      if(readNo!==photoReadSeq)return;
       if(data&&typeof data.photo_token==='string')photoToken=data.photo_token;
       if(data&&data.outcome==='ok'&&Number.isInteger(data.odometer)){outcome='ok';aiOdo=data.odometer;}
       else if(data&&(data.outcome==='unreadable'||data.outcome==='limited'))outcome=data.outcome;
@@ -623,6 +627,7 @@ async function readOdometerWithAI(base64){
       outcome='limited';
     }
   }catch(err){
+    if(readNo!==photoReadSeq)return;
     console.error('[FleetDesk] AI odometer read failed:',err);
   }
   if(outcome==='ok'){

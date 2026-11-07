@@ -10994,7 +10994,7 @@ async function getSignedPhotoUrl(photoPath){
   });
   if(!res.ok){
     // Status only: the object path (and Storage's error text, which can echo
-    // it) may contain the driver's personal code — photo names are <CODE>_<ts>.jpg
+    // it) may contain the driver's personal code — old photo names may hold a code, new ones are random (B-82)
     console.warn('[FleetDesk] Photo sign failed:',res.status);
     throw new Error('Signed URL request failed: '+res.status);
   }

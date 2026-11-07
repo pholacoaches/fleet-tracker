@@ -183,6 +183,8 @@
   //   • Worker /ai/dashboard + /ai/compliance 403 — the role refusal (job 2):
   //     a Viewer, or a stale role in an old tab; the page shows the reason and
   //     re-checks the role.
+  //   • Worker /driver/* 503 — the "busy" answer: the Worker already reports
+  //     the outage itself, so it is not reported once more per driver (B-81).
   // Everything else — including Supabase Auth 429s, RLS 403s and driver-code
   // refusals — is still reported.
   var EXPECTED_AUTH_CODES={
@@ -191,6 +193,7 @@
   };
   function isExpectedWorkerFail(path,status){
     if(status===429)return true;
+    if(status===503&&path.indexOf('/driver/')===0)return true;
     if(status===403&&(path==='/ai/dashboard'||path==='/ai/compliance'))return true;
     return path==='/users/invite'&&(status===400||status===409);
   }
