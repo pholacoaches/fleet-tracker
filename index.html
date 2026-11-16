@@ -154,10 +154,11 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 .tb-am-item .icon { width:15px; height:15px; color:var(--text2); }
 /* Photo band: company small · page title + period · quiet line · controls right */
 .band { position:relative; min-height:290px; flex-shrink:0; overflow:visible; background:#0F2A4D; display:flex; } /* D-5c: was overflow:hidden — it cut off the ⋯ menu below the band; the photo and its wash are inset:0, so nothing else spills out */
-/* D-1b: the default band photo is demo-hero.jpg (the made-up truck on every design
-   board), mirrored so the truck sits on the right, framed 70% 60% as the boards do;
-   a company's own photo (.band-bg.own) is not mirrored. The navy wash is ::after. */
-.band-bg { position:absolute; inset:0; background-image:url('demo-hero.jpg'); background-size:cover; background-position:70% 60%; transform:scaleX(-1); }
+/* D-1b + fix block (Greg 15–16 Nov): the default band photo is demo-hero.jpg (now
+   the Hero_app_A picture, 2900 × 560), NOT mirrored, framed right 60% so the vehicle
+   on the right stays in view on a phone; a company's own photo (.band-bg.own) keeps
+   center 55%. The navy wash is ::after. */
+.band-bg { position:absolute; inset:0; background-image:url('demo-hero.jpg'); background-size:cover; background-position:right 60%; }
 .band-bg.own { transform:none; background-position:center 55%; }
 .band::after { content:""; position:absolute; inset:0; background:linear-gradient(100deg,rgba(10,25,45,0.94) 0%,rgba(13,36,66,0.82) 50%,rgba(15,42,77,0.45) 100%); }
 .band-inner { position:relative; z-index:1; flex:1; display:flex; align-items:flex-start; justify-content:space-between; gap:24px; padding:36px 28px; max-width:1328px; margin:0 auto; } /* D-3d: centred like .main — 1328 = 1320 + 2 × (28 − 24), so the band text and controls line up with the panels; the photo stays full width */
