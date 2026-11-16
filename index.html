@@ -4322,19 +4322,22 @@ function legacyKey(source,f){
 // The key written for a saved fill: the new one (an Engen fill with no txn
 // no. keeps the old one, so it is still caught next time).
 function keyToSave(source,f){return fillKey(source,f)||legacyKey(source,f);}
+// U1-6 (fix block): the duplicate-check key of a fill AS PRINTED — the plate
+// printed (plateAsRead), never one picked in "Check before saving". The same
+// rule in savedChecker, the Engen save and mergeStatement.
+function uploadKeyOf(source,f){return keyToSave(source,{...f,plateRead:f.plateAsRead??f.plateRead});}
 // f => true when an earlier upload saved this fill. saved = Set from
-// fetchUploadIdsFromDb; fills = every fill of this file (Freight safeguard:
-// an old key is only an Order Number, so it counts only when ONE fill in this
-// file has that Order Number).
-function savedChecker(source,saved,fills){
-  const orders={};
-  if(source==='Freight')fills.forEach(f=>{const o=legacyKey('Freight',f);orders[o]=(orders[o]||0)+1;});
+// fetchUploadIdsFromDb. U1-6: keys from the plate AS PRINTED (plateAsRead ??
+// plateRead), the rule uploadKeyOf uses. U1-2: an old Order-only Freight key
+// counts for every fill of that order — before 5-1 every order number of a
+// file was saved, with all its fills.
+function savedChecker(source,saved){
   return f=>{
-    const k=fillKey(source,f);
+    const g={...f,plateRead:f.plateAsRead??f.plateRead};
+    const k=fillKey(source,g);
     if(k&&saved.has(k))return true;
-    const old=legacyKey(source,f);
-    if(!old||!saved.has(old))return false;
-    return source!=='Freight'||orders[old]===1;
+    const old=legacyKey(source,g);
+    return !!old&&saved.has(old);
   };
 }
 
@@ -4787,7 +4790,8 @@ function statementsOf(report){
 // The merge guard: '' when a statement for `scheduleDate`'s month may join
 // that month's report, else the reason it may not — the report holds a
 // statement for a DIFFERENT month (an older report saved under its print
-// month). Nothing is saved then; Block 9 relabels those reports.
+// month). Nothing is saved then. No relabel path exists: such a month is replaced by
+// uploading its statement again under v97 (planning chat, 16 Nov 2026).
 function mergeConflict(scheduleDate){
   const period=getPeriod(scheduleDate);
   const ex=(state.reports||[]).find(r=>getPeriod(r.scheduleDate)===period);
@@ -4806,7 +4810,7 @@ function mergeStatement(ex,reportData){
   if(ex){
     const other=statementsOf(ex).find(s=>s.month&&s.month!==period);
     if(other)return`The ${monthLabel(period)} report already holds a statement for ${monthLabel(other.month)}${other.legacy?' (an older upload saved under the wrong month)':''}. Nothing can be saved into it until that report is corrected.`;
-    const key=f=>keyToSave(f.source,{...f,plateRead:f.plateAsRead??f.plateRead});
+    const key=f=>uploadKeyOf(f.source,f);
     const have=new Set([...(ex.vehicles||[]).flatMap(v=>v.transactions||[]),...ncEntries(ex).map(x=>x.fill).filter(Boolean)].filter(t=>!t.driverSubmission).map(key).filter(Boolean));
     const incoming=[...reportData.vehicles.flatMap(v=>v.transactions||[]),...(reportData.notCounted||[]).map(x=>x.fill).filter(Boolean)];
     if(incoming.some(t=>{const k=key(t);return k&&have.has(k);}))return'dupe';
@@ -6065,12 +6069,12 @@ async function showFreightPreview(file,wb,sheetName){
     // Partly uploaded file: only fills not saved yet. B5 (5-1): key = Order |
     // Reg Nr | date | litres as PRINTED — fixed now (uploadKey) so a plate
     // picked later in "Check before saving" can't change it; older Order-only
-    // keys still count (only when one fill in this file has that Order).
+    // keys still count (for every fill of that Order — U1-2).
     const saved=await fetchUploadIdsFromDb('freight');
     const noPlate=read.noPlateRows.map(toFill);
     [...fills,...noPlate].forEach(f=>{f.uploadKey=keyToSave('Freight',f);});
     const reversed=read.reversed.map(r=>({...toFill(r),creditRow:r.creditRow}));
-    const isSaved=savedChecker('Freight',saved,[...fills,...noPlate,...reversed]); // F4: the reversed fills are in this file too
+    const isSaved=savedChecker('Freight',saved); // F4: the reversed fills are checked too (spent, below)
     const spent=reversed.find(isSaved);
     if(spent){ // F4 (Greg 5 Nov): a credit against a fill an earlier upload saved — that fill would stay counted, so the file is refused
       hideLoading();
@@ -7157,8 +7161,13 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   const existingEngenIds=await fetchUploadIdsFromDb('engen');
   const allFills=[];
   vehicles.forEach(v=>v.transactions.forEach(tx=>allFills.push({...tx,plateRead:v.plate})));
-  const isSaved=savedChecker('Engen',existingEngenIds,allFills);
+  const isSaved=savedChecker('Engen',existingEngenIds);
   const newFills=allFills.filter(f=>!isSaved(f));
+  // U1-3: rows with no plate heading go through the same check. A saved one is
+  // dropped from its plate choice and counted as already saved; the group's sums
+  // stay whole (they are what the statement printed, for its SUBTOTAL check).
+  const orphanFills=orphanGroups.flatMap(g=>g.fills),orphanSaved=orphanFills.filter(isSaved);
+  const groups=orphanGroups.map(g=>({...g,fills:g.fills.filter(f=>!isSaved(f))})).filter(g=>g.fills.length||g.fees.length);
 
   // CPK fuel fix B4: nothing is saved without "Check before saving". The
   // statement's own month is its Report Date month (fills from the month
@@ -7169,12 +7178,12 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   const plateMatch=await loadPlateMatch(); // B6: plates checked against the vehicle list
   const preview=buildUploadPreview({
     source:'Engen',how,filename,ownMonth:reportDate.slice(3),prevMonthOk:true,plateMatch,
-    fills:newFills,alreadySaved:fills.length-newFills.length,
+    fills:newFills,alreadySaved:fills.length-newFills.length+orphanSaved.length,
     // B7 (7-3): money tie-out — statement = Schedule Total (fills + admin fees).
-    statementTotal:scheduleTotal,feeTotal:fees.total,alreadySavedAmount:allFills.filter(f=>isSaved(f)).reduce((s,f)=>s+(money(f.amount)||0),0),
+    statementTotal:scheduleTotal,feeTotal:fees.total,alreadySavedAmount:[...allFills,...orphanFills].filter(f=>isSaved(f)).reduce((s,f)=>s+(money(f.amount)||0),0),
     totals:totalsMatch==='yes'?{state:'ok',text:`Totals match — fills + fees = Schedule Total ${fmtRand(scheduleTotal)}`}
       :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
-    plateCheck:{sums:plateSums,groups:orphanGroups},
+    plateCheck:{sums:plateSums,groups},
     notCounted:fees.count?[`${fees.count} admin fee${fees.count===1?'':'s'} (${fmtRand(fees.total)}) — on the statement, not fills`]:[],
     saveOffNote:reportDate?mergeConflict(reportDate):"The statement's Report Date could not be read. Nothing can be saved — please upload the file again."
   });
@@ -7206,7 +7215,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
         scheduleTotal,fees:allFees,
         filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills),
         ...(nc.length?{notCounted:nc}:{})
-      },{engen:[...new Set([...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>keyToSave('Engen',f)))]}); // B7 (7-3): each id once
+      },{engen:[...new Set([...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>uploadKeyOf('Engen',f)))]}); // B7 (7-3): each id once · U1-6: the key as printed
       return upSaveResult(saved,fleetVehicles.length>nVeh,sum?.aliases); // F3 (B-01): saved = the cloud took it; refused = finaliseAndSave's banner, whose words go in the page's footer (D-7c); D-13d (Q19): + the aliases already saved
     }
   });
