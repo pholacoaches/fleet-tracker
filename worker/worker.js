@@ -669,11 +669,13 @@ async function verifyDriverCode(env, code) {
       body: JSON.stringify({ p_code: code }),
     });
     if (!res.ok) {
-      if (res.status >= 500 || res.status === 429 || res.status === 408) { // B-65: throttled or timed out = could not ask
-        reportMessage(`supabase rpc ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
-        return DRIVER_LOOKUP_BUSY; // F4 (B-18): could not ask — not "not found"
-      }
-      return null;
+      // U2-3 (fix block): any refusal = the code could not be checked, never "not
+      // found" — driver_page_init answers an unknown code with 200 + null. 5xx / 429 /
+      // 408 = Supabase busy (warning, B-65); any other 4xx = our set-up is broken
+      // (rotated key, revoked grant, renamed function) → error, so it alerts.
+      const busy = res.status >= 500 || res.status === 429 || res.status === 408;
+      reportMessage(`supabase rpc ${res.status}`, busy ? 'warning' : 'error', { upstream: 'supabase', http_status: res.status });
+      return DRIVER_LOOKUP_BUSY; // F4 (B-18): could not ask — not "not found"
     }
     const data = await res.json();
     if (!data || typeof data !== 'object' || !data.name) return null;
@@ -967,6 +969,10 @@ async function handleDashboard(request, env, cors) {
   const { body, error } = await readJsonBody(request, MAX_BODY_DASHBOARD);
   if (error) return jsonError(cors, 400, 'invalid_request_error', error);
 
+  // U1-4 (fix block): a page from before v97 sends its own prompt as a text block — tell it to reload.
+  const oldPage = Array.isArray(body?.messages?.[0]?.content) && body.messages[0].content.some((b) => b && b.type === 'text');
+  if (oldPage) return jsonError(cors, 400, 'invalid_request_error', 'This page is out of date. Reload it (or close and reopen the app), then upload again.', 'page_out_of_date');
+
   const messages = sanitiseMessages(body && body.messages, {
     allowDocument: true,
     allowImage: false,
@@ -1036,7 +1042,7 @@ async function handleDriverPhoto(request, env, cors) {
   if (body.prev_token) {
     const prev = await readPhotoToken(env, body.prev_token);
     if (prev && prev.c === pre.code && typeof prev.p === 'string'
-        && await photoFreeToDelete(env, pre.driver.tenant_id, `${ODO_PHOTO_BUCKET}/${prev.p}`)) await storageDelete(env, prev.p);
+        && (await photoUse(env, pre.driver.tenant_id, `${ODO_PHOTO_BUCKET}/${prev.p}`)).state === 'free') await storageDelete(env, prev.p);
   }
 
   // B-82: a random file name — no driver code, no time. Storage policies key only
@@ -1107,47 +1113,39 @@ async function computeHistoryFlag(env, tenantId, plate, odometer) {
   }
 }
 
-// B-79: is this photo already on a reading (deleted or not)? Any failure returns
-// false and the insert goes ahead — a broken check must never block a driver.
-async function photoAlreadyUsed(env, tenantId, photoPath) {
+// U2-6 (fix block): ONE look-up for "is this photo on a reading?" (deleted or
+// not) — the submit and the retake. -> {state:'used', odometer, plate, notes} |
+// {state:'free'} | {state:'unknown'} (any failure; each caller decides).
+// B-79 (submit): unknown goes ahead with the insert — a broken check must never
+// block a driver. B-95 (retake): the old photo is deleted ONLY on 'free' (a clean
+// 200 with an empty list); a photo no reading holds is then an orphan, which the
+// retention run removes after RETENTION_ORPHAN_DAYS.
+async function photoUse(env, tenantId, photoPath) {
   try {
-    const url = `${env.SUPABASE_URL}/rest/v1/odometer_readings?photo_path=eq.${encodeURIComponent(photoPath)}&tenant_id=eq.${encodeURIComponent(tenantId)}&select=id&limit=1`;
-    const res = await fetch(url, {
-      headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` },
-    });
-    if (!res.ok) {
-      reportMessage(`photo check failed ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
-      return false;
-    }
-    const rows = await res.json();
-    return Array.isArray(rows) && rows.length > 0;
-  } catch {
-    reportMessage('photo check error', 'warning', { upstream: 'supabase' });
-    return false;
-  }
-}
-
-// B-95: may a retake delete this photo? True ONLY on a clean 200 with an empty list.
-// Any failure, a non-list or any row (deleted or not) returns false: the photo stays.
-// A photo no reading holds is then an orphan, which the retention run removes after
-// RETENTION_ORPHAN_DAYS. photoAlreadyUsed answers false on failure, right for the
-// submit path, wrong here.
-async function photoFreeToDelete(env, tenantId, photoPath) {
-  try {
-    const url = `${env.SUPABASE_URL}/rest/v1/odometer_readings?photo_path=eq.${encodeURIComponent(photoPath)}&tenant_id=eq.${encodeURIComponent(tenantId)}&select=id&limit=1`;
+    const url = `${env.SUPABASE_URL}/rest/v1/odometer_readings?photo_path=eq.${encodeURIComponent(photoPath)}&tenant_id=eq.${encodeURIComponent(tenantId)}&select=id,odometer,plate,notes&limit=1`;
     const res = await fetch(url, {
       headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` },
     });
     if (res.status !== 200) {
       reportMessage(`photo check failed ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
-      return false;
+      return { state: 'unknown' };
     }
     const rows = await res.json();
-    return Array.isArray(rows) && rows.length === 0;
+    if (!Array.isArray(rows)) return { state: 'unknown' };
+    if (rows.length === 0) return { state: 'free' };
+    return { state: 'used', odometer: rows[0].odometer, plate: rows[0].plate, notes: rows[0].notes ?? null };
   } catch {
     reportMessage('photo check error', 'warning', { upstream: 'supabase' });
-    return false;
+    return { state: 'unknown' };
   }
+}
+
+const ALREADY_RECEIVED = "This photo's reading was already received. To change it, contact the office."; // words: Greg (16 Nov 2026)
+// U2-2: the answer for a photo that is already on a reading. An EXACT repeat (same
+// vehicle, odometer and notes) answers like a success; anything else is told so.
+function repeatAnswer(cors, use, plate, odometer, notes) {
+  if (use.odometer === odometer && use.plate === plate && (use.notes ?? null) === notes) return jsonOk(cors, { ok: true });
+  return jsonError(cors, 409, 'invalid_request_error', ALREADY_RECEIVED, 'already_received');
 }
 
 // ── Route: POST /driver/submit ───────────────────────────────────────────────
@@ -1188,10 +1186,14 @@ async function handleDriverSubmit(request, env, cors) {
   }
   const notes = typeof body.notes === 'string' && body.notes.trim() ? body.notes.trim().slice(0, NOTES_MAX) : null;
 
-  // B-79: one reading per photo. A repeat answers like a success, so a driver
-  // whose first reply was lost sees the normal screen; the first reading stands.
-  if (token && await photoAlreadyUsed(env, pre.driver.tenant_id, `${ODO_PHOTO_BUCKET}/${token.p}`)) {
-    return jsonOk(cors, { ok: true });
+  // B-79 + U2-2 (fix block): one reading per photo. An EXACT repeat (same vehicle,
+  // odometer and notes — the first reply was lost) answers like a success; anything
+  // else is told the reading is already in. A failed look-up goes ahead (never
+  // blocks a driver); once the unique index exists it catches a second row (U2-8).
+  const photoPath = token ? `${ODO_PHOTO_BUCKET}/${token.p}` : null;
+  if (token) {
+    const use = await photoUse(env, pre.driver.tenant_id, photoPath);
+    if (use.state === 'used') return repeatAnswer(cors, use, plate, odometer, notes);
   }
 
   const aiOdo = token && Number.isInteger(token.a) ? token.a : null;
@@ -1215,7 +1217,7 @@ async function handleDriverSubmit(request, env, cors) {
       driver_name: pre.driver.name,
       // Same "bucket/path" shape the old client wrote — the dashboard's
       // getSignedPhotoUrl strips the bucket prefix.
-      photo_path: token ? `${ODO_PHOTO_BUCKET}/${token.p}` : null,
+      photo_path: photoPath,
       photo_verified: photoVerified,
       // odo-sanity-checks: verdict vs the last approved reading at submit
       // time (below_last | jump | null). Warn-only — admin sees it at approval.
@@ -1231,6 +1233,16 @@ async function handleDriverSubmit(request, env, cors) {
       rows = await res.json();
     } catch {
       rows = null;
+    }
+  }
+  // U2-8: the unique index on (tenant_id, photo_path) WHERE photo_path IS NOT NULL,
+  // once it exists (the planning chat creates it after the prod Worker deploy) —
+  // another submit with this photo landed first. Re-read it and answer as a repeat.
+  if (res.status === 409 && token) {
+    const conflict = await res.json().catch(() => null);
+    if (conflict && conflict.code === '23505') {
+      const use = await photoUse(env, pre.driver.tenant_id, photoPath);
+      if (use.state === 'used') return repeatAnswer(cors, use, plate, odometer, notes);
     }
   }
   if (!res.ok || !Array.isArray(rows) || rows.length === 0) {

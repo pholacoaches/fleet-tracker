@@ -350,6 +350,16 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   </div>
 </div>
 
+<!-- ALREADY RECEIVED (U2-2: this photo's reading is already in) -->
+<div id="alreadyScreen" class="screen">
+  <div class="center-screen">
+    <div class="big-icon" style="color:var(--amber);"><svg class="icon" aria-hidden="true" focusable="false"><use href="#icon-alert-triangle"/></svg></div>
+    <div class="center-title">Already received</div>
+    <div class="center-sub" id="alreadyMsg">This photo's reading was already received. To change it, contact the office.</div>
+    <button class="big-btn outline" style="max-width:280px;" onclick="startAnother()">Submit another reading</button>
+  </div>
+</div>
+
 <script src="esc.js"></script>
 <script>
 // P1: this page talks ONLY to the fleet-proxy Worker — no Supabase URL, key
@@ -712,6 +722,12 @@ async function submitReading(){
     });
     let out=null;
     try{out=await response.json();}catch{/* non-JSON body → generic error below */}
+    if(response.status===409&&out&&out.error&&out.error.code==='already_received'){
+      photoBase64='';photoToken=''; // U2-2: the reading is in — this photo can't make another one
+      document.getElementById('alreadyMsg').textContent=out.error.message;
+      showScreen('alreadyScreen');
+      return;
+    }
     if(!response.ok||!out||out.ok!==true){
       // The Worker's refusals are already driver-friendly (e.g. the 30-min
       // photo-token expiry says to retake the photo) — show them when present.
