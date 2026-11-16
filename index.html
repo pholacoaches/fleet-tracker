@@ -6011,7 +6011,7 @@ async function showFreightPreview(file,wb,sheetName){
       return;
     }
     dlog(`[FleetDesk] Freight read: ${read.data.length} fills, ${read.noPlate} rows with no Reg Nr (to check), Pivot total check: ${read.totals.state==='ok'?'yes':'not possible (no Pivot total)'}`);
-    function parseOdo(v){if(typeof v==='number')return v>0?Math.round(v):0;const s=String(v);if(/[-−]/.test(s))return 0;const t=s.replace(/[^0-9.]/g,'');const n=Math.round(parseFloat(t.split('.').length>2?t.replace(/\./g,''):t));return n>0?n:0;} // B-100 + Greg 7 Nov: a negative cell reads 0; two or more dots = thousands marks
+    function parseOdo(v){if(typeof v==='number')return v>0?Math.round(v):0;const s=String(v);if(/[-−]/.test(s))return 0;const t=s.replace(/[^0-9.]/g,'');const p=t.split('.');const g=p.length===2&&!/,/.test(s)&&p[0].length>0&&p[0].length<4?p[1].length:0;const n=p.length>2||g===3?Number(p.join('')):g>3?0:Math.round(parseFloat(t));return n>0?n:0;} // B-100 + Greg 7 Nov: a negative cell reads 0; two or more dots = thousands marks · U2-4 (16 Nov): one dot with 1–3 digits before it and no comma — 3 digits after = thousands mark, 4 or more = unclear (0); otherwise the dot is a decimal point
     const data=read.data;
     if(data.length===0&&!read.noPlateRows.length&&read.notes.length){
       hideLoading();
