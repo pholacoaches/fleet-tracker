@@ -12506,11 +12506,22 @@ function vpLeave(){
 function vpHistoryHtml(r){
   const e=escapeHtml,a=escAttr,money=x=>'R'+Number(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
   let html='',months=0,fills=0,total=0;
-  [...state.reports].reverse().forEach(rep=>{
-    const period=reportPeriod(rep),view=reportView(rep),v=(view.vehicles||[]).find(x=>samePlateCanon(x.plate,r.plate));
+  // W-3 (fix block): a driver reading sits under ITS OWN month here. The month
+  // view keeps Block 1's rule (readingInReportPeriod, unchanged); a reading whose
+  // month has no loaded report gets a month of its own (no fills), whose rows open
+  // the month the month view shows the reading in.
+  const reads=(approvedData||[]).filter(n=>n.status==='approved'&&n.plate&&n.odometer&&samePlateCanon(n.plate,r.plate));
+  const monthOf=n=>{const d=new Date(n.created_at);return isNaN(d)?'':String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();};
+  const mk=p=>{const[m,y]=String(p).split('.').map(Number);return(y||0)*100+(m||0);};
+  const have=new Set(state.reports.map(reportPeriod));
+  const secs=[...state.reports.map(rep=>({period:reportPeriod(rep),rep})),...[...new Set(reads.map(monthOf))].filter(p=>p&&!have.has(p)).map(period=>({period,rep:null}))].sort((x,y)=>mk(y.period)-mk(x.period));
+  secs.forEach(({period,rep})=>{
+    const view=rep?reportView(rep):null,v=view?(view.vehicles||[]).find(x=>samePlateCanon(x.plate,r.plate)):null;
     const txs=v?(v.transactions||[]).map(t=>({...t})):[];
-    (approvedData||[]).filter(n=>n.status==='approved'&&n.plate&&n.odometer&&samePlateCanon(n.plate,r.plate)&&readingInReportPeriod(n,rep)).forEach(s=>addSubmissionTx(txs,s));
+    const mine=reads.filter(n=>monthOf(n)===period);
+    mine.forEach(s=>addSubmissionTx(txs,s));
     if(!txs.length)return;
+    const open=rep?period:(()=>{const h=state.reports.find(x=>readingInReportPeriod(mine[0],x));return h?reportPeriod(h):'';})();
     txs.sort(compareTxDate);
     const fuel=txs.filter(t=>!t.driverSubmission),sum=fuel.reduce((s,t)=>s+(Number(t.amount)||0),0);
     months++;fills+=fuel.length;total+=sum;
@@ -12519,7 +12530,7 @@ function vpHistoryHtml(r){
     const rows=txs.slice().reverse().map(tx=>{
       const noOdo=!tx.driverSubmission&&!(Number(tx.odometer)>0),st=tx.driverSubmission?null:fillStory(tx,v?v.plate:r.plate);
       const odo=Number(tx.odometer)>0?tx.odometer.toLocaleString('en-US'):tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
-      const go=`data-period="${a(period)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}"${tx.driverSubmission?'':` data-n="${twin.get(tx)}"`} onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`;
+      const go=`data-period="${a(open)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}"${tx.driverSubmission?'':` data-n="${twin.get(tx)}"`} onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`;
       return`<tr class="vp-hist-row${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(fmtRand(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
     }).join('');
     html+=`<div class="vp-hist-h"><span>${e(monthLabel(period))}</span><span class="fc-note cpk-num">${fuel.length} fill${fuel.length===1?'':'s'} · ${e(money(sum))}</span></div><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -15283,7 +15294,7 @@ function repOpenAgain(i){
   repSetType(r.report_type==='custom'?'custom':'full');
   document.getElementById('repIncludeDetail').checked=!!r.include_detail;
   vs.value=r.vehicle;ps.value=per;
-  if(r.report_type==='custom'){const s=Array.isArray(r.sections)?r.sections:[];document.querySelectorAll('#repChecksGrid input').forEach(c=>{c.checked=s.includes(c.value);});}
+  if(r.report_type==='custom'){const s=Array.isArray(r.sections)?r.sections:[];document.querySelectorAll('#repChecksGrid input').forEach(c=>{delete c.dataset.was;c.checked=s.includes(c.value);});} // U2-1: the record's ticks win — no earlier vehicle's remembered tick comes back
   repSyncTicks();
   return generateReport();
 }
