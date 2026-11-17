@@ -1358,11 +1358,11 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .ov-hi-btn { width:100%; padding:10px 0; border-bottom:1px solid #EEF2F7; font-size:13px; }
 .ov-hi-btn:hover .ov-hi-v, .cpk-open-b:hover { text-decoration:underline; }
 /* D-6b: the warning, the licences rows, the band's Edit vehicle ⌄ */
-#vpWarn:empty { display:none; }
-#vpWarn .vc-note { border-radius:var(--radius); margin:0 0 18px; padding:14px 18px; align-items:center; box-shadow:var(--shadow); }
+#vpWarn:empty, #vpActNote:empty { display:none; }
+#vpWarn .vc-note, #vpActNote .vc-note { border-radius:var(--radius); margin:0 0 18px; padding:14px 18px; align-items:center; box-shadow:var(--shadow); }
 .vp-warn-t { flex:1; min-width:0; font-size:13px; }
 .vp-warn-t strong { display:block; font-size:14px; }
-#vpWarn .pa-btn { flex-shrink:0; background:#fff; }
+#vpWarn .pa-btn, #vpActNote .pa-btn { flex-shrink:0; background:#fff; }
 #vpLic .comp-row { padding:10px 0; gap:12px; }
 #vpLic .comp-date { flex:0 0 auto; min-width:96px; font-size:12px; }
 .vp-lic-no { flex:1; min-width:0; overflow-wrap:anywhere; }
@@ -1818,7 +1818,7 @@ input[type=file] { display: none; }
   /* D-6a: the vehicle page's fills on a phone — the short block per fill (D-6d: the rules
      moved to the max-width:860px block, so they apply up to 860 px too) */
   /* D-6b: the band's Edit vehicle menu stays a drop-down (D-13a: its rule moved to the 900 px block); the warning's button under its text */
-  #vpWarn .vc-note { flex-wrap:wrap; }
+  #vpWarn .vc-note, #vpActNote .vc-note { flex-wrap:wrap; }
   #vpLic .comp-item-label { flex-basis:100%; }
   /* D-6d: the licence row's ⋯ stays on the row's line (the phone .fc-acts rule put it on a
      line of its own); its menu drops down under it (the one row ⋯ rule, D-13d A8) */
@@ -2217,6 +2217,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div class="veh-print-head" id="vehPrintHead"></div><!-- D-5d: the printed page's heading line (vehPrint); never shown on screen -->
       <section class="fc-panel veh-sheet" id="sec-discs">
         <div id="vehAddrNote"></div><!-- D-6d: "No vehicle <plate> in <company> · showing all vehicles" (an address that matches no vehicle) -->
+        <div id="vehActNote"></div><!-- SB-1c: the archive / restore message (was a pop-up) -->
         <div id="vehLoadErr"></div>
         <div id="vehOverdue"></div>
         <div class="veh-bar">
@@ -2253,6 +2254,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="tab-panel" id="tab-vehicle">
       <div class="fc-tiles" id="vpTiles"></div>
       <div id="vpWarn"></div><!-- D-6b: the worst document's to-do warning -->
+      <div id="vpActNote"></div><!-- SB-1c: the archive / restore message on the vehicle page (was a pop-up) -->
       <section class="fc-panel" id="vpFillsPanel">
         <div class="fc-head"><span class="fc-title" id="vpFillsTitle">Fuel fills</span><span class="vp-head-r"><span class="fc-note cpk-num" id="vpFillsTotal"></span><span class="vp-acts" id="vpFillsActs"></span></span></div>
         <div id="vpBadges"></div>
@@ -12801,6 +12803,20 @@ function vehAddrNote(p){
   const co=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'this company';
   el.innerHTML=p?`<div class="vc-note note-muted veh-err veh-addr" role="status"><span>${escapeHtml(`No vehicle ${p} in ${co} · showing all vehicles`)}</span><button type="button" class="pa-btn" aria-label="Close" onclick="vehAddrNote('')">×</button></div>`:'';
 }
+// SB-1c: the archive / restore / retry messages as an in-page line (were pop-ups) — on the Vehicles list or on
+// the vehicle page, whichever is showing, and brought into view (a pop-up could not be missed). Text only.
+// It goes with its × or when the next Restore / Archive / Retry is pressed (one listener, capture phase, so it
+// runs before the button's own handler).
+function vehActNote(msg){
+  const show=currentDashTab==='vehicle'?'vpActNote':'vehActNote';
+  ['vehActNote','vpActNote'].forEach(id=>{
+    const el=document.getElementById(id);if(!el)return;
+    el.innerHTML=msg&&id===show?`<div class="vc-note note-warn veh-err veh-addr" role="alert"><span>${escapeHtml(msg)}</span><button type="button" class="pa-btn" aria-label="Close" onclick="vehActNote('')">×</button></div>`:'';
+    if(msg&&id===show)el.firstElementChild?.scrollIntoView({behavior:'smooth',block:'nearest'});
+  });
+}
+const VEH_ACT_BTN='[onclick*="restoreComplianceVehicle("], [onclick*="archiveComplianceVehicle("], [onclick*="retryDriverAppSync("]';
+document.addEventListener('click',e=>{if(e.target.closest?.(VEH_ACT_BTN))vehActNote('');},true);
 // showDashboard: a reload, bookmark or pasted address (also one kept through the
 // login screen) opens once the first data load is in — unless the person has
 // moved on meanwhile.
@@ -12893,10 +12909,10 @@ async function archiveComplianceVehicle(plate,btn){
   compBusyPlates.delete(plate);
   if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=label;}
-    alert(failMsg(`Could not archive ${vehicleLabel(plate)}. Please check your connection and try again.`));
+    vehActNote(failMsg(`Could not archive ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
-  if(r.vehicleFailed)alert(`${vehicleLabel(plate)} is archived, but drivers can still see it in the driver app. Its card shows a Retry.`);
+  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is archived, but drivers can still see it in the driver app. Its card shows a Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
@@ -12910,10 +12926,10 @@ async function restoreComplianceVehicle(plate,btn){
   compBusyPlates.delete(plate);
   if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=label;}
-    alert(failMsg(`Could not restore ${vehicleLabel(plate)}. Please check your connection and try again.`));
+    vehActNote(failMsg(`Could not restore ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
-  if(r.vehicleFailed)alert(`${vehicleLabel(plate)} is restored, but drivers cannot see it in the driver app yet. Its card shows a Retry.`);
+  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is restored, but drivers cannot see it in the driver app yet. Its card shows a Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
@@ -12928,7 +12944,7 @@ async function retryDriverAppSync(plate,btn){
   compBusyPlates.delete(plate);
   if(!ok){
     if(btn){btn.disabled=false;btn.innerHTML=svgIcon('refresh')+'Retry';}
-    alert(failMsg(`The driver app still could not be updated for ${vehicleLabel(plate)}. Please check your connection and try again.`));
+    vehActNote(failMsg(`The driver app still could not be updated for ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
   renderDiscView();
