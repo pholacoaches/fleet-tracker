@@ -10684,6 +10684,7 @@ async function blSwitchOn(plates){
   if(failed)_bl.err=failMsg(`${failed} vehicle${failed===1?'':'s'} could not be restored. Please try again.`);
   dlog(`[FleetDesk] switched on ${done} vehicle(s)${failed?`, ${failed} failed`:''}`);
   await fetchFleetPlates();
+  if(done){renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand();} // SB-1b: the page behind the dialog follows (the list, the menu count, the Overview tile, the band line)
   _bl.busy=false;renderBusList();
 }
 function blOffList(){return fleetVehicles.filter(v=>!v.active&&!_bl.archived.has(plateKey(v.plate))).sort((a,b)=>plateKey(a.plate).localeCompare(plateKey(b.plate)));}
@@ -12896,7 +12897,7 @@ async function archiveComplianceVehicle(plate,btn){
     return;
   }
   if(r.vehicleFailed)alert(`${vehicleLabel(plate)} is archived, but drivers can still see it in the driver app. Its card shows a Retry.`);
-  renderDiscView();updateDiscTabBadge();renderAlertBanner();
+  renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
 async function restoreComplianceVehicle(plate,btn){
@@ -12913,7 +12914,7 @@ async function restoreComplianceVehicle(plate,btn){
     return;
   }
   if(r.vehicleFailed)alert(`${vehicleLabel(plate)} is restored, but drivers cannot see it in the driver app yet. Its card shows a Retry.`);
-  renderDiscView();updateDiscTabBadge();renderAlertBanner();
+  renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
 // Retry strip action: re-run only the vehicles PATCH, toward the compliance
