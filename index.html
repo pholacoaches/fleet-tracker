@@ -12367,7 +12367,9 @@ function vehRowHtml(r){
   const next=r.kind==='live'&&!_compFailed&&r.next?`${OV_DOC_WORDS[r.next.it.key]} · ${fmtDayMonYear(r.next.exp)}`:'—';
   const flag=r.v&&r.v.hasOdometerIssue?`<span class="veh-odo-flag" title="Odometer reading flagged" aria-label="Odometer reading flagged">${svgIcon('alert-triangle')}</span>`:''; // D-13d (Q23): the month's fills hold a flagged reading (the view already loaded)
   const odo=r.odo?`${r.odo.odometer.toLocaleString('en-US')} km${flag}<div class="cpk-left">${e(fmtTxDate(r.odo.date))} · ${e(r.odo.where)}</div>`:'—'+flag;
-  const restore=r.kind==='archived'&&r.archivedAt?` <button type="button" class="pa-btn" data-role="write" onclick="event.stopPropagation();restoreComplianceVehicle(${escAttr(JSON.stringify(r.compPlate))},this)">Restore</button>`:'';
+  // SB-1a: Restore on EVERY archived row. With no documents row (added switched off by an upload or the vehicle
+  // list) the plate goes in its canonical form (the row key): patchVehicleActive looks the vehicle up by it.
+  const restore=r.kind==='archived'?` <button type="button" class="pa-btn" data-role="write" onclick="event.stopPropagation();restoreComplianceVehicle(${escAttr(JSON.stringify(r.rec?r.compPlate:r.key))},this)">Restore</button>`:'';
   // D-6c: a row opens the vehicle's page — a link-like button, no aria-expanded (nothing expands any more)
   return`<tr class="veh-row${r.kind==='archived'?' veh-arch':''}${_veh.hl===r.key?' veh-hl':''}" id="vr-${plateDomId(r.key)}" tabindex="0" role="button" onclick="vehToggle(${k})" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();vehToggle(${k});}">`+
     `<td class="veh-c-veh"><strong>${e(r.plate)}</strong>${sub?`<div class="cpk-left">${e(sub)}</div>`:''}${tag}</td>`+
@@ -12624,10 +12626,12 @@ function vpDrawDocs(r){
   if(!warn||!lic)return;
   const e=escapeHtml,p=r.compPlate,pj=escAttr(JSON.stringify(p)),id=plateDomId(p),rec=complianceData[p]||null;
   const archived=r.kind==='archived'&&rec&&rec.archived_at;
+  const noRow=r.kind==='archived'&&!rec; // SB-1a: archived with no documents row — Restore too, with the canonical plate (the row key)
   // the band's Edit vehicle ⌄ (owner / manager: the wrapper is data-role="write")
   const item=(act,label,sub)=>`<button type="button" class="pa-btn" role="menuitem" onclick="vehCloseMenus();${act}">${e(label)}${sub?`<span class="fc-note">${e(sub)}</span>`:''}</button>`;
   const menu=_veh.loading?'':r.kind==='live'?item(`vehEditDetails(${pj})`,'Edit details','')+item(`archiveComplianceVehicle(${pj},this)`,'Archive vehicle','Leaves the lists, alerts and the driver app. Nothing is deleted; restore it any time from Archived')
-    :archived?item(`restoreComplianceVehicle(${pj},this)`,'Restore','')+item(`archiveComplianceVehicle(${pj},this)`,'Archive again','Re-run the archive'):'';
+    :archived?item(`restoreComplianceVehicle(${pj},this)`,'Restore','')+item(`archiveComplianceVehicle(${pj},this)`,'Archive again','Re-run the archive')
+    :noRow?item(`restoreComplianceVehicle(${escAttr(JSON.stringify(r.key))},this)`,'Restore',''):'';
   if(be){be.innerHTML=menu?`<button type="button" class="band-act" id="vehEditBtn" aria-haspopup="true" aria-expanded="false" onclick="vehToggleEditMenu()">Edit vehicle ⌄</button><div class="fc-menu veh-edit-menu" id="vehEditMenu" role="menu">${menu}</div>`:'';be.classList.toggle('hidden',currentDashTab!=='vehicle'||!menu);}
   // the worst document's to-do warning (the alert tiers; none while the documents failed to load)
   let w='';
@@ -12641,14 +12645,13 @@ function vpDrawDocs(r){
   }
   warn.innerHTML=w;
   // the licences panel
-  if(note)note.innerHTML=_veh.loading?'':_compFailed?`Couldn’t load the document dates <button type="button" class="cpk-why" onclick="vehRetry()">Try again</button>`:r.kind==='live'?e(r.worst==='ok'?'All valid':COMP_TIER_LABEL[r.worst]||''):archived?e(`Archived ${fmtDayMonYear(rec.archived_at)}`):'';
+  if(note)note.innerHTML=_veh.loading?'':_compFailed?`Couldn’t load the document dates <button type="button" class="cpk-why" onclick="vehRetry()">Try again</button>`:r.kind==='live'?e(r.worst==='ok'?'All valid':COMP_TIER_LABEL[r.worst]||''):archived?e(`Archived ${fmtDayMonYear(rec.archived_at)}`):noRow?'Archived':''; // SB-1a: no date when there is none
   if(_veh.loading){lic.innerHTML='<p class="fc-note veh-loading">Loading…</p>';return;}
   if(r.kind==='fuel'){lic.innerHTML='<p class="fc-note">Not in the vehicle list. Add it with “Add vehicle” to track its documents.</p>';return;}
-  if(r.kind==='archived'&&!rec){lic.innerHTML='<p class="fc-note">Archived. No document dates are kept for it.</p>';return;}
-  const rc=rec||{plate:p};
+  const rc=rec||{plate:p}; // SB-1a: an archived vehicle with no documents row draws as the other archived ones (the dates read "—")
   const info=`${rc.make_model?`<div class="disc-info-row vp-lic-info"><span class="disc-info-label">Make / Model</span><span class="disc-info-val">${e(rc.make_model)}</span></div>`:''}${rc.notes?`<div class="disc-note" style="font-size:11px;color:var(--amber);font-style:italic;margin-top:4px;">${svgIcon('note')}${e(rc.notes)}</div>`:''}`;
   if(r.kind==='archived'){ // read-only, as the archived card: dates for reference, Restore in the band
-    lic.innerHTML=COMP_ITEMS.map(it=>`<div class="comp-row"><span class="comp-item-label">${OV_DOC_WORDS[it.key]||it.label}</span><span class="comp-date">${rc[it.nrField]?'Not required':rc[it.expiryField]?fmtDayMonYear(rc[it.expiryField]):'—'}</span></div>`).join('')+info+discSyncStripHtml(p,pj);
+    lic.innerHTML=COMP_ITEMS.map(it=>`<div class="comp-row"><span class="comp-item-label">${OV_DOC_WORDS[it.key]||it.label}</span><span class="comp-date">${rc[it.nrField]?'Not required':rc[it.expiryField]?fmtDayMonYear(rc[it.expiryField]):'—'}</span></div>`).join('')+info+(rec?discSyncStripHtml(p,pj):''); // SB-1a: no sync line without a documents row (its Retry would switch the vehicle on with no row made)
     return;
   }
   const rows=COMP_ITEMS.map(it=>{
