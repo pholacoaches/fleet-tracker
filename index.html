@@ -2610,6 +2610,7 @@ function applyRoleUI(){
   // "dashboard load" fetch. Non-owners: fetchManagerActivity just hides it.
   if(currentDashTab==='overview')fetchManagerActivity().then(renderNaMgrRow); // D-4a: the card's row in Needs attention
   if(document.getElementById('accountModal')?.style.display==='flex'){renderAccountIdentity();loadCompanyUsers();}
+  emptyStateDraw(); // SB-2c: the empty state's two steps are worded for the role
 }
 
 function migrateLegacyLocalData(){
@@ -3725,7 +3726,31 @@ function renderMenu(){
 }
 function menuSetActive(tab){document.querySelectorAll('#menuItems .sm-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
 function menuGo(tab){closeDrawer();switchDashTab(tab);window.scrollTo({top:0,behavior:'smooth'});}
+// SB-2c: "vehicle list first" on the empty state. While the vehicle list is KNOWN to be empty (vehListKnownEmpty) a write
+//   user sees two steps: 1 Load your vehicle list (the owner gets the button), 2 Upload your fuel statement, with today's
+//   drop zone moved inside step 2 (the same element, id and handlers; never a copy). In every other case the empty state
+//   is put back exactly as it is in the file. Called by renderBand (every page draw, and after the startup load of the
+//   list), renderBusList (Load vehicle list has read the list again) and applyRoleUI (the role arrives or changes).
+function emptyStateDraw(){
+  const es=document.getElementById('emptyState'),dz=document.getElementById('dropZone'),sub=es?.querySelector('.empty-sub[data-role="write"]');
+  if(!es||!dz||!sub)return;
+  if(emptyStateDraw.sub===undefined)emptyStateDraw.sub=sub.textContent; // the file's own words, kept to put back
+  const want=vehListKnownEmpty()&&canWrite()?(isOwner()?'owner':'manager'):'';
+  if((es.dataset.steps||'')===want)return;
+  const s2=document.getElementById('esStep2');if(s2)s2.replaceWith(dz); // back to the file's own markup first
+  document.getElementById('esStep1')?.remove();
+  sub.textContent=emptyStateDraw.sub;delete es.dataset.steps;
+  if(!want)return;
+  const card='class="fc-panel" data-role="write" style="width:100%;max-width:520px;margin:0;padding:16px 18px;text-align:left;"';
+  const step=(id,n,title,text,more)=>`<div id="${id}" ${card}><div style="display:flex;gap:12px;align-items:flex-start;"><span class="fc-chip${n===2?' fc-grey':''}">${n}</span><div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;color:var(--text);">${title}</div><div style="font-size:13px;color:var(--text2);line-height:1.5;margin-top:3px;">${text}</div>${more}</div></div></div>`;
+  sub.textContent='Two steps and the dashboard builds itself — spend, cost per km, odometer checks and fuel use, all in one place.';
+  dz.insertAdjacentHTML('beforebegin',step('esStep1',1,'Load your vehicle list',want==='owner'?'Your plates and fleet numbers, so every fill lands on the right vehicle.':'Ask the owner to load your vehicle list — your plates and fleet numbers, so every fill lands on the right vehicle.',
+    want==='owner'?'<button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="openBusList()">Load vehicle list</button>':'')+step('esStep2',2,'Upload your fuel statement','PDF or Excel, from your fuel supplier.',''));
+  document.getElementById('esStep2').appendChild(dz);
+  es.dataset.steps=want;
+}
 function renderBand(){
+  emptyStateDraw(); // SB-2c: the empty state follows the vehicle list
   const t=currentDashTab,hasRep=state.reports.length>0,rep=state.reports[activeReportIndex];
   const readingsOnly=!hasRep&&hasApprovedReadings();
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
@@ -5427,11 +5452,27 @@ async function readStatementPdf(file){
   reader.readAsDataURL(file);
 }
 
+// SB-2c: "Your vehicle list is empty" — asked in the page (the look of Check before saving's leave question and of
+//   maintAsk: an alertdialog, the quiet button focused). Nothing is read or sent by asking. Owner: Carry on / Load vehicle
+//   list (the file is dropped, the loader opens). Manager: Cancel upload / Carry on. go() = carry on with the same file.
+function upListAsk(go){
+  document.querySelector('.ul-ask')?.remove();
+  const owner=isOwner(),box=document.createElement('div');box.className='up-leave ul-ask';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','ulAskT');box.setAttribute('aria-describedby','ulAskS');
+  box.innerHTML=`<div class="up-leave-card"><div class="up-leave-t" id="ulAskT">Your vehicle list is empty</div><div class="up-leave-s" id="ulAskS">${owner
+    ?'Load your vehicle list first, so every plate on this statement is matched to one of your vehicles. Or carry on, and add each plate as a new vehicle on the Check page.'
+    :'Ask the owner to load the vehicle list first, so every plate on this statement is matched to one of your vehicles. Or carry on — each plate is kept as printed for the owner to review.'}</div><div class="up-leave-b">${owner
+    ?'<button type="button" class="up-btn up-cancel" data-ul="go">Carry on</button><button type="button" class="up-btn up-save" data-ul="list">Load vehicle list</button>'
+    :'<button type="button" class="up-btn up-cancel" data-ul="stop">Cancel upload</button><button type="button" class="up-btn up-save" data-ul="go">Carry on</button>'}</div></div>`;
+  box.addEventListener('click',ev=>{const b=ev.target?.closest?.('[data-ul]');if(!b)return;box.remove();if(b.dataset.ul==='go')go();else if(b.dataset.ul==='list')openBusList();});
+  document.body.appendChild(box);box.querySelector('.up-cancel').focus();
+}
 // CPK fuel fix B2: the one upload path — the file button and drag-and-drop
 // both come here.
-function uploadFile(file){
+function uploadFile(file,listAsked){
   if(!upGate(()=>uploadFile(file)))return; // D-7c: a second upload (a file dropped on the window, Try again) while a check is open → ask first
   if(!guardWrite())return;
+  // SB-2c: the vehicle list is known to be empty → one in-page question before anything is read (once per file: "Carry on" comes back here)
+  if(!listAsked&&vehListKnownEmpty()){upListAsk(()=>uploadFile(file,true));return;}
   const ext=file.name.split('.').pop().toLowerCase();
   if(ext==='pdf'){
     readStatementPdf(file);
@@ -6768,6 +6809,9 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   // It is a tab panel of its own in #mainContent, so the dashboard draw never
   // touches it and ANY switchDashTab (menu, Back, an address, a link) takes its
   // "active" away — that counts as Cancel (nothing saved; asking first is D-7c).
+  // SB-2c: plates that were printed with nothing on the vehicle list close to them (the resolver's own reason). Counted once
+  // for this preview — it does not change as items are decided. 3 or more → one amber line under the heading (words only).
+  const nOffList=preview.items.filter(i=>i.kind==='match'&&i.res?.why==='no vehicle with this plate or one close to it').length;
   const ov=document.createElement('div');
   ov.id='uploadPreview';ov.className='tab-panel active up-page';ov.setAttribute('role','region');ov.setAttribute('aria-labelledby','upTitle');
   // Its own photo band in place of the frame's (hidden while open): the board's words; the file name escaped.
@@ -6787,6 +6831,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     <section class="fc-panel up-panel">
     <div class="up-check">
       <div class="up-h">Check before saving <span class="up-count" id="upCount"></span><span class="up-prog" id="upProg"></span></div>
+      ${nOffList>=3?`<div class="up-mconf" id="upNoList" style="margin:0 0 10px;"><b>${nOffList} plates on this statement are not on your vehicle list.</b> If they are your vehicles, cancel this upload and ${preview.match?.isOwner?'load your vehicle list first':'ask the owner to load the vehicle list first'}.</div>`:''}
       <div id="upMism"></div>
       ${items.length?`<div class="up-decide" id="upDecide"><div class="up-list" id="upList"></div>
         <div class="up-pane" id="upPane" tabindex="-1">
@@ -10709,6 +10754,7 @@ async function blSwitchOn(plates){
 }
 function blOffList(){return fleetVehicles.filter(v=>!v.active&&!_bl.archived.has(plateKey(v.plate))).sort((a,b)=>plateKey(a.plate).localeCompare(plateKey(b.plate)));}
 function renderBusList(){
+  emptyStateDraw(); // SB-2c: the empty state behind the dialog follows the list it has just read
   const e=escapeHtml,a=escAttr,b=_bl,p=b.plan;
   const more=(list,line)=>list.length<=3?list.map(line).join(''):list.slice(0,3).map(line).join('')+`<details class="bl-more"><summary>+ ${list.length-3} more</summary>${list.slice(3).map(line).join('')}</details>`;
   const pick=`<label class="bl-drop">Choose the vehicle list file (.xlsx, .xls or .csv)<input type="file" id="blFile" accept=".xlsx,.xls,.csv"${b.busy?' disabled':''}></label>`;
@@ -11720,6 +11766,10 @@ let fleetPlates=new Set();
 let fleetPlateRaw={};
 // B6 (6-5): every vehicles row as resolvePlate wants it [{plate,fleet_no,active}].
 let fleetVehicles=[];
+// SB-2c: true once fetchFleetPlates has read the list in this page load. The vehicle list is KNOWN to be empty = it was
+//   read and has no vehicle; a list that was never read, or that failed to load, is not "empty" (the screens stay as they were).
+let fleetListRead=false;
+function vehListKnownEmpty(){return fleetListRead&&fleetVehicles.length===0;}
 // Returns true when the list was read (6-6: plates are only checked against
 // a list that really loaded).
 async function fetchFleetPlates(){
@@ -11742,6 +11792,7 @@ async function fetchFleetPlates(){
     fleetPlateRaw=raw;
     fleetPlates=active;
     fleetVehicles=rows.filter(r=>normalisePlate(r.plate)).map(r=>({plate:r.plate,fleet_no:r.fleet_no||'',active:!!r.active}));
+    fleetListRead=true; // SB-2c: the vehicle list has been read in this page load
     _plateViewVer++;_statsStale=true; // B6 6-11: display copies of the reports are rebuilt
     return true;
   }catch(err){console.error('[FleetDesk] fetchFleetPlates failed:',err);return false;}
@@ -12363,7 +12414,9 @@ function renderDiscViewBody(){
   const body=shown.map(r=>vehRowHtml(r)).join(''); // D-6a: a row opens the vehicle page (no box under it)
   list.innerHTML=shown.length
     ?`<div class="vehicles-table-wrap veh-table-wrap"><table class="vehicles-table veh-table">${head}<tbody>${body}</tbody></table></div>`
-    :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'}</p>`;
+    :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':!vehListKnownEmpty()?'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'
+      // SB-2c: the vehicle list is known to be empty → "vehicle list first", worded for the role (the owner gets the button)
+      :isOwner()?'No vehicles yet. Load your vehicle list first — fuel statements are matched to it.':canWrite()?'No vehicles yet. Ask the owner to load the vehicle list — fuel statements are matched to it.':'No vehicles yet.'}</p>${!rows.length&&vehListKnownEmpty()&&isOwner()?'<button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="openBusList()">Load vehicle list</button>':''}`;
   // D-5d: a search with no match in this tab says where it does match ("No match in All · 1 match in
   // Not in the vehicle list"); the tab name opens that tab, the search text stays
   const TAB={all:'All',unlisted:'Not listed',nofills:'No fills this month',archived:'Archived'},cur=segRows[_veh.seg]?_veh.seg:'all';
