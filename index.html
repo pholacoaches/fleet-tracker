@@ -6625,7 +6625,6 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     const change=`<div class="up-mbtns"><button type="button" class="up-mbtn" data-act="mclear" data-item="${a(i.id)}">Change</button></div>`;
     if(st.state==='open'){
       const res=i.res||{candidates:[]},cands=res.candidates||[];
-      const best=res.oneTap?cands.find(c=>samePlate(c.plate,res.oneTap)):null;
       const off=c=>c.active===false?' (archived)':'';
       // SB-2a: each candidate's odometer line — the check a pick would run (as matchItemState: that vehicle's history,
       // odometerFit for each of the item's fills, no per-fill choices). Display only; the mark is always a glyph + words.
@@ -6636,6 +6635,9 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
         const mark=o.bad?`<span class="up-mbad">✗ Odometer does not fit${n===1?'':` for ${o.bad} of ${n} fills`}</span>`
           :o.ok?`<span class="up-mok">✓ Odometer fits${n===1?'':o.ok===n?` for all ${n} fills`:` for ${o.ok} of ${n} fills`}</span>`:'Not odometer-checked';
         return`Last: ${e(fmtKm(o.last.odometer))} km on ${e(o.last.date)} · ${mark}`;};
+      // SB-2b (Greg 18 Nov, option B): no ★ when one of the item's fills does not fit the one-tap vehicle's odometer history —
+      // it is then drawn as a plain row like any other candidate (no "Use this", no Enter). A fill that is not checked keeps the ★.
+      const tap=res.oneTap?cands.find(c=>samePlate(c.plate,res.oneTap)):null,best=tap&&!odoOf(tap).bad?tap:null;
       const two='style="display:flex;flex-direction:column;gap:2px;"'; // the row's two lines, stacked
       const cand=(c,isBest)=>`<button type="button" class="up-mcand${isBest?' up-mcand-best':''}" data-act="mpick" data-item="${a(i.id)}" data-plate="${a(c.plate)}" data-how="${isBest?'one tap':'picked'}"><span ${two}><span>${isBest?'★ ':''}<b>${e(c.plate)}</b>${e(off(c))} — ${e(c.reason)}</span><span>${odoLine(odoOf(c))}</span></span>${isBest?'<span class="up-muse">Use this</span>':''}</button>`;
       const newOpt=plateKey(typed)?(owner?`New vehicle — add ${typed} to the vehicle list (archived)`:`Keep as printed (${typed}) — not added to the vehicle list`):'';
