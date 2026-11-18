@@ -692,7 +692,7 @@ body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 .up-mcand > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
 .up-mcand b { color:var(--text); }
 .up-muse { flex-shrink:0; background:var(--accent); color:#fff; border-radius:6px; padding:4px 10px; font-weight:700; white-space:nowrap; }
-.up-muse-o { background:#fff; color:var(--accent); border:1.5px solid var(--accent); padding:2.5px 8.5px; } /* SB-2a: the same pill, outlined (New vehicle / Keep as printed) */
+.up-muse-o { background:#fff; color:var(--accent); border:1px solid var(--accent); padding:3px 9px; } /* SB-2a: the same pill, outlined (New vehicle / Keep as printed); SB-2d: a whole-pixel border, so its box equals "Use this" at every pixel ratio */
 .up-mcmp { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-top:8px; }
 .up-mside { background:var(--surface2); border-radius:8px; padding:6px 8px; min-width:0; }
 .up-mside div { overflow-wrap:anywhere; }
@@ -700,6 +700,7 @@ body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 .up-mok { color:var(--green); margin-top:6px; }
 .up-mwarn { color:var(--amber); margin-top:6px; overflow-wrap:anywhere; }
 .up-mbad { color:var(--red); margin-top:6px; overflow-wrap:anywhere; }
+.up-mcand .up-mok, .up-mcand .up-mbad { font-weight:700; } /* SB-2d: the fits / does not fit mark on the Check page's candidate rows is bold */
 .up-mfill { margin-top:6px; padding-left:8px; border-left:3px solid var(--red-border); overflow-wrap:anywhere; }
 .up-mbtns { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
 .up-mbtn { padding:5px 10px; border-radius:6px; border:1.5px solid var(--border2); background:#fff; font-family:var(--font); font-size:12px; font-weight:700; color:var(--text2); cursor:pointer; }
@@ -3742,10 +3743,10 @@ function emptyStateDraw(){
   sub.textContent=emptyStateDraw.sub;delete es.dataset.steps;
   if(!want)return;
   const card='class="fc-panel" data-role="write" style="width:100%;max-width:520px;margin:0;padding:16px 18px;text-align:left;"';
-  const step=(id,n,title,text,more)=>`<div id="${id}" ${card}><div style="display:flex;gap:12px;align-items:flex-start;"><span class="fc-chip${n===2?' fc-grey':''}">${n}</span><div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;color:var(--text);">${title}</div><div style="font-size:13px;color:var(--text2);line-height:1.5;margin-top:3px;">${text}</div>${more}</div></div></div>`;
+  const step=(id,n,title,text,more)=>`<div id="${id}" ${card}><div style="display:flex;gap:12px;align-items:flex-start;"><span class="fc-chip${n===2?' fc-grey':''}">${n}</span><div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;color:var(--text);">${title}</div>${text?`<div style="font-size:13px;color:var(--text2);line-height:1.5;margin-top:3px;">${text}</div>`:''}${more}</div></div></div>`; // SB-2d: no sentence, no line
   sub.textContent='Two steps and the dashboard builds itself — spend, cost per km, odometer checks and fuel use, all in one place.';
   dz.insertAdjacentHTML('beforebegin',step('esStep1',1,'Load your vehicle list',want==='owner'?'Your plates and fleet numbers, so every fill lands on the right vehicle.':'Ask the owner to load your vehicle list — your plates and fleet numbers, so every fill lands on the right vehicle.',
-    want==='owner'?'<button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="openBusList()">Load vehicle list</button>':'')+step('esStep2',2,'Upload your fuel statement','PDF or Excel, from your fuel supplier.',''));
+    want==='owner'?'<button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="openBusList()">Load vehicle list</button>':'')+step('esStep2',2,'Upload your fuel statement','','')); // SB-2d: step 2 has no sentence — the drop zone says "PDF or Excel"
   document.getElementById('esStep2').appendChild(dz);
   es.dataset.steps=want;
 }
@@ -6673,8 +6674,9 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
         i.fills.forEach(f=>{const fit=odometerFit(f,hist);last=last||fit.last;if(fit.state==='ok')ok++;else if(fit.state==='blocked')bad++;});return{ok,bad,last};};
       const odoLine=o=>{
         if(!o.last)return'No odometer history yet — not odometer-checked';
-        const mark=o.bad?`<span class="up-mbad">✗ Odometer does not fit${n===1?'':` for ${o.bad} of ${n} fills`}</span>`
-          :o.ok?`<span class="up-mok">✓ Odometer fits${n===1?'':o.ok===n?` for all ${n} fills`:` for ${o.ok} of ${n} fills`}</span>`:'Not odometer-checked';
+        // SB-2d: a no-break space after the glyph, so a phone never ends a line with the bare ✓ / ✗
+        const mark=o.bad?`<span class="up-mbad">✗\u00a0Odometer does not fit${n===1?'':` for ${o.bad} of ${n} fills`}</span>`
+          :o.ok?`<span class="up-mok">✓\u00a0Odometer fits${n===1?'':o.ok===n?` for all ${n} fills`:` for ${o.ok} of ${n} fills`}</span>`:'Not odometer-checked';
         return`Last: ${e(fmtKm(o.last.odometer))} km on ${e(o.last.date)} · ${mark}`;};
       // SB-2b (Greg 18 Nov, option B): no ★ when one of the item's fills does not fit the one-tap vehicle's odometer history —
       // it is then drawn as a plain row like any other candidate (no "Use this", no Enter). A fill that is not checked keeps the ★.
@@ -10738,6 +10740,7 @@ async function blLoad(again=false){
   steps.forEach(s=>{if(s.state==='run')s.state='bad';});
   dlog(`[FleetDesk] bus list load: ${steps.map(s=>`${s.name} ${s.saved}/${s.n} ${s.state}`).join(', ')}`);
   await blReadFleet();
+  if(steps.some(s=>s.saved)){renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand();} // SB-2d: the page behind the dialog follows a load that saved something (as blSwitchOn, SB-1b)
   _bl.busy=false;_bl.stage='done';renderBusList();
 }
 // Switch ON (vehicles.active) — the same PATCH the compliance Restore uses.
