@@ -692,6 +692,7 @@ body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
 .up-mcand > span:first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
 .up-mcand b { color:var(--text); }
 .up-muse { flex-shrink:0; background:var(--accent); color:#fff; border-radius:6px; padding:4px 10px; font-weight:700; white-space:nowrap; }
+.up-muse-o { background:#fff; color:var(--accent); border:1.5px solid var(--accent); padding:2.5px 8.5px; } /* SB-2a: the same pill, outlined (New vehicle / Keep as printed) */
 .up-mcmp { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-top:8px; }
 .up-mside { background:var(--surface2); border-radius:8px; padding:6px 8px; min-width:0; }
 .up-mside div { overflow-wrap:anywhere; }
@@ -6626,8 +6627,21 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       const res=i.res||{candidates:[]},cands=res.candidates||[];
       const best=res.oneTap?cands.find(c=>samePlate(c.plate,res.oneTap)):null;
       const off=c=>c.active===false?' (archived)':'';
-      const cand=(c,isBest)=>`<button type="button" class="up-mcand${isBest?' up-mcand-best':''}" data-act="mpick" data-item="${a(i.id)}" data-plate="${a(c.plate)}" data-how="${isBest?'one tap':'picked'}"><span>${isBest?'★ ':''}<b>${e(c.plate)}</b>${e(off(c))} — ${e(c.reason)}</span>${isBest?'<span class="up-muse">Use this</span>':''}</button>`;
+      // SB-2a: each candidate's odometer line — the check a pick would run (as matchItemState: that vehicle's history,
+      // odometerFit for each of the item's fills, no per-fill choices). Display only; the mark is always a glyph + words.
+      const odoOf=c=>{const hist=preview.match?.historyOf?preview.match.historyOf(c.plate):[];let ok=0,bad=0,last=null;
+        i.fills.forEach(f=>{const fit=odometerFit(f,hist);last=last||fit.last;if(fit.state==='ok')ok++;else if(fit.state==='blocked')bad++;});return{ok,bad,last};};
+      const odoLine=o=>{
+        if(!o.last)return'No odometer history yet — not odometer-checked';
+        const mark=o.bad?`<span class="up-mbad">✗ Odometer does not fit${n===1?'':` for ${o.bad} of ${n} fills`}</span>`
+          :o.ok?`<span class="up-mok">✓ Odometer fits${n===1?'':o.ok===n?` for all ${n} fills`:` for ${o.ok} of ${n} fills`}</span>`:'Not odometer-checked';
+        return`Last: ${e(fmtKm(o.last.odometer))} km on ${e(o.last.date)} · ${mark}`;};
+      const two='style="display:flex;flex-direction:column;gap:2px;"'; // the row's two lines, stacked
+      const cand=(c,isBest)=>`<button type="button" class="up-mcand${isBest?' up-mcand-best':''}" data-act="mpick" data-item="${a(i.id)}" data-plate="${a(c.plate)}" data-how="${isBest?'one tap':'picked'}"><span ${two}><span>${isBest?'★ ':''}<b>${e(c.plate)}</b>${e(off(c))} — ${e(c.reason)}</span><span>${odoLine(odoOf(c))}</span></span>${isBest?'<span class="up-muse">Use this</span>':''}</button>`;
       const newOpt=plateKey(typed)?(owner?`New vehicle — add ${typed} to the vehicle list (archived)`:`Keep as printed (${typed}) — not added to the vehicle list`):'';
+      // SB-2a: the list's New vehicle / Keep as printed choice as a visible button too (drawn exactly when the list has it);
+      // its click chooses that option in the list, so the list's own handler does the work.
+      const newBtn=newOpt?`<button type="button" class="up-mcand" data-act="mnew" data-item="${a(i.id)}"><span ${two}><span><b>${owner?`New vehicle — add ${e(typed)}`:`Keep as printed (${e(typed)})`}</b></span><span>${owner?'Added to the vehicle list, archived, when you save':'Not added to the vehicle list — the owner reviews it under Pending review'}</span></span><span class="up-muse up-muse-o">${owner?'Add as new':'Keep'}</span></button>`:'';
       const sel=`<select data-mselect="${a(i.id)}" aria-label="Vehicle for ${n===1?'this fill':'these fills'}"><option value="">${best?'Other choices…':'Choose vehicle…'}</option>`+
         (best?cands.filter(c=>c!==best):[]).map(c=>`<option value="${a(c.plate)}">${e(c.plate)} — ${e(c.reason)}</option>`).join('')+
         allVeh.map(v=>`<option value="${a(v.plate)}">${e(vehicleLabel(v.plate))}${v.active?'':' (archived)'}</option>`).join('')+
@@ -6635,7 +6649,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
         // B7 (7-2): replaces "Skip"; owner only, the fills are kept as not counted.
         (owner?`<option value="${a(PREVIEW_SKIP)}">Exclude ${n===1?'fill':'fills'} (not our vehicle)</option>`:'')+'</select>';
       return head+i.fills.slice(0,2).map(mLine).join('')+(n>2?`<div class="up-item-why">+ ${n-2} more</div>`:'')+why+
-        (best?cand(best,true):cands.map(c=>cand(c,false)).join(''))+sel;
+        (best?cand(best,true):cands.map(c=>cand(c,false)).join(''))+newBtn+sel;
     }
     if(st.state==='skip')return head+`<div class="up-item-why">Excluded — not our vehicle. ${n===1?'This fill is':`These ${n} fills are`} kept in the not-counted list, not counted.</div>`+change;
     if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, archived, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles). The owner will review it under Pending review.`}</div>`+change;
@@ -6987,6 +7001,8 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     // B6 plate match items.
     const mi=el?.dataset.item,mk=mi+'#'+el?.dataset.k;
     if(act==='mpick'){choices[mi]={plate:el.dataset.plate,how:el.dataset.how==='one tap'?'one tap':'picked'};clearPerFill(mi);refresh();return;}
+    // SB-2a: the visible New vehicle / Keep as printed button = that option chosen in the item's own list (the 'change' handler above).
+    if(act==='mnew'){const sel=[...ov.querySelectorAll('select[data-mselect]')].find(x=>x.dataset.mselect===mi);if(sel){sel.value=PREVIEW_NEW;sel.dispatchEvent(new Event('change',{bubbles:true}));}return;}
     if(act==='mclear'){choices[mi]=undefined;clearPerFill(mi);refresh();return;}
     // A per-fill change also clears a confirmed Remember (its fill count changed).
     if(act==='fskip'){choices[mk]=PREVIEW_SKIP;delete choices[mi+'#rem'];refresh();return;}
