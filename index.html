@@ -4801,7 +4801,8 @@ function computeVehicleStats(v,fleetAvg){
 //   {filename, source, month:'MM.YYYY', scheduleTotal|null, fees|null, uploadedAt}
 function statementOf(reportData){
   return{filename:reportData.filename||'',source:(reportData.sources||[])[0]||'',month:getPeriod(reportData.scheduleDate),
-    scheduleTotal:reportData.scheduleTotal??null,fees:reportData.fees??null,uploadedAt:new Date().toISOString()};
+    scheduleTotal:reportData.scheduleTotal??null,fees:reportData.fees??null,uploadedAt:new Date().toISOString(),
+    ...(reportData.reportDateTyped?{reportDateTyped:reportData.reportDateTyped}:{})}; // SB-3b: a Report Date the owner typed {date, by, at} — only then
 }
 // The statements of a month report saved before 4-7: one entry for the whole
 // report. Its month = its Report Date month if it has one, else the month
@@ -6284,7 +6285,7 @@ function dupRowKey(f){
 function buildUploadPreview(input){
   const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
     totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null,chain=null,plateMatch=null,
-    statementTotal=null,feeTotal=0,alreadySavedAmount=0}=input;
+    statementTotal=null,feeTotal=0,alreadySavedAmount=0,dateAsk=null}=input;
   const monthOf=f=>String(f.date||'').slice(3);
   let prevMonth='';
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
@@ -6356,6 +6357,9 @@ function buildUploadPreview(input){
   if(outside)blocks.push(`${outside} fill${outside===1?' is':'s are'} dated outside ${monthLabel(ownMonth)}. Saving these comes in a later update.`);
   if(saveOffNote)blocks.push(saveOffNote);
   if(!all.length&&!sheetChoice?.length)blocks.push('Nothing new to save — everything in this file is already saved.');
+  // SB-3b: the statement date the owner types (an Engen scan with no Report Date read) — one more required item, first,
+  // with a fixed id (not from the counter, so every other item keeps its id). dateAsk = {latest, noDates, typed}.
+  if(dateAsk)items.unshift({id:'date',kind:'date',required:true,latest:dateAsk.latest||'',noDates:!!dateAsk.noDates,typed:dateAsk.typed||''});
   return{source,how,filename,ownMonth,periodLabel:periodLabel(ownMonth,all),totals,notCounted:nc,info,items,blocks,fills:saveFills,
     mismatches:plateCheck?null:[...mismatches],plateSums:plateCheck?.sums||null,match,
     // B7 (7-3): for the money tie-out line (statement total null = none printed).
@@ -6547,6 +6551,8 @@ function previewSummary(preview,choices={}){
   // Trojan balance gaps: Save waits until each is confirmed as "still to come".
   let gapOpen=0;
   const gaps=preview.items.filter(i=>i.kind==='gap').map(i=>{const ok=choices[i.id]===PREVIEW_GAP;if(!ok)gapOpen++;return{side:i.side,confirmed:ok};});
+  // SB-3b: the statement date — open until a typed date is accepted (or after its Change); counted like any other open item.
+  open+=preview.items.filter(i=>i.kind==='date'&&(!i.typed||choices[i.id]==='open')).length;
   const mismatches=sums?plateMismatches(sums):(preview.mismatches||[]);
   const blocks=[...preview.blocks];
   if(sums&&mismatches.length)blocks.unshift(MISMATCH_BLOCK);
@@ -6637,20 +6643,34 @@ function odoItemState(item,choices,match){
 // left out); onCancel(). Every value that came from a file is escaped. Save
 // stays off while previewSummary says so and locks after one press. Nothing
 // here saves — onSave does.
-function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
+function showUploadPreview(preview,opts={}){
+  const{vehicles=[],onSave,onCancel,onSheet,onDate,keep}=opts; // SB-3b: + onDate (a typed statement date accepted) and keep
   // A preview still open is replaced silently (its key handler removed too).
   const old=document.getElementById('uploadPreview');
   if(old){old.__close?.();old.remove();}
   const e=escapeHtml,a=escAttr,choices={};
   // B7 (7-2): readings typed but not yet used (kept across redraws); the no-km box open or not.
   const drafts={};let nkOpen=false;
+  // SB-3b: the page built again for an accepted typed date keeps every decision (and typed draft) of an item that is still
+  // in the new preview — the same kind and the same fills (by value); the item's id may differ (the no-km box sits after the
+  // period items). Items that are gone lose their decisions; new items start open. The date item starts from its own state.
+  if(keep){
+    const sig=i=>JSON.stringify([i.kind,i.typed??'',i.fleet??'',i.key??'',i.fill??null,i.fills??null,i.fees??null]);
+    const was=new Map((keep.items||[]).filter(i=>i.kind!=='date').map(i=>[sig(i),i.id]));
+    preview.items.forEach(i=>{
+      const o=i.kind==='date'?null:was.get(sig(i));if(o==null)return;
+      const move=(from,to)=>Object.keys(from||{}).forEach(k=>{if(k===o||k.startsWith(o+'#'))to[i.id+k.slice(o.length)]=from[k];});
+      move(keep.choices,choices);move(keep.drafts,drafts);
+    });
+  }
+  let dateErr=''; // SB-3b: the guard rule's refusal under the date box (until the next "Use this date")
   let locked=false;
   const plates=[...new Set(vehicles.map(plateKey).filter(Boolean))].sort();
   // Each part on one line (a number never splits); the line wraps between parts.
   const fillLine=f=>f?[`${f.date||''}${f.time?' '+f.time:''}`,f.plateRead||'no plate',fmtLitres(f.litres),fmtRand(f.amount),f.txnNo||''].filter(Boolean).map(x=>`<span class="up-nw">${e(x)}</span>`).join(' · '):'';
   const tot=preview.totals||{state:'none',text:''};
   const state=['ok','fail'].includes(tot.state)?tot.state:'none';
-  const order={sheet:-1,gap:-0.5,plate:0,match:0,dup:0.5,odo:1,period:2,nokm:3};
+  const order={date:-2,sheet:-1,gap:-0.5,plate:0,match:0,dup:0.5,odo:1,period:2,nokm:3}; // SB-3b: the statement date first
   const items=[...preview.items].sort((x,y)=>order[x.kind]-order[y.kind]);
   // B6 (6-6): a plate match item — drawn by refresh(), since it changes with
   // the choice: candidates (best one as one tap only when safe) + every
@@ -6790,7 +6810,25 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     if(st.state==='once')return head+`<div class="up-item-why">Counted once — ${n>2?`the other ${n-1} rows are`:'the other row is'} kept under Not counted.</div><div class="up-mbtns">${btn('dundo','Undo')}</div>`;
     return head+rows+same+`<div class="up-mbtns">${btn('dboth',n>2?`Count all ${n}`:'Count both')}${owner?btn('donce','Count once'):''}</div>`;
   };
+  // SB-3b: the statement date (an Engen scan with no Report Date read). Owner: the date box (the app's native date input,
+  // the Tyres form's field look) + "Use this date"; manager: words only; no readable fill date: words only. Done: the
+  // typed date, the month it is saved under, [Change]. Every typed / read value is escaped.
+  const dateOpenOf=i=>!i.typed||choices[i.id]==='open';
+  const renderDate=i=>{
+    const head=t=>`<div class="up-mhead">${t}</div>`,why=t=>`<div class="up-item-why">${t}</div>`;
+    if(!dateOpenOf(i))return head(`Statement date · ${e(fmtTxDate(i.typed))}`)+why(`Typed by you, not read from the scan. This statement is saved under ${e(monthLabel(i.typed.slice(3)))}.`)+
+      `<div class="up-mbtns"><button type="button" class="up-mbtn" data-act="datchange" data-item="${a(i.id)}">Change</button></div>`;
+    if(i.noDates)return head('Statement date')+why('The Report Date printed on this statement could not be read, and no fill on it has a readable date to check a typed date against. Nothing can be saved — please upload the file again.');
+    if(!isOwner())return head('Statement date')+why('The Report Date printed on this statement could not be read. Only the owner can type it in. Cancel this upload and ask the owner to upload this statement.');
+    const lim=typedReportDateLimits(i.latest,new Date());
+    return head('Statement date')+why('The Report Date printed on this statement could not be read. Type it in exactly as it is printed at the top of the statement.')+
+      `<div class="up-mbtns"><div class="tf-field"><label for="upDateIn">Report Date</label><input type="date" id="upDateIn" data-dinput="${a(i.id)}" min="${a(lim.min)}" max="${a(lim.max)}" value="${a(drafts[i.id]??'')}"></div></div>`+
+      (dateErr?`<div class="up-mbad">${e(dateErr)}</div>`:'')+
+      `<div class="up-mbtns"><button type="button" class="up-mbtn up-mbtn-go" data-act="datuse" data-item="${a(i.id)}">Use this date</button></div>`+
+      why(`Latest fill on this statement: ${e(fmtTxDate(i.latest))}`);
+  };
   const itemHtml=i=>{
+    if(i.kind==='date')return`<div class="up-item" data-dateitem="${a(i.id)}"></div>`; // SB-3b: drawn by refresh()
     if(i.kind==='match')return`<div class="up-item" data-mitem="${a(i.id)}"></div>`;
     if(i.kind==='dup')return`<div class="up-item" data-ditem="${a(i.id)}"></div>`;
     if(i.kind==='odo')return`<div class="up-item" data-oitem="${a(i.id)}"></div>`;
@@ -6885,6 +6923,13 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       if(!el||!st)return;
       el.innerHTML=renderMatch(i,st);el.classList.toggle('up-item-off',st.blocked>0);
     });
+    // SB-3b: the statement date (the date box keeps its focus across a redraw while it is open).
+    preview.items.filter(i=>i.kind==='date').forEach(i=>{
+      const el=ov.querySelector(`[data-dateitem="${i.id}"]`);if(!el)return;
+      const focus=document.activeElement?.id==='upDateIn';
+      el.innerHTML=renderDate(i);
+      if(focus)el.querySelector('#upDateIn')?.focus({preventScroll:true});
+    });
     // B7 (7-3): duplicate rows + the money tie-out line.
     preview.items.filter(i=>i.kind==='dup').forEach(i=>{
       const el=ov.querySelector(`[data-ditem="${i.id}"]`),st=s.dupStates[i.id];
@@ -6927,15 +6972,16 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   // [Change] once decided; items with no choice (period: dated outside the
   // month, blocks saving; nokm: the optional no-odometer box) are listed as
   // information. cur = the item in the pane (null = "All decided").
-  const DECIDE=['sheet','gap','plate','match','dup','odo'];
+  const DECIDE=['date','sheet','gap','plate','match','dup','odo']; // SB-3b: + the statement date
   const decideItems=items.filter(i=>DECIDE.includes(i.kind)),infoItems=items.filter(i=>!DECIDE.includes(i.kind));
   let cur,wasOpen={};
-  const itemOpen=(i,s)=>i.kind==='match'?(s.matchStates[i.id]?.state==='open'||s.matchStates[i.id]?.blocked>0):i.kind==='dup'?s.dupStates[i.id]?.state==='open':i.kind==='odo'?s.odoStates[i.id]?.state==='open'
+  const itemOpen=(i,s)=>i.kind==='date'?dateOpenOf(i):i.kind==='match'?(s.matchStates[i.id]?.state==='open'||s.matchStates[i.id]?.blocked>0):i.kind==='dup'?s.dupStates[i.id]?.state==='open':i.kind==='odo'?s.odoStates[i.id]?.state==='open'
     :i.kind==='gap'?choices[i.id]!==PREVIEW_GAP:i.kind==='plate'?!choices[i.id]:i.kind==='sheet'; // a chosen vehicle whose odometer still blocks is not decided yet
-  const itemLabel=i=>i.kind==='match'?`${i.typed||'no plate printed'}${i.fleet?' · fleet no '+i.fleet:''} · ${i.fills.length} fill${i.fills.length===1?'':'s'}`
+  const itemLabel=i=>i.kind==='date'?(dateOpenOf(i)?'Statement date · not read':'Statement date'):i.kind==='match'?`${i.typed||'no plate printed'}${i.fleet?' · fleet no '+i.fleet:''} · ${i.fills.length} fill${i.fills.length===1?'':'s'}`
     :i.kind==='dup'?`Duplicate row · ${i.fills[0]?.date||''}`:i.kind==='odo'?`Odometer reading flagged · ${busOf(i.fill?.plateRead)}`:String(i.text||'');
   const itemResult=(i,s)=>{
     const owner=!!preview.match?.isOwner;
+    if(i.kind==='date')return`${fmtTxDate(i.typed)} · typed`; // SB-3b
     if(i.kind==='match'){const st=s.matchStates[i.id];return st.state==='skip'?'Excluded — not our vehicle':st.state==='new'?(owner?`New vehicle ${st.plate}`:`Keep as printed (${st.plate})`):busOf(st.plate);}
     if(i.kind==='plate')return choices[i.id]===PREVIEW_SKIP?'Excluded — not our vehicle':String(choices[i.id]);
     if(i.kind==='dup'){const n=i.fills.length;return s.dupStates[i.id].state==='both'?(n>2?`Counted all ${n}`:'Counted both'):'Counted once';}
@@ -6990,7 +7036,7 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
       show(decideItems[el.dataset.nav==='next'?(k<0?0:(k+1)%L):(k<0?L-1:(k-1+L)%L)].id);return;}
     // [Change] in the list = the item's own reopen action (the drawer's Change / Undo button, or clearing its choice list)
     const id=el.dataset.change,slot=ov.querySelector(`[data-slot="${id}"]`);cur=id;moved=true;
-    const own=slot?.querySelector(`[data-act="mclear"][data-item="${id}"],[data-act="oundo"][data-item="${id}"],[data-act="dundo"][data-item="${id}"]`);
+    const own=slot?.querySelector(`[data-act="mclear"][data-item="${id}"],[data-act="oundo"][data-item="${id}"],[data-act="dundo"][data-item="${id}"],[data-act="datchange"][data-item="${id}"]`); // SB-3b: + the date's Change
     if(own){own.click();return;}
     const sel=slot?.querySelector(`select[data-item="${id}"]`);if(sel){sel.value='';sel.dispatchEvent(new Event('change',{bubbles:true}));}
   });
@@ -7079,6 +7125,19 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
     if(act==='dboth'){choices[mi]='both';refresh();return;}
     if(act==='donce'){choices[mi]='once';refresh();return;}
     if(act==='dundo'){delete choices[mi];refresh();return;}
+    // SB-3b: "Use this date" — the guard rule; refused → one red line, nothing else changes; accepted → the page is built
+    // again for that date (onDate), keeping the decisions it can. Change → the box again with the typed date in it.
+    if(act==='datuse'){
+      if(locked)return;
+      const di=preview.items.find(x=>x.id===mi&&x.kind==='date');if(!di||!onDate)return;
+      const r=typedReportDateCheck(drafts[mi],di.latest,new Date());
+      if(!r.ok){dateErr=r.err;refresh();return;}
+      const np=onDate({date:r.date,at:new Date().toISOString()});
+      if(np)showUploadPreview(np,{...opts,keep:{items:preview.items,choices,drafts}});
+      return;
+    }
+    if(act==='datchange'){const di=preview.items.find(x=>x.id===mi&&x.kind==='date');if(!di)return;
+      choices[mi]='open';dateErr='';drafts[mi]=di.typed.split('.').reverse().join('-');refresh();ov.querySelector('#upDateIn')?.focus();return;}
     if(act==='nuse'){const key=mi+'#t'+el.dataset.k;choices[key]=drafts[key]??'';refresh();return;}
     if(act==='nundo'){const key=mi+'#t'+el.dataset.k;delete choices[key];delete drafts[key];refresh();return;}
     if(act==='save'){
@@ -7095,8 +7154,14 @@ function showUploadPreview(preview,{vehicles=[],onSave,onCancel,onSheet}={}){
   });
   // B7 (7-2): typed readings are kept as drafts until "Use" / "Add reading".
   ov.addEventListener('input',ev=>{
-    const k=ev.target?.dataset?.oinput||ev.target?.dataset?.ninput;
+    const k=ev.target?.dataset?.oinput||ev.target?.dataset?.ninput||ev.target?.dataset?.dinput; // SB-3b: + the date box
     if(k)drafts[k]=ev.target.value;
+  });
+  // SB-3b: Enter inside the date box = "Use this date", and nothing else (the page's own Enter shortcut never sees it).
+  ov.addEventListener('keydown',ev=>{
+    const id=ev.target?.dataset?.dinput;if(!id||ev.key!=='Enter')return;
+    ev.preventDefault();ev.stopPropagation();drafts[id]=ev.target.value;
+    ov.querySelector(`[data-act="datuse"][data-item="${id}"]`)?.click();
   });
   document.addEventListener('keydown',onKey);
   // D-7a: mounted in the frame — the page in #mainContent, its band where the frame band is.
@@ -7182,6 +7247,38 @@ function upMatched(preview,s){
 }
 // D-7a: the statement's printed total (Engen Schedule Total, Freight Pivot grand total) — null = none printed.
 function upStatementTotal(preview){return preview.tie&&isFinite(Number(preview.tie.statement))?Number(preview.tie.statement):null;}
+// SB-3b (Greg 19 Nov, guard rule A): the owner types a Report Date the scan did not give. A typed date d is accepted only
+//   when (1) d is on or after the latest fill on the statement, (2) d is at most TYPED_REPORT_DATE_MAX_DAYS after it and
+//   (3) d is not after today (the device's local date) — checked in that order. "latest" = the latest readable fill date
+//   of EVERY fill read from the statement (new, already saved, rows with no plate heading).
+const TYPED_REPORT_DATE_MAX_DAYS=31; // a statement is printed soon after its last fill; its own rule (not CPK_MAX_GAP_DAYS)
+function typedReportDateLatest(fills){
+  let best='',bt=-Infinity;
+  (fills||[]).forEach(f=>{
+    const s=String(f?.date||'').trim(),m=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s);if(!m)return;
+    const d=parseDateStr(s);if(d.getDate()!==+m[1]||d.getMonth()!==+m[2]-1||d.getFullYear()!==+m[3])return; // not a real date
+    if(d.getTime()>bt){bt=d.getTime();best=s;}
+  });
+  return best;
+}
+// SB-3b: {min,max} for the date box (YYYY-MM-DD): min = latest, max = the earlier of latest + the limit and today.
+function typedReportDateLimits(latest,now){
+  const L=parseDateStr(latest),cap=new Date(L.getFullYear(),L.getMonth(),L.getDate()+TYPED_REPORT_DATE_MAX_DAYS),T=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return{min:iso(L),max:iso(cap<T?cap:T)};
+}
+// SB-3b: value = the date box's YYYY-MM-DD. -> {ok:true, date:'DD.MM.YYYY'} | {ok:false, err} (the words under the box).
+function typedReportDateCheck(value,latest,now){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||'').trim());
+  const d=m?new Date(+m[1],+m[2]-1,+m[3]):null;
+  if(!d||d.getFullYear()!==+m[1]||d.getMonth()!==+m[2]-1||d.getDate()!==+m[3])return{ok:false,err:'Type the date printed on the statement.'};
+  const date=`${m[3]}.${m[2]}.${m[1]}`,L=parseDateStr(latest),T=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const w=fmtTxDate(date),lw=fmtTxDate(latest);
+  if(d>T)return{ok:false,err:`✗ ${w} is in the future. Check the date printed on the statement.`};
+  if(d<L)return{ok:false,err:`✗ ${w} is before the latest fill on this statement (${lw}). Check the date printed on the statement.`};
+  if(d>new Date(L.getFullYear(),L.getMonth(),L.getDate()+TYPED_REPORT_DATE_MAX_DAYS))return{ok:false,err:`✗ ${w} is more than ${TYPED_REPORT_DATE_MAX_DAYS} days after the latest fill on this statement (${lw}). Check the date printed on the statement.`};
+  return{ok:true,date};
+}
 
 // CPK fuel fix B3: the one "check and save" end of an Engen PDF read.
 //   fills         [{date,plateRead,odometer,litres,amount,merchant,isCompetitor,txnNo,source}]
@@ -7244,8 +7341,16 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   // SUBTOTAL (AI path) — the user is told to upload again.
   const reportDate=/^\d{2}\.\d{2}\.\d{4}$/.test(headerData?.reportDate||'')?headerData.reportDate:'';
   const plateMatch=await loadPlateMatch(); // B6: plates checked against the vehicle list
-  const preview=buildUploadPreview({
-    source:'Engen',how,filename,ownMonth:reportDate.slice(3),prevMonthOk:true,plateMatch,
+  // SB-3b (Greg 19 Nov: options D + C, guard rule A): no Report Date ('' — none read, two different ones, not a date) and
+  // something new to save → the owner can type it (the date item). "latest" = the latest readable date of EVERY fill read
+  // from this statement. No readable date at all → no box for anyone, and today's red line stays. A typed date that is
+  // accepted builds the page again exactly as if it had been READ (build(typed)); it is saved as the Report Date, with
+  // reportDateTyped {date, by, at} on the statement. A read date never gets that field.
+  const askDate=!reportDate&&(newFills.length>0||groups.some(g=>g.fills.length>0));
+  const latest=askDate?typedReportDateLatest([...allFills,...orphanFills]):'';
+  let typedRD=null;
+  const build=(rd,ask)=>buildUploadPreview({
+    source:'Engen',how,filename,ownMonth:rd.slice(3),prevMonthOk:true,plateMatch,
     fills:newFills,alreadySaved:fills.length-newFills.length+orphanSaved.length,
     // B7 (7-3): money tie-out — statement = Schedule Total (fills + admin fees).
     statementTotal:scheduleTotal,feeTotal:fees.total,alreadySavedAmount:[...allFills,...orphanFills].filter(f=>isSaved(f)).reduce((s,f)=>s+(money(f.amount)||0),0),
@@ -7253,10 +7358,14 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
       :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
     plateCheck:{sums:plateSums,groups},
     notCounted:fees.count?[`${fees.count} admin fee${fees.count===1?'':'s'} (${fmtRand(fees.total)}) — on the statement, not fills`]:[],
-    saveOffNote:reportDate?mergeConflict(reportDate):"The statement's Report Date could not be read. Nothing can be saved — please upload the file again."
+    saveOffNote:rd?mergeConflict(rd):ask&&!ask.noDates?'':"The statement's Report Date could not be read. Nothing can be saved — please upload the file again.",
+    ...(ask?{dateAsk:ask}:{})
   });
+  const preview=build(reportDate,askDate?{latest,noDates:!latest,typed:''}:null);
   hideLoading();
   showUploadPreview(preview,{
+    // SB-3b: "Use this date" accepted on the page → the page built for that date (the page keeps the decisions it can).
+    ...(askDate&&latest?{onDate:({date,at})=>{typedRD={date,by:getAuthUserId()||'',at};return build(date,{latest,noDates:false,typed:date});}}:{}),
     vehicles:Object.keys(plateSums), // a plate choice is one of this statement's plates
     onCancel:()=>dlog('[FleetDesk] Upload cancelled at "Check before saving" — nothing saved'),
     // B4: the report is saved under the month the screen shows — the Report
@@ -7275,14 +7384,16 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
       // B7 (7-2): fills excluded as "not our vehicle" are saved as not counted
       // (never dropped) and their ids recorded, so a re-upload doesn't offer them again.
       const nc=sum?.notCounted||[];
+      const rd=typedRD?.date||reportDate; // SB-3b: the accepted typed date where the read one would be
       const saved=await finaliseAndSave({
-        scheduleDate:reportDate,reportDate,printDate:headerData?.scheduleDate||'',
+        scheduleDate:rd,reportDate:rd,printDate:headerData?.scheduleDate||'',
         customer:TENANT?.display_name||'—',
         accountNo:headerData?.accountNo||'—',
         fleetNo:headerData?.fleetNo||'—',
         scheduleTotal,fees:allFees,
         filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills),
-        ...(nc.length?{notCounted:nc}:{})
+        ...(nc.length?{notCounted:nc}:{}),
+        ...(typedRD?{reportDateTyped:{...typedRD}}:{}) // SB-3b: who typed it and when ("Use this date" pressed)
       },{engen:[...new Set([...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>uploadKeyOf('Engen',f)))]}); // B7 (7-3): each id once · U1-6: the key as printed
       return upSaveResult(saved,fleetVehicles.length>nVeh,sum?.aliases); // F3 (B-01): saved = the cloud took it; refused = finaliseAndSave's banner, whose words go in the page's footer (D-7c); D-13d (Q19): + the aliases already saved
     }
