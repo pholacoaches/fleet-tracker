@@ -372,6 +372,15 @@ const WORKER=(/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname)||loc
   ?'https://fleet-proxy-dev.gjtucker83.workers.dev'
   :'https://fleet-proxy.gjtucker83.workers.dev';
 
+// SB-4a (B-96): each of the page's three Worker requests (the link check, the photo, the reading) gets a limit. A
+// timer aborts the request, and the reading of its answer, after DRIVER_REQ_LIMIT_MS; it is cleared as soon as the
+// answer has been read, so a late timer changes nothing. What a timeout shows is each request's own catch.
+const DRIVER_REQ_LIMIT_MS=15000;
+function requestLimit(){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),DRIVER_REQ_LIMIT_MS);
+  return{signal:ac.signal,done:()=>clearTimeout(t),timedOut:()=>ac.signal.aborted};
+}
+
 let driver=null;          // {first_name, personal_code, tenant_id}
 let vehicleList=[];       // [{plate, fleet_no}] active vehicles
 let currentPlate='';
@@ -433,6 +442,7 @@ async function init(){
   // here. P2: only the AAA-XXXXXXXX format exists now — every tenant's codes
   // were regenerated (16 Sep 2026), so legacy AAA-0000 links are invalid.
   if(!code||!/^[A-Z]{3}-[A-HJ-NP-Z2-9]{8}$/.test(code)){showScreen('invalidScreen');return;}
+  const lim=requestLimit(); // SB-4a: a timeout throws below → the busy screen, as a thrown fetch does
   try{
     // P1: the Worker validates the code (rate-limited) via driver_page_init
     // server-side and returns a TRIMMED payload — first name only, the two
@@ -440,7 +450,8 @@ async function init(){
     // inactive code → 401, which lands on the invalid screen like before.
     const res=await fetch(`${WORKER}/driver/init`,{
       method:'POST',
-      headers:{'X-Driver-Code':code}
+      headers:{'X-Driver-Code':code},
+      signal:lim.signal
     });
     if(res.status===401){showScreen('invalidScreen');return;} // F4 (B-18): only the Worker's "not recognised" is a bad link
     const data=res.ok?await res.json():null;
@@ -466,8 +477,8 @@ async function init(){
     showScreen('greetScreen');
   }catch(err){
     console.error('[FleetDesk] code lookup failed:',err);
-    showScreen('busyScreen'); // F4 (B-18): a thrown fetch, an unreadable body
-  }
+    showScreen('busyScreen'); // F4 (B-18): a thrown fetch, an unreadable body; SB-4a: no answer in 15 s
+  }finally{lim.done();}
 }
 
 function renderPlateList(){
@@ -618,11 +629,13 @@ async function readOdometerWithAI(base64){
   // makes a retake or Retry REPLACE the previous upload instead of
   // accumulating.
   let outcome='error',aiOdo=null;
+  const lim=requestLimit(); // SB-4a: a timeout throws below → outcome stays 'error' (the connection line + Retry)
   try{
     const response=await fetch(`${WORKER}/driver/photo`,{
       method:'POST',
       headers:{'Content-Type':'application/json','X-Driver-Code':driver.personal_code},
-      body:JSON.stringify({image:base64,...(photoToken?{prev_token:photoToken}:{})})
+      body:JSON.stringify({image:base64,...(photoToken?{prev_token:photoToken}:{})}),
+      signal:lim.signal
     });
     if(readNo!==photoReadSeq)return;
     if(response.ok){
@@ -639,7 +652,7 @@ async function readOdometerWithAI(base64){
   }catch(err){
     if(readNo!==photoReadSeq)return;
     console.error('[FleetDesk] AI odometer read failed:',err);
-  }
+  }finally{lim.done();}
   if(outcome==='ok'){
     aiDetectedOdometer=aiOdo;
     status.className='ai-status success';
@@ -710,6 +723,9 @@ async function submitReading(){
   const btn=document.getElementById('submitBtn');
   btn.disabled=true;
   btn.innerHTML='<span class="loading-spinner"></span> Submitting...';
+  // SB-4a: a timeout throws below → the catch's banner with the timeout words (chosen by whether this submit
+  // carried a photo token), Submit back on. Never "retake" (R3-3: a new photo is a new reading).
+  const lim=requestLimit(),hadToken=!!photoToken;
   try{
     // P1: the Worker verifies the photo token, re-checks the odometer bounds
     // and the plate against the tenant's own list, and writes the reading
@@ -718,10 +734,12 @@ async function submitReading(){
     const response=await fetch(`${WORKER}/driver/submit`,{
       method:'POST',
       headers:{'Content-Type':'application/json','X-Driver-Code':driver.personal_code},
-      body:JSON.stringify({...(photoToken?{photo_token:photoToken}:{}),plate:currentPlate,odometer:odo,notes:notes||null})
+      body:JSON.stringify({...(photoToken?{photo_token:photoToken}:{}),plate:currentPlate,odometer:odo,notes:notes||null}),
+      signal:lim.signal
     });
     let out=null;
     try{out=await response.json();}catch{/* non-JSON body → generic error below */}
+    if(lim.timedOut())throw new DOMException('No answer in time','AbortError'); // SB-4a: the answer's body never came
     if(response.status===409&&out&&out.error&&out.error.code==='already_received'){
       photoBase64='';photoToken=''; // U2-2: the reading is in — this photo can't make another one
       document.getElementById('alreadyMsg').textContent=out.error.message;
@@ -748,10 +766,12 @@ async function submitReading(){
     showScreen('thanksScreen');
   }catch(err){
     console.error('[FleetDesk] submit failed:',err);
-    showDriverError('Something went wrong. Please try again or contact the office.');
+    showDriverError(!lim.timedOut()?'Something went wrong. Please try again or contact the office.'
+      :hadToken?'No answer yet. Your reading may already be in. Tap Submit again, it won\'t be counted twice.'
+      :'No answer yet. Your reading may already be in. Tap Submit again, the office will remove any double.');
     btn.disabled=false;
     btn.innerHTML=svgIcon('check')+' Submit odometer reading';
-  }
+  }finally{lim.done();}
 }
 
 function showDriverError(msg){
