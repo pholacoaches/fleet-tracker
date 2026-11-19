@@ -7534,7 +7534,9 @@ async function extractWithAI(base64Data,filename){
       addRows(short[0],o,'');
     }
 
-    if(headerData)headerData.reportDate=reportDateRead||'';
+    // SB-3a: a Report Date that WAS read is kept even when no page gave a Schedule Date (headerData was only made from
+    // one, so the date was thrown away and Save stayed off). Nothing else is made up: no Schedule Date, account or fleet no.
+    if(headerData)headerData.reportDate=reportDateRead||'';else headerData={reportDate:reportDateRead||''};
     await checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerData,filename,how:'AI',orphanGroups});
 
   }catch(err){
