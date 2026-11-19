@@ -99,11 +99,15 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 
 /* ── Confirm ── */
 .confirm-wrap { display: flex; flex-direction: column; align-items: center; gap: 24px; min-height: 60vh; justify-content: center; text-align: center; padding: 12px; }
+/* SB-4d (R3-5): the plate stays on ONE line (no break-all, so it never breaks mid-word). The size follows the box: the
+   room is the screen width less 106px (page, card, border and padding), and an 8-character plate such as FYZ245MP or
+   LY14YHGP measures 5.18 × the font size + 16px of spacing; ÷ 5.3 leaves a small margin. Capped at the old 64px. A
+   longer name wraps at a hyphen or a space. */
 .confirm-plate {
-  font-family: var(--font); font-size: clamp(40px, 13vw, 64px); font-weight: 800;
+  font-family: var(--font); font-size: clamp(24px, calc((100vw - 122px) / 5.3), 64px); font-weight: 800;
   letter-spacing: 2px; color: var(--text); background: var(--surface);
   border: 3px solid var(--brand); border-radius: var(--radius); padding: 22px 18px;
-  width: 100%; word-break: break-all; box-shadow: var(--shadow);
+  width: 100%; box-shadow: var(--shadow);
 }
 .confirm-fleet { font-family: var(--font); font-size: 20px; font-weight: 800; color: var(--text2); letter-spacing: 0.5px; margin-bottom: -12px; }
 .confirm-q { font-size: 20px; font-weight: 800; color: var(--text); line-height: 1.5; }
