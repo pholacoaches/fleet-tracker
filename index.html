@@ -6551,8 +6551,11 @@ function previewSummary(preview,choices={}){
   // Trojan balance gaps: Save waits until each is confirmed as "still to come".
   let gapOpen=0;
   const gaps=preview.items.filter(i=>i.kind==='gap').map(i=>{const ok=choices[i.id]===PREVIEW_GAP;if(!ok)gapOpen++;return{side:i.side,confirmed:ok};});
-  // SB-3b: the statement date — open until a typed date is accepted (or after its Change); counted like any other open item.
-  open+=preview.items.filter(i=>i.kind==='date'&&(!i.typed||choices[i.id]==='open')).length;
+  // SB-3b: the statement date — open until a typed date is accepted (or after its Change). SB-3c: counted on its own
+  // (dateOpen, not a vehicle to choose) with its own footer sentence — none when no fill date could be read (noDates: the
+  // red Report Date line is already in blocks). Save, pending and the returned `open` count it exactly as SB-3b did.
+  const dateItems=preview.items.filter(i=>i.kind==='date'&&(!i.typed||choices[i.id]==='open'));
+  const dateOpen=dateItems.length,dateAsk=dateItems.some(i=>!i.noDates);
   const mismatches=sums?plateMismatches(sums):(preview.mismatches||[]);
   const blocks=[...preview.blocks];
   if(sums&&mismatches.length)blocks.unshift(MISMATCH_BLOCK);
@@ -6567,20 +6570,21 @@ function previewSummary(preview,choices={}){
     vehicles:new Set(out.map(f=>plateKey(f.plateRead)).filter(Boolean)).size}; // a fill with no plate is not a vehicle
   // Every reason Save is off, not just the first one.
   if(odoBlocked)blocks.push(`${odoBlocked} fill${odoBlocked===1?" doesn't":"s don't"} fit the chosen vehicle's odometer — choose another vehicle${owner?', or exclude the reading or the fill':''}.`);
-  const why=[...blocks,open?`Choose a vehicle for ${open} item${open===1?'':'s'} to check.`:'',
+  const why=[...blocks,dateAsk?(owner?'Type the statement date.':'Only the owner can type the statement date.'):'', // SB-3c
+    open?`Choose a vehicle for ${open} item${open===1?'':'s'} to check.`:'',
     dupOpen?`Decide ${dupOpen} duplicate row${dupOpen===1?'':'s'}${owner?'':' (only the owner can choose Count once)'}.`:'',
     odoOpen?`Decide ${odoOpen} flagged odometer reading${odoOpen===1?'':'s'}.`:'',
     gapOpen?`Say whether a statement in between is still to come (${gapOpen} balance gap${gapOpen===1?'':'s'}).`:'',
     // B7 (7-2): every fill excluded as "not our vehicle" -> say so (Save stays off).
-    !blocks.length&&!open&&!dupOpen&&!odoOpen&&!gapOpen&&!out.length?(notCounted.length?'Every fill is excluded — nothing to save. Press Cancel.':'Nothing to save.'):''].filter(Boolean).join(' ');
+    !blocks.length&&!open&&!dateOpen&&!dupOpen&&!odoOpen&&!gapOpen&&!out.length?(notCounted.length?'Every fill is excluded — nothing to save. Press Cancel.':'Nothing to save.'):''].filter(Boolean).join(' ');
   // Still to check: open plate choices + duplicate rows + flagged readings + balance gaps + a sheet still to pick.
-  const pending=open+dupOpen+odoOpen+gapOpen+preview.items.filter(i=>i.kind==='sheet').length;
+  const pending=open+dateOpen+dupOpen+odoOpen+gapOpen+preview.items.filter(i=>i.kind==='sheet').length;
   // How many things block saving: each outside-the-month fill and each plate
   // that doesn't match counts once; every other reason (totals, note, nothing
   // new …) counts once.
   const periodN=preview.items.filter(i=>i.kind==='period').length;
   const staticMism=!preview.plateSums&&(preview.mismatches||[]).length?1:0;
-  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+odoBlocked+(!blocks.length&&!open&&!dupOpen&&!odoOpen&&!gapOpen&&!out.length?1:0);
+  const blocking=Math.max(0,preview.blocks.length-(periodN?1:0)-staticMism)+periodN+mismatches.length+odoBlocked+(!blocks.length&&!open&&!dateOpen&&!dupOpen&&!odoOpen&&!gapOpen&&!out.length?1:0);
   // The badge shows only what the list shows: outside-the-month fills,
   // plates that don't match and fills whose odometer doesn't fit. Other
   // reasons (nothing new, totals, a note) are explained by the footer.
@@ -6595,7 +6599,8 @@ function previewSummary(preview,choices={}){
     const saved=c(preview.tie.alreadySaved),stmt=c(preview.tie.statement);
     tie={counted:counted/100,notCounted:notC/100,alreadySaved:saved/100,statement:stmt/100,ok:counted+notC+saved===stmt};
   }
-  return{fills:out,fees,mismatches,counts,months,open,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates,aliases,
+  // SB-3c: the returned `open` is SB-3b's (plates + an open statement date); only the footer sentence counts them apart.
+  return{fills:out,fees,mismatches,counts,months,open:open+dateOpen,pending,blocking,blockingListed,skipped,gaps,canSave:!why,why,newVehicles,matchStates,aliases,
     notCounted,odoOpen,odoStates,nokmStates,dupOpen,dupStates,tie};
 }
 // B7 (7-3): "Counted R x + not counted R y = statement R z" (+ already saved
@@ -7248,9 +7253,15 @@ function upMatched(preview,s){
 // D-7a: the statement's printed total (Engen Schedule Total, Freight Pivot grand total) — null = none printed.
 function upStatementTotal(preview){return preview.tie&&isFinite(Number(preview.tie.statement))?Number(preview.tie.statement):null;}
 // SB-3b (Greg 19 Nov, guard rule A): the owner types a Report Date the scan did not give. A typed date d is accepted only
-//   when (1) d is on or after the latest fill on the statement, (2) d is at most TYPED_REPORT_DATE_MAX_DAYS after it and
-//   (3) d is not after today (the device's local date) — checked in that order. "latest" = the latest readable fill date
-//   of EVERY fill read from the statement (new, already saved, rows with no plate heading).
+//   when (1) d is on or after the latest fill on the statement, (2) d is at most TYPED_REPORT_DATE_MAX_DAYS after it,
+//   (3) d is not after today (the device's local date) and (4, SB-3c, Greg 19 Nov) d is in the same calendar month and
+//   year as the latest fill. Checked in the order: not a date, after today, before latest, not in that month, more than
+//   the limit after latest. "latest" = the latest readable fill date of EVERY fill read from the statement (new, already
+//   saved, rows with no plate heading). Why rule 4: an Engen statement prints TWO dates — Report Date = the last day of
+//   the fills' month, Schedule Date = 2-3 days into the NEXT month. A typed Schedule Date passed rules 1-3 and filed the
+//   whole statement under the wrong month (02.11.2026 for October fills -> "November 2026"); rule 4 refuses it. A date
+//   in the latest fill's month is never more than 30 days after it, so rule 2 can no longer refuse anything on its own:
+//   it stays as a backstop.
 const TYPED_REPORT_DATE_MAX_DAYS=31; // a statement is printed soon after its last fill; its own rule (not CPK_MAX_GAP_DAYS)
 function typedReportDateLatest(fills){
   let best='',bt=-Infinity;
@@ -7261,11 +7272,13 @@ function typedReportDateLatest(fills){
   });
   return best;
 }
-// SB-3b: {min,max} for the date box (YYYY-MM-DD): min = latest, max = the earlier of latest + the limit and today.
+// SB-3b: {min,max} for the date box (YYYY-MM-DD): min = latest, max = the earliest of the last day of the latest fill's
+//   month (SB-3c, rule 4), latest + the limit and today.
 function typedReportDateLimits(latest,now){
   const L=parseDateStr(latest),cap=new Date(L.getFullYear(),L.getMonth(),L.getDate()+TYPED_REPORT_DATE_MAX_DAYS),T=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const end=new Date(L.getFullYear(),L.getMonth()+1,0); // SB-3c: the last day of the latest fill's month
   const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  return{min:iso(L),max:iso(cap<T?cap:T)};
+  return{min:iso(L),max:iso([end,cap,T].reduce((a,b)=>b<a?b:a))};
 }
 // SB-3b: value = the date box's YYYY-MM-DD. -> {ok:true, date:'DD.MM.YYYY'} | {ok:false, err} (the words under the box).
 function typedReportDateCheck(value,latest,now){
@@ -7276,6 +7289,9 @@ function typedReportDateCheck(value,latest,now){
   const w=fmtTxDate(date),lw=fmtTxDate(latest);
   if(d>T)return{ok:false,err:`✗ ${w} is in the future. Check the date printed on the statement.`};
   if(d<L)return{ok:false,err:`✗ ${w} is before the latest fill on this statement (${lw}). Check the date printed on the statement.`};
+  // SB-3c, rule 4: the Report Date is in the month of the fills (the Schedule Date is early the next month).
+  if(d.getFullYear()!==L.getFullYear()||d.getMonth()!==L.getMonth())return{ok:false,err:`✗ ${w} is not in ${monthLabel(latest.slice(3))}, the month of this statement's fills. Type the Report Date, not the Schedule Date.`};
+  // Backstop only: after rule 4 a date is at most 30 days after latest, so this line cannot be reached any more.
   if(d>new Date(L.getFullYear(),L.getMonth(),L.getDate()+TYPED_REPORT_DATE_MAX_DAYS))return{ok:false,err:`✗ ${w} is more than ${TYPED_REPORT_DATE_MAX_DAYS} days after the latest fill on this statement (${lw}). Check the date printed on the statement.`};
   return{ok:true,date};
 }
