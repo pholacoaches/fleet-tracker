@@ -186,6 +186,8 @@
   //     re-checks the role.
   //   • Worker /driver/* 503 — the "busy" answer: the Worker already reports
   //     the outage itself, so it is not reported once more per driver (B-81).
+  //   • Worker /driver/submit 409 — the "Already received" repeat (SB-4c): the
+  //     driver page shows its own screen; nothing is wrong.
   // Everything else — including Supabase Auth 429s, RLS 403s and driver-code
   // refusals — is still reported.
   var EXPECTED_AUTH_CODES={
@@ -195,6 +197,7 @@
   function isExpectedWorkerFail(path,status){
     if(status===429)return true;
     if(status===503&&path.indexOf('/driver/')===0)return true;
+    if(status===409&&path==='/driver/submit')return true;
     if(status===403&&(path==='/ai/dashboard'||path==='/ai/compliance'))return true;
     return path==='/users/invite'&&(status===400||status===409);
   }
