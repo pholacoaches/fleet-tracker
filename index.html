@@ -16220,7 +16220,9 @@ function closeSubmissionModal(){
 async function updateSubmissionStatus(id,status){
   if(!guardWrite())return;
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?id=eq.${id}&select=id`,{
+    // SB-4b (B-97): only a reading that is still undecided changes — the bell's rule for Approve / Flag and
+    // fetchSubmissions' pending read. A reading approved or flagged elsewhere is not written over.
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?id=eq.${id}&or=(status.is.null,status.eq.pending)&select=id`,{
       method:'PATCH',
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
       body:JSON.stringify({status})
@@ -16235,9 +16237,20 @@ async function updateSubmissionStatus(id,status){
     // BEFORE the local notifData/pendingData/approvedData mutations below.
     const rows=await res.json();
     if(!Array.isArray(rows)||rows.length===0){
-      noteDenied();
+      // SB-4b: read the list again first. The reading gone from the fresh pending list = it was already decided
+      // (here or in another window): say so, redraw what is open, no denied note. Still pending, or the fresh read
+      // failed (pendingData is replaced only on an OK answer) → today's no-permission path.
+      const before=pendingData;
+      await fetchSubmissions();
+      const decided=pendingData!==before&&!pendingData.some(n=>n.id===id);
+      if(!decided)noteDenied();
       console.error('[FleetDesk] Status update matched no row for id',id);
-      alert(PERM_MSG);
+      if(decided){
+        if(notifOpen)renderNotifPanel();
+        if(_currentPopupRecord&&_currentPopupRecord.id===id)closeSubmissionModal();
+        refreshDriverChecks();
+      }
+      alert(decided?'This reading was already approved or flagged. The list has been refreshed.':PERM_MSG);
       return false;
     }
     const item=notifData.find(n=>n.id===id);
