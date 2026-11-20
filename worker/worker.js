@@ -1140,6 +1140,36 @@ async function photoUse(env, tenantId, photoPath) {
   }
 }
 
+// SB-4w (20 Nov 2026): the repeat check for a submit WITHOUT a photo (no token, so photoUse cannot match it). A
+// live, photo-less reading of this company for the same vehicle and km, made in the last NO_PHOTO_REPEAT_MINUTES,
+// whose driver code AND notes also match = the first submit landed and its answer was lost.
+// -> {state:'repeat'} | {state:'none'} | {state:'unknown'} (any failure: the caller goes ahead with the insert,
+// the B-79 rule — a broken check must never block a driver). The driver code is a login key and query strings are
+// logged, so it is never put in the URL: it is compared here.
+const NO_PHOTO_REPEAT_MINUTES = 10;
+async function noPhotoRepeat(env, tenantId, code, plate, odometer, notes) {
+  try {
+    const since = new Date(Date.now() - NO_PHOTO_REPEAT_MINUTES * 60 * 1000).toISOString();
+    const url = `${env.SUPABASE_URL}/rest/v1/odometer_readings?tenant_id=eq.${encodeURIComponent(tenantId)}&plate=eq.${encodeURIComponent(plate)}&odometer=eq.${odometer}&photo_path=is.null&deleted_at=is.null&created_at=gte.${encodeURIComponent(since)}&select=id,driver_code,notes&order=created_at.desc&limit=5`;
+    const res = await fetch(url, {
+      headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` },
+    });
+    if (res.status !== 200) {
+      reportMessage(`no-photo repeat check failed ${res.status}`, 'warning', { upstream: 'supabase', http_status: res.status });
+      return { state: 'unknown' };
+    }
+    const rows = await res.json();
+    if (!Array.isArray(rows)) {
+      reportMessage('no-photo repeat check error', 'warning', { upstream: 'supabase' });
+      return { state: 'unknown' };
+    }
+    return rows.some((r) => r && r.driver_code === code && (r.notes ?? null) === notes) ? { state: 'repeat' } : { state: 'none' };
+  } catch {
+    reportMessage('no-photo repeat check error', 'warning', { upstream: 'supabase' });
+    return { state: 'unknown' };
+  }
+}
+
 const ALREADY_RECEIVED = "This photo's reading was already received. To change it, contact the office."; // words: Greg (16 Nov 2026)
 // U2-2: the answer for a photo that is already on a reading. An EXACT repeat (same
 // vehicle, odometer and notes) answers like a success; anything else is told so.
@@ -1194,6 +1224,13 @@ async function handleDriverSubmit(request, env, cors) {
   if (token) {
     const use = await photoUse(env, pre.driver.tenant_id, photoPath);
     if (use.state === 'used') return repeatAnswer(cors, use, plate, odometer, notes);
+  }
+  // SB-4w: no photo token = nothing for photoUse to match. A live no-photo reading with the same driver, vehicle,
+  // km and notes in the last NO_PHOTO_REPEAT_MINUTES = the first submit landed and its answer was lost: answer like
+  // an exact photo repeat, before the history check and the insert. Anything else, or a failed look-up, goes on.
+  if (!token) {
+    const again = await noPhotoRepeat(env, pre.driver.tenant_id, pre.code, plate, odometer, notes);
+    if (again.state === 'repeat') return jsonOk(cors, { ok: true });
   }
 
   const aiOdo = token && Number.isInteger(token.a) ? token.a : null;
