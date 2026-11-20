@@ -415,7 +415,7 @@ function redactString(s) {
     .replace(/[A-Za-z0-9+/=_-]{40,}/g, '[redacted]') // base64 runs, JWTs, API keys
     .replace(/sk-ant-[A-Za-z0-9_-]+/g, '[redacted]')
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(/\b[A-Z]{3}-(?:[0-9]{4}|[A-HJ-NP-Z2-9]{8})\b/g, '[driver-code]')
+    .replace(/(?<![A-Za-z0-9])[A-Z]{3}-(?:[0-9]{4}|[A-HJ-NP-Z2-9]{8})(?![A-Za-z0-9])/g, '[driver-code]') // SB-4w-d: edges as redactPathCode, so a code next to _ is caught too
     .slice(0, MAX_EVENT_STRING);
 }
 
