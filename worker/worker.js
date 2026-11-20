@@ -581,7 +581,7 @@ async function rateLimited(env, bindingName, key) {
     const { success } = await limiter.limit({ key: String(key) });
     return success === false;
   } catch (err) {
-    console.warn(`fleet-proxy: rate-limit binding ${bindingName} threw — failing open:`, err && err.message);
+    console.warn(`fleet-proxy: rate-limit binding ${bindingName} threw — failing open:`, redactString(err && err.message)); // SB-4w-b: the key may be a driver code
     return false;
   }
 }
@@ -1608,7 +1608,7 @@ async function handleUsersRemove(request, env, cors) {
   if (!del.ok) {
     const e = await del.json().catch(() => null);
     const msg = e && typeof (e.msg || e.message) === 'string' ? String(e.msg || e.message).slice(0, 200) : '';
-    console.error('remove user failed:', del.status, msg);
+    console.error('remove user failed:', del.status, redactString(msg)); // SB-4w-b: Supabase's own text
     reportMessage(`remove user failed ${del.status}`, 'error', { upstream: 'supabase', http_status: del.status });
     return jsonError(cors, del.status >= 500 ? 502 : 409, 'api_error', "Couldn't remove this person. Please try again.");
   }
@@ -1880,14 +1880,14 @@ async function runPhotoRetention(env) {
           batch.forEach((p) => console.log('retention deleted:', p));
         } catch (err) {
           summary.errors++;
-          console.error('retention: batch delete failed:', err && err.message);
+          console.error('retention: batch delete failed:', redactString(err && err.message)); // SB-4w-b
           try { Sentry.captureException(err); } catch { /* never break the run */ }
         }
       }
     }
   } catch (err) {
     summary.errors++;
-    console.error('retention run aborted:', err && err.message);
+    console.error('retention run aborted:', redactString(err && err.message)); // SB-4w-b
     try { Sentry.captureException(err); } catch { /* never break the run */ }
   }
   console.log('retention summary:', JSON.stringify(summary));
@@ -2008,7 +2008,7 @@ const handler = {
         if (path === '/users/invite') return await handleUsersInvite(request, env, cors, origin);
         return await handleUsersRemove(request, env, cors);
       } catch (err) {
-        console.error('fleet-proxy error:', err && err.message);
+        console.error('fleet-proxy error:', redactString(err && err.message)); // SB-4w-b: scrubbed like Sentry's copy
         Sentry.captureException(err);
         return jsonError(cors, 502, 'api_error', USERS_UNAVAILABLE);
       }
@@ -2026,7 +2026,7 @@ const handler = {
     } catch (err) {
       // Never echo internals to the client. Sentry gets the error class and
       // message (scrubbed in beforeSend) plus the route/upstream tags.
-      console.error('fleet-proxy error:', err && err.message);
+      console.error('fleet-proxy error:', redactString(err && err.message)); // SB-4w-b: scrubbed like Sentry's copy
       Sentry.captureException(err);
       return jsonError(cors, 502, 'api_error', 'The AI service could not be reached. Please try again.');
     }
@@ -2037,7 +2037,7 @@ const handler = {
       if (path === '/driver/photo') return await handleDriverPhoto(request, env, cors);
       return await handleDriverSubmit(request, env, cors);
     } catch (err) {
-      console.error('fleet-proxy error:', err && err.message);
+      console.error('fleet-proxy error:', redactString(err && err.message)); // SB-4w-b: scrubbed like Sentry's copy
       Sentry.captureException(err);
       return jsonError(cors, 502, 'api_error', 'Could not save the reading. Please try again.');
     }
