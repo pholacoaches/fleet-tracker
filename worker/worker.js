@@ -419,6 +419,16 @@ function redactString(s) {
     .slice(0, MAX_EVENT_STRING);
 }
 
+// SB-4w-c (20 Nov 2026): for storage paths in the photo clean-up log. Older photo names hold the driver's code
+// between `/` or `_` and `_` (e.g. <tenant>/<plate>_<code>_<time>.jpg). redactString's \b code rule misses a code
+// next to `_` (a word character) and its 40-character rule would wipe the whole path, so this replaces ONLY the
+// code shape — one not touching another letter or digit on either side — with [driver-code]. Everything else
+// (tenant, plate, time, extension, random names, invoice names) stays exactly as it is. Never throws.
+function redactPathCode(s) {
+  if (typeof s !== 'string') return s;
+  return s.replace(/(?<![A-Za-z0-9])[A-Z]{3}-(?:[0-9]{4}|[A-HJ-NP-Z2-9]{8})(?![A-Za-z0-9])/g, '[driver-code]');
+}
+
 function scrubEvent(event) {
   try {
     // The ONLY request detail kept: the User-Agent, captured explicitly in
@@ -1796,7 +1806,7 @@ async function listAllBucketFiles(env, summary) {
             // A folder below the tenant level is unexpected — skip it rather
             // than recurse into the unknown, and say so in the summary.
             summary.skippedUnexpected++;
-            console.warn('retention: unexpected nested folder skipped:', path);
+            console.warn('retention: unexpected nested folder skipped:', redactPathCode(path)); // SB-4w-c
           } else {
             folders.push(path);
           }
@@ -1854,7 +1864,7 @@ async function runPhotoRetention(env) {
       if (Number.isNaN(created)) {
         summary.errors++;
         summary.skippedNoDate++;
-        console.warn('retention: no usable created_at, skipped:', f.path);
+        console.warn('retention: no usable created_at, skipped:', redactPathCode(f.path)); // SB-4w-c
         continue;
       }
       const ageDays = (now - created) / 86400000;
@@ -1870,14 +1880,14 @@ async function runPhotoRetention(env) {
     }
 
     if (dryRun) {
-      toDelete.forEach((p) => console.log('retention DRY RUN — would delete:', p));
+      toDelete.forEach((p) => console.log('retention DRY RUN — would delete:', redactPathCode(p))); // SB-4w-c
     } else {
       for (let i = 0; i < toDelete.length; i += RETENTION_DELETE_BATCH) {
         const batch = toDelete.slice(i, i + RETENTION_DELETE_BATCH);
         try {
           await deleteStorageBatch(env, batch);
           summary.deleted += batch.length;
-          batch.forEach((p) => console.log('retention deleted:', p));
+          batch.forEach((p) => console.log('retention deleted:', redactPathCode(p))); // SB-4w-c
         } catch (err) {
           summary.errors++;
           console.error('retention: batch delete failed:', redactString(err && err.message)); // SB-4w-b
