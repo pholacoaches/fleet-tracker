@@ -1966,7 +1966,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <label class="login-label" for="loginPassword">Password</label>
     <div class="login-pw-wrap">
       <input class="login-input" type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
-      <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility()" aria-label="Show or hide password" tabindex="-1">
+      <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1">
         <svg id="eyeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
         </svg>
@@ -2001,10 +2001,16 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div class="login-card-title">Set a new password</div>
       <div class="login-card-text">Choose a new password for your account.</div>
       <label class="login-label" for="resetPw1">New password</label>
-      <input class="login-input" type="password" id="resetPw1" placeholder="••••••••" autocomplete="new-password">
+      <div class="login-pw-wrap"><!-- SB-5a-1 (N5): the login box's eye -->
+        <input class="login-input" type="password" id="resetPw1" placeholder="••••••••" autocomplete="new-password">
+        <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
       <div class="login-hint">At least 8 characters</div>
       <label class="login-label" for="resetPw2">Confirm new password</label>
-      <input class="login-input" type="password" id="resetPw2" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitNewPassword()">
+      <div class="login-pw-wrap">
+        <input class="login-input" type="password" id="resetPw2" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')submitNewPassword()">
+        <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
       <button class="login-btn" id="resetBtn" onclick="submitNewPassword()">Save new password</button>
     </div>
     <div class="login-ok" id="resetOk"></div>
@@ -2859,6 +2865,7 @@ function showAuthCard(which){
   ['loginCard','forgotCard','resetCard'].forEach(id=>{
     document.getElementById(id).classList.toggle('hidden',id!==which);
   });
+  hidePasswords(document.getElementById('loginScreen')); // SB-5a-1: a card shown again starts with its passwords hidden
 }
 
 function showLogin(){
@@ -2907,14 +2914,25 @@ function logoutEverywhere(){
   logout('global');
 }
 
-function togglePasswordVisibility(){
-  const inp=document.getElementById('loginPassword');
-  const icon=document.getElementById('eyeIcon');
+// SB-5a-1 (N5): ONE eye helper for every password box — the login box, Set a new password (2) and Account → Change
+// password (3). The pressed button finds the box and the icon beside it, so each eye shows / hides only its own box.
+const PW_EYE_OPEN='<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+const PW_EYE_SHUT='<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>';
+function togglePasswordVisibility(btn){
+  const wrap=btn&&btn.closest('.login-pw-wrap');
+  const inp=wrap&&wrap.querySelector('input'),icon=btn&&btn.querySelector('svg');
+  if(!inp||!icon)return;
   const show=inp.type==='password';
   inp.type=show?'text':'password';
-  icon.innerHTML=show
-    ?'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>'
-    :'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+  icon.innerHTML=show?PW_EYE_SHUT:PW_EYE_OPEN;
+}
+// SB-5a-1: every password box inside `root` back to hidden (a card or panel shown again)
+function hidePasswords(root){
+  (root||document).querySelectorAll('.login-pw-wrap').forEach(w=>{
+    const inp=w.querySelector('input'),icon=w.querySelector('.login-pw-toggle svg');
+    if(inp)inp.type='password';
+    if(icon)icon.innerHTML=PW_EYE_OPEN;
+  });
 }
 
 // Login is real Supabase Auth — creates a genuine session (access_token + refresh_token).
@@ -3131,6 +3149,7 @@ function openAccountPanel(){
   document.getElementById('accountPw0').value='';
   document.getElementById('accountPw1').value='';
   document.getElementById('accountPw2').value='';
+  hidePasswords(document.getElementById('accountModal')); // SB-5a-1: the panel shown again starts with its passwords hidden
   document.getElementById('accountOk').textContent='';
   document.getElementById('accountErr').textContent='';
   const btn=document.getElementById('accountSaveBtn');
@@ -15933,12 +15952,21 @@ initApp();
     <label class="login-label">Signed in as</label>
     <div class="account-email"><strong id="accountName">—</strong><span class="role-pill" id="accountRole" style="display:none;"></span><div class="account-email-sub" id="accountEmail"></div></div>
     <label class="login-label" for="accountPw0">Current password</label>
-    <input class="login-input" type="password" id="accountPw0" placeholder="••••••••" autocomplete="current-password">
+    <div class="login-pw-wrap"><!-- SB-5a-1 (N5): the login box's eye -->
+      <input class="login-input" type="password" id="accountPw0" placeholder="••••••••" autocomplete="current-password">
+      <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    </div>
     <label class="login-label" for="accountPw1">New password</label>
-    <input class="login-input" type="password" id="accountPw1" placeholder="••••••••" autocomplete="new-password">
+    <div class="login-pw-wrap">
+      <input class="login-input" type="password" id="accountPw1" placeholder="••••••••" autocomplete="new-password">
+      <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    </div>
     <div class="login-hint">At least 8 characters</div>
     <label class="login-label" for="accountPw2">Confirm new password</label>
-    <input class="login-input" type="password" id="accountPw2" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')saveAccountPassword()">
+    <div class="login-pw-wrap">
+      <input class="login-input" type="password" id="accountPw2" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')saveAccountPassword()">
+      <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    </div>
     <button class="login-btn" id="accountSaveBtn" onclick="saveAccountPassword()">Save new password</button>
     <div class="login-ok" id="accountOk"></div>
     <div class="login-err" id="accountErr"></div>

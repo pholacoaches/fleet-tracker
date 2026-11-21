@@ -71,6 +71,17 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
   outline: none; transition: border-color 0.15s; margin-bottom: 8px;
 }
 .pw-input:focus { border-color: var(--accent); }
+/* SB-5a-1 (N5): the show / hide eye — a copy of index.html's login eye (same icon, 18 px, --text3, blue on hover, a 44 px
+   tap area as on the app's phone sizes) */
+.pw-eye-wrap { position: relative; margin-bottom: 8px; }
+.pw-eye-wrap .pw-input { margin-bottom: 0; padding-right: 48px; }
+.pw-eye {
+  position: absolute; right: 2px; top: 2px; bottom: 2px; min-width: 44px; min-height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; cursor: pointer; color: var(--text3);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0; transition: color 0.15s;
+}
+.pw-eye:hover { color: var(--accent); }
 .pw-helper { font-size: 13px; color: var(--text3); line-height: 1.6; }
 
 .err-banner {
@@ -137,9 +148,15 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
         <!-- Lets password managers file the new password under the right email -->
         <input type="email" id="pwUsername" autocomplete="username" readonly hidden>
         <label class="field-label" for="pw1">Choose a password</label>
-        <input class="pw-input" type="password" id="pw1" placeholder="At least 8 characters" autocomplete="new-password">
+        <div class="pw-eye-wrap"><!-- SB-5a-1 (N5): the app's login eye -->
+          <input class="pw-input" type="password" id="pw1" placeholder="At least 8 characters" autocomplete="new-password">
+          <button type="button" class="pw-eye" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
         <label class="field-label" for="pw2">Type it again</label>
-        <input class="pw-input" type="password" id="pw2" placeholder="Same password" autocomplete="new-password">
+        <div class="pw-eye-wrap">
+          <input class="pw-input" type="password" id="pw2" placeholder="Same password" autocomplete="new-password">
+          <button type="button" class="pw-eye" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
         <div class="pw-helper" id="pwHelper"></div>
       </div>
     </form>
@@ -230,7 +247,27 @@ function readInvite(){
   }catch{}
 }
 
+// SB-5a-1 (N5): this page's own copy of index.html's eye helper — the pressed button shows / hides only the box beside it
+const PW_EYE_OPEN='<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
+const PW_EYE_SHUT='<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>';
+function togglePasswordVisibility(btn){
+  const wrap=btn&&btn.closest('.pw-eye-wrap');
+  const inp=wrap&&wrap.querySelector('input'),icon=btn&&btn.querySelector('svg');
+  if(!inp||!icon)return;
+  const show=inp.type==='password';
+  inp.type=show?'text':'password';
+  icon.innerHTML=show?PW_EYE_SHUT:PW_EYE_OPEN;
+}
+function hidePasswords(){
+  document.querySelectorAll('.pw-eye-wrap').forEach(w=>{
+    const inp=w.querySelector('input'),icon=w.querySelector('.pw-eye svg');
+    if(inp)inp.type='password';
+    if(icon)icon.innerHTML=PW_EYE_OPEN;
+  });
+}
+
 function renderInvite(){
+  hidePasswords(); // SB-5a-1: the form shown again starts with both passwords hidden
   const firstName=invite.inviter.split(/\s+/)[0];
   document.title=invite.company+' — Accept invite';
   document.getElementById('inviteTitle').textContent=`${invite.inviter} invited you to join ${invite.company}`;
