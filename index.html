@@ -15539,13 +15539,15 @@ function repRecord(make){
   }).then(res=>{if(!res.ok){markDenied(res.status);console.warn('[FleetDesk] Report record not saved:',res.status);return;}repMadeLoad();}) // K9: a 403 re-checks the role
     .catch(()=>console.warn('[FleetDesk] Report record not saved (no connection)'));
 }
+// SB-5b-3 (K10): how many "Made before" records the ONE read asks for (the number that was written in the URL)
+const REP_MADE_LIMIT=200;
 // ONE read, own company (RLS), newest first; on opening the tab and after a record is saved
 async function repMadeLoad(){
   const list=document.getElementById('repMadeList');
   if(!list)return;
   if(_repMade===null)list.innerHTML='<div class="rep-made-empty">Loading…</div>';
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/reports_made?select=id,created_at,created_by_name,report_type,vehicle,period,period_label,sections,include_detail&order=created_at.desc&limit=200`,{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/reports_made?select=id,created_at,created_by_name,report_type,vehicle,period,period_label,sections,include_detail&order=created_at.desc&limit=${REP_MADE_LIMIT}`,{
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
     });
     if(!res.ok)throw new Error('HTTP '+res.status);
@@ -15568,7 +15570,9 @@ function renderRepMade(){
     const who=(typeof r.created_by_name==='string'&&r.created_by_name.trim())||'Unknown';
     const veh=r.vehicle==='__all__'?'All vehicles':vehicleLabel(r.vehicle);
     return`<div class="rep-made-row"><span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span><div class="rep-made-t"><div class="rep-made-n">${r.report_type==='custom'?'Custom report':'Full report'} · ${escapeHtml(r.period_label||'')}</div><div class="rep-made-s">${escapeHtml(veh)} · made ${escapeHtml(fmtDayMonYear(r.created_at))} by ${escapeHtml(who)}</div></div><button type="button" class="up-btn up-cancel rep-made-go" onclick="repOpenAgain(${i})">Open again</button></div>`;
-  }).join('')+(!_repMadeAll&&rows.length>10?`<button type="button" class="rep-made-more" onclick="repMadeMore()">Show all (${rows.length})</button>`:'');
+  }).join('')+(!_repMadeAll&&rows.length>10?`<button type="button" class="rep-made-more" onclick="repMadeMore()">Show all (${rows.length})</button>`:'')
+    // SB-5b-3 (K10): the read came back full and the whole list is showing — older records exist but are not read
+    +(_repMadeAll&&rows.length>=REP_MADE_LIMIT?`<div class="rep-made-empty">Showing the newest ${REP_MADE_LIMIT} reports.</div>`:'');
 }
 function repMadeMore(){_repMadeAll=true;renderRepMade();}
 // "Open again": the record's choices back in the Set up panel, then the report as Preview (no print box, no record).
