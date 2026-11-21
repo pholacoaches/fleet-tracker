@@ -2597,6 +2597,34 @@ async function readAiRefusal(response){
   return{roleDenied,message:roleDenied?AI_PERM_MSG:(d?.error?.message||'The AI service refused this request.')};
 }
 
+// SB-5a-3a (SavikaRead 8): the role dropped (owner → manager / viewer, or write → read-only) — nothing drawn for the old
+// role stays open. Each form, dialog and in-page question closes the way its own close / Cancel / Keep does, then the
+// page that is showing is drawn again for the new role. A role that stays the same or rises never comes here.
+let _roleUIPrev=null; // the role applyRoleUI last drew for (null before the first time)
+function closeRoleForms(lostOwner,lostWrite){
+  if(lostOwner){
+    closeInviteForm(); // Account → Invite someone
+    if(document.getElementById('changeLogModal')?.style.display==='flex')closeChangeLog(); // the Change log
+    if(document.getElementById('busListModal')?.style.display==='flex')closeBusList(); // Load vehicle list (a load already running finishes, as today)
+    document.querySelectorAll('[id^="vsf-"].open').forEach(f=>f.classList.remove('open')); // Set up / Edit service
+    fxReset();_fx.notice='';_fx.noticeId=''; // a fill's ⋯ menu, its questions and the Add reading box
+    _drv.shown.clear();_drvPeek=null; // drivers' phones and codes kept shown
+  }
+  closeDriverForm(); // Add / Edit driver (it shows the code and phone)
+  // the upload's Check page holds owner-only parts too (New vehicle, Remember plate): any drop = today's Cancel (not
+  // while saving), so the page behind can be drawn without the "Leave without saving?" question
+  document.querySelector('#upBand [data-act="cancel"]')?.click();
+  document.querySelector('.ul-ask')?.remove(); // "Your vehicle list is empty" before an upload (worded for the old role)
+  if(lostWrite){
+    document.querySelector('.mj-ask [data-ask="keep"]')?.click(); // "Delete this job?" = Keep
+    document.querySelectorAll('[id^="crf-"].open').forEach(b=>{b.classList.remove('open');b.innerHTML='';}); // Mark renewed (as closeRenewForm)
+    document.querySelectorAll('[id^="cef-"].open').forEach(f=>f.classList.remove('open')); // Edit details
+    ['tyreAddForm','maintAddForm'].forEach(id=>{const f=document.getElementById(id);if(f){f.classList.remove('open');delete f.dataset.savedJob;}}); // Add tyre / Add job
+    _mj.add=''; // Add job's vehicle picker / form (as maintAddCancel)
+  }
+  if(!document.getElementById('appContent')?.classList.contains('hidden'))switchDashTab(currentDashTab); // the page showing, drawn for the new role
+}
+
 // Shows/hides every data-role control via the body classes. Safe to call any
 // time — console test: PROFILE.role='viewer'; applyRoleUI()
 function applyRoleUI(){
@@ -2610,6 +2638,9 @@ function applyRoleUI(){
     scanRows=[];
     renderDiscView();
   }
+  // SB-5a-3a: a role that dropped closes what was drawn for the old one (the first call only records the role)
+  const prev=_roleUIPrev,now={write:canWrite(),owner:isOwner()};_roleUIPrev=now;
+  if(prev&&((prev.owner&&!now.owner)||(prev.write&&!now.write)))closeRoleForms(prev.owner&&!now.owner,prev.write&&!now.write);
   // Cloud Backups skips its fetch until the role is known — load it now if
   // the Reports tab is already open
   if(isOwner()&&currentDashTab==='reports')renderBackupsList();
@@ -3762,7 +3793,7 @@ function emptyStateDraw(){
   sub.textContent=emptyStateDraw.sub;delete es.dataset.steps;
   if(!want)return;
   const card='class="fc-panel" data-role="write" style="width:100%;max-width:520px;margin:0;padding:16px 18px;text-align:left;"';
-  const step=(id,n,title,text,more)=>`<div id="${id}" ${card}><div style="display:flex;gap:12px;align-items:flex-start;"><span class="fc-chip${n===2?' fc-grey':''}">${n}</span><div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;color:var(--text);">${title}</div>${text?`<div style="font-size:13px;color:var(--text2);line-height:1.5;margin-top:3px;">${text}</div>`:''}${more}</div></div></div>`; // SB-2d: no sentence, no line
+  const step=(id,n,title,text,more)=>`<div id="${id}" ${card}><div style="display:flex;gap:12px;align-items:flex-start;"><span class="fc-chip${n===2?' fc-grey':''}">${n}</span><div style="flex:1;min-width:0;"><div style="font-size:15px;font-weight:700;color:var(--text);">${escapeHtml(title)}</div>${text?`<div style="font-size:13px;color:var(--text2);line-height:1.5;margin-top:3px;">${escapeHtml(text)}</div>`:''}${more}</div></div></div>`; // SB-2d: no sentence, no line; SB-5a-3d: the title and sentence go in as text (escapeHtml)
   sub.textContent='Two steps and the dashboard builds itself — spend, cost per km, odometer checks and fuel use, all in one place.';
   dz.insertAdjacentHTML('beforebegin',step('esStep1',1,'Load your vehicle list',want==='owner'?'Your plates and fleet numbers, so every fill lands on the right vehicle.':'Ask the owner to load your vehicle list — your plates and fleet numbers, so every fill lands on the right vehicle.',
     want==='owner'?'<button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="openBusList()">Load vehicle list</button>':'')+step('esStep2',2,'Upload your fuel statement','','')); // SB-2d: step 2 has no sentence — the drop zone says "PDF or Excel"
@@ -14823,7 +14854,9 @@ async function saveMaintParts(jobId,parts){
 async function markJobDone(id){
   if(!guardWrite())return;
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/maintenance_jobs?id=eq.${id}&select=id`,{
+    // SB-5a-3b (SB-4 §10 item 5): only a job that is still open and not deleted is marked done — one done or deleted in
+    // another window is not stamped again
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/maintenance_jobs?id=eq.${id}&status=neq.done&deleted_at=is.null&select=id`,{
       method:'PATCH',
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
       body:JSON.stringify({date_out:isoLocal(new Date()),status:'done'})
@@ -14836,9 +14869,16 @@ async function markJobDone(id){
     // return=representation: 0 rows back = the job row wasn't updated
     const rows=await res.json();
     if(!Array.isArray(rows)||rows.length===0){
-      noteDenied();
+      // SB-5a-3b: read the jobs again first (the existing loader; maintJobs is replaced only on an OK answer). The job
+      // now done or gone = settled elsewhere: say so, redraw, no denied note. Still open, or the read failed → today's.
+      const before=maintJobs;
+      await fetchMaintData();
+      const fresh=maintJobs!==before,job=fresh?maintJobs.find(j=>j.id===id):null;
+      const settled=fresh&&(!job||job.status==='done');
+      if(!settled)noteDenied();
       console.error('[FleetDesk] markJobDone matched no row for id',id);
-      alert(PERM_MSG);
+      if(settled)await renderMaintTab();
+      alert(settled?'This job was already marked done or deleted. The list has been refreshed.':PERM_MSG);
       return;
     }
     await renderMaintTab();

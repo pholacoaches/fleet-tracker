@@ -46,7 +46,7 @@
     [/\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+/g,'[key]'],
     [/\bdata:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/gi,'[data-uri]'],
     [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,'[email]'],
-    [/\b[A-Z]{3}-(?:\d{4}|[A-HJ-NP-Z2-9]{8})\b/g,'[driver-code]'], // driver codes, old + new format
+    [/(^|[^A-Za-z0-9])[A-Z]{3}-(?:\d{4}|[A-HJ-NP-Z2-9]{8})(?![A-Za-z0-9])/g,'$1[driver-code]'], // driver codes, old + new format; SB-5a-3c: not touching a letter or digit (so a code next to _ is caught too), no lookbehind (older iPhones)
     [/\b[A-Z]{2,3}\s?\d{3,6}(?:[\s-]?\d{3})?\s?(?:[A-Z]{2}\b)?/g,'[plate]'], // SA plate shapes: CA 123-456, ND 123456, ABC 123 GP
     [/\b[A-Z]{2}\d{2}[A-Z]{2,4}\b/g,'[plate]'], // B-101: today's shape, AB12CDGP
     [/\d[\d\s-]{4,}\d/g,'[number]']                          // phones, odometers, dates
