@@ -12758,8 +12758,10 @@ function vpHistoryHtml(r){
     const rows=txs.slice().reverse().map(tx=>{
       const noOdo=!tx.driverSubmission&&!(Number(tx.odometer)>0),st=tx.driverSubmission?null:fillStory(tx,v?v.plate:r.plate);
       const odo=Number(tx.odometer)>0?tx.odometer.toLocaleString('en-US'):tx.driverSubmission?'—':'<span class="vp-noodo-w">No odometer</span>';
-      const go=`data-period="${a(open)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}"${tx.driverSubmission?'':` data-n="${twin.get(tx)}"`} onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`;
-      return`<tr class="vp-hist-row${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(fmtRand(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
+      // SB-5a-2b (SavikaRead 25): a row with no month to open (a readings-only month no loaded report shows) gets no
+      // click, no tab stop and not the vp-hist-row class (its pointer / hover look); rows that open a month are unchanged
+      const go=open?`data-period="${a(open)}" data-fk="${a(tx.driverSubmission?'':fillRowKey(tx))}"${tx.driverSubmission?'':` data-n="${twin.get(tx)}"`} onclick="vpHistGo(this)" tabindex="0" onkeydown="if(event.key==='Enter'){event.preventDefault();vpHistGo(this);}"`:'';
+      return`<tr class="${open?'vp-hist-row':''}${noOdo?' vp-noodo':''}" ${go}><td class="td-date">${e(fmtTxDate(tx.date))}</td><td class="td-merchant">${e(tx.merchant)}${st?`<span class="badge badge-kept">${e(st.word)}</span>`:''}</td><td class="td-litres r cpk-num">${tx.driverSubmission?'—':e(fmtLitres(tx.litres))}</td><td class="td-amount r cpk-num">${tx.driverSubmission?'—':e(fmtRand(tx.amount))}</td><td class="td-odo r cpk-num">${odo}</td></tr>`;
     }).join('');
     html+=`<div class="vp-hist-h"><span>${e(monthLabel(period))}</span><span class="fc-note cpk-num">${fuel.length} fill${fuel.length===1?'':'s'} · ${e(money(sum))}</span></div><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Supplier</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">Odometer</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   });
@@ -15162,12 +15164,14 @@ function renderDriverHistoryList(hasMore){
     const unverifiedBadge=r.photo_verified===false
       ?subBadgeHtml('unverified',(r.photo_path||r.photo_url)?'Photo unverified':'No photo')
       :'';
-    return`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;">
+    // SB-5a-2a (SavikaRead 7 + R3-4): the row wraps onto a second line (row gap 4 px) and the bin keeps to the right,
+    // so nothing is cut and the bin stays on screen with a long fleet name
+    return`<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 10px;padding:9px 0;border-bottom:1px solid var(--border);font-size:12px;">
       <span style="color:var(--text3);white-space:nowrap;">${fmtDayMonYear(r.created_at)} ${fmtTimeHM(r.created_at)}</span>
       <span style="font-weight:700;letter-spacing:0.5px;color:var(--accent);">${r.plate?escapeHtml(vehicleLabel(r.plate)):'—'}</span>
       <span style="font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;">${r.odometer?r.odometer.toLocaleString('en-US')+' km':'—'}</span>
       ${badge}${unverifiedBadge}
-      <button class="dh-del" data-role="write" title="Delete reading" onclick="deleteReading(${escapeHtml(JSON.stringify(r.id))})" style="background:transparent;border:none;color:var(--red);cursor:pointer;padding:2px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${svgIcon('trash')}</button>
+      <button class="dh-del" data-role="write" title="Delete reading" onclick="deleteReading(${escapeHtml(JSON.stringify(r.id))})" style="background:transparent;border:none;color:var(--red);cursor:pointer;padding:2px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:auto;">${svgIcon('trash')}</button>
     </div>`;
   }).join('');
   btn.style.display=hasMore?'block':'none';
@@ -15439,7 +15443,9 @@ function repEmptyFor(veh,periodVal){
   const out=new Set();if(!veh||veh==='__all__')return out;
   const pick=periodVal==='__all__'?state.reports.map(r=>reportView(r)):repQuarter(periodVal)?repQuarter(periodVal).idx.map(i=>reportView(state.reports[i])):state.reports[+periodVal]?[reportView(state.reports[+periodVal])]:[];
   const repVeh=r=>currentReport&&!r.virtual&&!currentReport.virtual&&reportPeriod(r)===reportPeriod(currentReport)?vehiclesWithDriverSubmissions():r.vehicles,mine=vs=>(vs||[]).filter(v=>v.plate===veh);
-  const fills=pick.some(r=>mine(repVeh(r)).some(v=>(v.transactions||[]).length));
+  // SB-5a-2c (SavikaRead 9): FUEL fills only — the open month's vehicles carry the approved driver readings too
+  // (driverSubmission rows, and readings-only blocks); a reading is no fill for Fuel spend / Each vehicle's fills / High spend
+  const fills=pick.some(r=>mine(repVeh(r)).some(v=>(v.transactions||[]).some(t=>!t.driverSubmission)));
   if(!fills){out.add('fuel');out.add('blocks');out.add('highspend');}
   if(!pick.some(r=>mine(r.vehicles).length))out.add('cpk');
   if(!pick.some(r=>mine(repVeh(r)).some(v=>v.hasOdometerIssue&&(v.transactions||[]).some(t=>t.odometerFlag))))out.add('odo');
