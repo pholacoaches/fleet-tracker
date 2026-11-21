@@ -727,9 +727,10 @@ async function submitReading(){
   const btn=document.getElementById('submitBtn');
   btn.disabled=true;
   btn.innerHTML='<span class="loading-spinner"></span> Submitting...';
-  // SB-4a: a timeout throws below → the catch's banner with the timeout words (chosen by whether this submit
-  // carried a photo token), Submit back on. Never "retake" (R3-3: a new photo is a new reading).
-  const lim=requestLimit(),hadToken=!!photoToken;
+  // SB-4a: a timeout throws below → the catch's banner with the timeout words, Submit back on. Never "retake" (R3-3: a
+  // new photo is a new reading). SB-5a-4e: one wording with or without a photo token — the Worker answers a repeat of
+  // either kind as received (a photo token once; a no-photo repeat within 10 min since SB-4w), so no double is saved.
+  const lim=requestLimit();
   try{
     // P1: the Worker verifies the photo token, re-checks the odometer bounds
     // and the plate against the tenant's own list, and writes the reading
@@ -771,8 +772,7 @@ async function submitReading(){
   }catch(err){
     console.error('[FleetDesk] submit failed:',err);
     showDriverError(!lim.timedOut()?'Something went wrong. Please try again or contact the office.'
-      :hadToken?'No answer yet. Your reading may already be in. Tap Submit again, it won\'t be counted twice.'
-      :'No answer yet. Your reading may already be in. Tap Submit again, the office will remove any double.');
+      :'No answer yet. Tap Submit again. It won\'t be counted twice.');
     btn.disabled=false;
     btn.innerHTML=svgIcon('check')+' Submit odometer reading';
   }finally{lim.done();}

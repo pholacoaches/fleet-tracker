@@ -4055,7 +4055,7 @@ async function migrateLocalFuelReportsOnce(){
     // Corruption is NOT "nothing to migrate": leave the flag unset (so this
     // retries every load) and warn instead of silently marking as done.
     console.error('[FleetDesk] Local fuel data exists but cannot be read — NOT marking as migrated');
-    alert('⚠️ The fuel report data stored on this device could not be read, so it was NOT uploaded to the cloud.\n\nNothing has been changed — please contact support before clearing any data.');
+    alert('The fuel report data stored on this device could not be read, so it was NOT uploaded to the cloud.\n\nNothing has been changed — please contact support before clearing any data.');
     return;
   }
   const local=localState.reports;
@@ -4142,7 +4142,7 @@ async function syncFuelReports(){
       const localState=rawLocalReportsState();
       if(localState.status==='corrupt'){
         console.error('[FleetDesk] Safety stop: local fuel data present but unreadable, and the cloud is empty');
-        alert('⚠️ This device holds fuel report data that could not be read, and the cloud has no reports.\n\nNothing has been overwritten — please contact support before clearing any data.');
+        alert('This device holds fuel report data that could not be read, and the cloud has no reports.\n\nNothing has been overwritten — please contact support before clearing any data.');
         return;
       }
       const cached=localState.reports;
@@ -4155,7 +4155,7 @@ async function syncFuelReports(){
         const missing=cached.filter(r=>!known.has(reportPeriod(r))).map(reportPeriod);
         if(missing.length){
           console.error('[FleetDesk] Safety stop: local reports not in the cloud:',missing.join(', '));
-          alert('⚠️ This device has fuel reports ('+missing.join(', ')+') that are NOT in the cloud.\n\nThey will stay visible on this device — please contact support before clearing any data.');
+          alert('This device has fuel reports ('+missing.join(', ')+') that are NOT in the cloud.\n\nThey will stay visible on this device — please contact support before clearing any data.');
           return; // cached state stays on screen, nothing overwritten
         }
       }
@@ -4287,7 +4287,7 @@ async function saveVehicleService(plate){
     await upsertVehicleServiceToDb(plate,rec);
   }catch(err){
     console.error('[FleetDesk] Vehicle service save failed:',err);
-    alert(failMsg('⚠️ Could not save to the cloud — nothing was changed.\n\nPlease check your connection and try again.'));
+    alert(failMsg('Could not save to the cloud — nothing was changed.\n\nPlease check your connection and try again.'));
     return;
   }
   serviceData[plate]=rec;
@@ -6718,6 +6718,9 @@ function showUploadPreview(preview,opts={}){
       move(keep.choices,choices);move(keep.drafts,drafts);
     });
   }
+  // SB-5a-4d (Greg 19 Nov): what the title showed BEFORE any date was typed (the fill dates) — carried through every page
+  // built for an accepted date, and shown again while the date is open after Change. The accepted page shows its month.
+  const label0=keep&&'label0' in keep?keep.label0:preview.periodLabel;
   let dateErr=''; // SB-3b: the guard rule's refusal under the date box (until the next "Use this date")
   let locked=false;
   const plates=[...new Set(vehicles.map(plateKey).filter(Boolean))].sort();
@@ -6938,7 +6941,7 @@ function showUploadPreview(preview,opts={}){
     </div>
     <div class="up-body">
       <div class="up-col">
-        <div class="up-totals up-totals-${state}" id="upTotals">${state==='ok'?'✓ ':state==='fail'?'⚠️ ':''}${e(tot.text||(state==='none'?'No printed total to check against':''))}</div>
+        <div class="up-totals up-totals-${state}" id="upTotals">${state==='ok'?'✓ ':state==='fail'?svgIcon('alert-triangle','icon-lead'):''}${e(tot.text||(state==='none'?'No printed total to check against':''))}</div>
         <div class="up-tie" id="upTie"></div>
         <div class="up-h">By month</div><div id="upMonths"></div>
       </div>
@@ -7188,11 +7191,13 @@ function showUploadPreview(preview,opts={}){
       const r=typedReportDateCheck(drafts[mi],di.latest,new Date());
       if(!r.ok){dateErr=r.err;refresh();return;}
       const np=onDate({date:r.date,at:new Date().toISOString()});
-      if(np)showUploadPreview(np,{...opts,keep:{items:preview.items,choices,drafts}});
+      if(np)showUploadPreview(np,{...opts,keep:{items:preview.items,choices,drafts,label0}});
       return;
     }
     if(act==='datchange'){const di=preview.items.find(x=>x.id===mi&&x.kind==='date');if(!di)return;
-      choices[mi]='open';dateErr='';drafts[mi]=di.typed.split('.').reverse().join('-');refresh();ov.querySelector('#upDateIn')?.focus();return;}
+      choices[mi]='open';dateErr='';drafts[mi]=di.typed.split('.').reverse().join('-');
+      const per=band.querySelector('.band-period');if(per)per.textContent=preview.source+(label0?' · '+label0:''); // SB-5a-4d: the title before any date was typed
+      refresh();ov.querySelector('#upDateIn')?.focus();return;}
     if(act==='nuse'){const key=mi+'#t'+el.dataset.k;choices[key]=drafts[key]??'';refresh();return;}
     if(act==='nundo'){const key=mi+'#t'+el.dataset.k;delete choices[key];delete drafts[key];refresh();return;}
     if(act==='save'){
@@ -9373,7 +9378,7 @@ async function clearAllData(){
   // Build #4b: typed confirmation, then a SOFT delete of every report in the
   // DB (deleted_at=now()) — restorable by support, never a real DELETE.
   const who=TENANT?.display_name||'your company';
-  const typed=prompt(`⚠️ This deletes ALL fuel reports for ${who} on every device. Type DELETE to confirm. Cleared months move to Recently deleted on the Reports page, where you can restore them.\n\n(A JSON backup is also downloaded to your computer and saved to your cloud backups first.)`);
+  const typed=prompt(`This deletes ALL fuel reports for ${who} on every device. Type DELETE to confirm. Cleared months move to Recently deleted on the Reports page, where you can restore them.\n\n(A JSON backup is also downloaded to your computer and saved to your cloud backups first.)`);
   if(typed===null)return;
   if(typed.trim()!=='DELETE'){alert('Nothing was deleted — you must type DELETE (in capitals) to confirm.');return;}
   // Upload ids come fresh from the DB (the authoritative copy) — an
@@ -9384,7 +9389,7 @@ async function clearAllData(){
     backupIds={};
     for(const s of UPLOAD_SOURCES)backupIds[s]=[...await fetchUploadIdsFromDb(s)];
   }catch(err){
-    alert('⚠️ Could not read the upload history from the cloud — nothing has been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.');
+    alert('Could not read the upload history from the cloud — nothing has been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.');
     return;
   }
   const backup={exportedAt:new Date().toISOString(),data:state,uploadIds:backupIds};
@@ -9399,7 +9404,7 @@ async function clearAllData(){
   try{
     cloudName=await uploadBackupToSupabase(json);
   }catch(err){
-    alert(failMsg('⚠️ Cloud backup failed — your data has NOT been cleared.\n\n'+(err.message||err)+'\n\n(The local JSON file was still downloaded. Please try again, or keep that file safe.)'));
+    alert(failMsg('Cloud backup failed — your data has NOT been cleared.\n\n'+(err.message||err)+'\n\n(The local JSON file was still downloaded. Please try again, or keep that file safe.)'));
     return;
   }
   // 3) Delete the tenant's dedup ids — after a clear, re-uploading the old
@@ -9416,7 +9421,7 @@ async function clearAllData(){
     const gone=await delRes.json();
     if(Object.values(backupIds).some(a=>a.length>0)&&(!Array.isArray(gone)||gone.length===0)){noteDenied();throw new Error('no rows deleted');}
   }catch(err){
-    alert(failMsg('⚠️ Could not clear the upload history in the cloud — the reports have NOT been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.'));
+    alert(failMsg('Could not clear the upload history in the cloud — the reports have NOT been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.'));
     return;
   }
   // 4) Soft-delete every live report in the DB — must also succeed first
@@ -9437,7 +9442,7 @@ async function clearAllData(){
       return;
     }
   }catch(err){
-    alert(failMsg('⚠️ Could not clear the cloud data — nothing has been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.'));
+    alert(failMsg('Could not clear the cloud data — nothing has been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.'));
     return;
   }
   // 5) All good — clear the local cache
@@ -9585,7 +9590,7 @@ function showErrorBanner(msg,{saved=false}={}){
   banner.style.cssText='position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#FFF5F5;border:1.5px solid #FFA8A8;border-radius:10px;padding:16px 20px;max-width:480px;width:90%;z-index:300;box-shadow:0 4px 20px rgba(0,0,0,0.15);font-family:var(--font);';
   banner.innerHTML=`
     <div style="display:flex;align-items:flex-start;gap:12px;">
-      <div style="font-size:22px;flex-shrink:0;">⚠️</div>
+      <div style="font-size:22px;flex-shrink:0;">${svgIcon('alert-triangle')}</div>
       <div style="flex:1;">
         <div style="font-size:13px;font-weight:700;color:#C92A2A;margin-bottom:6px;">${saved?'Saved — please note':'Upload failed'}</div>
         <div style="font-size:12px;color:#862e2e;line-height:1.6;white-space:pre-line;">${escapeHtml(msg)}</div>
@@ -10968,7 +10973,7 @@ function renderBusList(){
     const bad=b.steps.some(s=>s.state==='bad');
     const st=s=>s.state==='ok'?`<div class="bl-step bl-step-ok">✓ ${e(s.name)}: ${s.saved} of ${s.n} saved</div>`:s.state==='bad'?`<div class="bl-step bl-step-bad">✗ ${e(s.name)}: not saved${s.saved?` (${s.saved} of ${s.n} were saved before it stopped)`:''} — ${e(s.why||'')}</div>`
       :s.n?`<div class="bl-step bl-step-skip">– ${e(s.name)}: not tried (${s.n} waiting)</div>`:`<div class="bl-step bl-step-skip">– ${e(s.name)}: nothing to do</div>`;
-    main=`<div class="up-totals ${bad?'up-totals-fail':'up-totals-ok'}" style="margin-bottom:10px">${bad?'⚠️ Not everything was saved':'✓ Loaded'}</div>${b.steps.map(st).join('')}`+
+    main=`<div class="up-totals ${bad?'up-totals-fail':'up-totals-ok'}" style="margin-bottom:10px">${bad?svgIcon('alert-triangle','icon-lead')+'Not everything was saved':'✓ Loaded'}</div>${b.steps.map(st).join('')}`+
       (bad?`<div class="pa-note">Press Load again: the vehicle list is read again and only what is still missing is saved.</div>`:'');
     foot=bad?`<div class="bl-why bl-why-bad">Not everything was saved.</div>${btn('close','Close','bl-cancel')}${btn('again','Load again','bl-go')}`:`<div class="bl-why"></div>${btn('close','Done','bl-go')}`;
   }else{
@@ -13154,7 +13159,7 @@ async function archiveComplianceVehicle(plate,btn){
   if(!retry){
     const inVehicles=!!fleetPlateRaw[plate];
     let msg=`Archive ${vehicleLabel(plate)}?\n\nIt moves to Archived and stops counting towards alerts. Nothing is deleted — you can restore it from Archived any time.`;
-    if(inVehicles)msg+=`\n\n⚠ ${vehicleLabel(plate)} is also a fleet vehicle: it will disappear from the driver app's vehicle picker until it is restored.`;
+    if(inVehicles)msg+=`\n\n${vehicleLabel(plate)} is also a fleet vehicle: it will disappear from the driver app's vehicle picker until it is restored.`;
     if(!confirm(msg))return;
   }
   compBusyPlates.add(plate);
@@ -13167,7 +13172,7 @@ async function archiveComplianceVehicle(plate,btn){
     vehActNote(failMsg(`Could not archive ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
-  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is archived, but drivers can still see it in the driver app. Its card shows a Retry.`);
+  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is archived, but drivers can still see it in the driver app. Open the vehicle and tap Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
@@ -13184,7 +13189,7 @@ async function restoreComplianceVehicle(plate,btn){
     vehActNote(failMsg(`Could not restore ${vehicleLabel(plate)}. Please check your connection and try again.`));
     return;
   }
-  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is restored, but drivers cannot see it in the driver app yet. Its card shows a Retry.`);
+  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is restored, but drivers cannot see it in the driver app yet. Open the vehicle and tap Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
@@ -13855,7 +13860,7 @@ async function saveLicenceScan(){
   // restores (back in service), driver-app sync failures, and save failures.
   const summary=[];
   if(restored.length)summary.push(`${restored.join(', ')} restored and updated — back in service.`);
-  if(driverAppFailed.length)summary.push(`${driverAppFailed.join(', ')} restored, but drivers cannot see ${driverAppFailed.length===1?'it':'them'} in the driver app yet. The card shows a Retry.`);
+  if(driverAppFailed.length)summary.push(`${driverAppFailed.join(', ')} restored, but drivers cannot see ${driverAppFailed.length===1?'it':'them'} in the driver app yet. ${driverAppFailed.length===1?'Open the vehicle':'Open each vehicle'} and tap Retry.`);
   if(failed.length)summary.push(`Saved ${rows.length-failed.length} of ${rows.length}. Could not save: ${failed.join(', ')}. ${failMsg('Check your connection and try again.')}`);
   if(summary.length)alert(summary.join('\n\n'));
   if(failed.length){
@@ -16324,7 +16329,7 @@ async function updateSubmissionStatus(id,status){
         if(_currentPopupRecord&&_currentPopupRecord.id===id)closeSubmissionModal();
         refreshDriverChecks();
       }
-      alert(decided?'This reading was already approved or flagged. The list has been refreshed.':PERM_MSG);
+      alert(decided?'This reading was already approved, flagged or deleted. The list has been refreshed.':PERM_MSG);
       return false;
     }
     const item=notifData.find(n=>n.id===id);
