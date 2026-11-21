@@ -514,7 +514,28 @@ function pickPlate(plate){
   fleetEl.style.display=currentFleetNo?'block':'none';
   document.getElementById('confirmPlate').textContent=plate;
   showScreen('confirmScreen');
+  fitConfirmPlate(); // SB-5b-1: measured once the screen shows (a hidden box has no width)
 }
+
+// SB-5b-1 (SB-4 §9 items 5–7): the plate starts at the CSS size (.confirm-plate's clamp, cap 64px) and steps down 1px at
+// a time ONLY while its text, kept on one line, is wider than the box's inner width; floor PLATE_MIN_PX. Below that a
+// long name wraps at a hyphen or a space, as before. It runs when the plate is shown and when the window is resized or
+// the phone turned. Each run starts again from the CSS size and finishes inside one task (no paint between the steps),
+// so nothing flickers; it changes only the text size, never the box's width, and listens only to the window, so it
+// cannot set itself off again.
+const PLATE_MIN_PX=24;
+function fitConfirmPlate(){
+  const el=document.getElementById('confirmPlate');
+  if(!el||!el.offsetParent)return; // the confirm screen is not showing: fitted when it is
+  el.style.fontSize='';
+  const cs=getComputedStyle(el),room=el.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),r=document.createRange();
+  const tooWide=()=>{el.style.whiteSpace='nowrap';r.selectNodeContents(el);const w=r.getBoundingClientRect().width;el.style.whiteSpace='';return w>room;};
+  let px=parseFloat(cs.fontSize);
+  while(px>PLATE_MIN_PX&&tooWide()){px=Math.max(PLATE_MIN_PX,px-1);el.style.fontSize=px+'px';}
+}
+window.addEventListener('resize',fitConfirmPlate);
+window.addEventListener('orientationchange',fitConfirmPlate);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitConfirmPlate); // the web font arriving late re-fits
 
 function confirmVehicle(){
   const label=currentFleetNo?`${currentFleetNo} · ${currentPlate}`:currentPlate;
