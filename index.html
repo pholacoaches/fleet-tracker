@@ -1871,6 +1871,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
 @media (max-width:900px) {
   .ps-pill, .band-month, .band-act, .view-btn, .pa-btn, .btn, .up-mbtn, .up-btn, .def-save, .vsf-save, .rep-tick, .ov-hi-btn, .up-row-main, .fx-btn, .nc-line, select, #rdFilters button, #rdList button { min-height:44px; }
   .band-more, .mf-part-del, .vp-fills .fx-btn, .notif-action-btn, .cl-close, .account-close, .cl-more, .scan-retry, .fc-done .fc-chev, .login-pw-toggle, .dh-del { min-width:44px; min-height:44px; } /* F5a (B-12): + the bell panel, the ×s, Retry / Rotate, the Done ›, the password eye; B-87: the driver history bin */
+  .pa-btn[aria-label="Close"] { min-width:44px; } /* SB-6f (C1): every in-page close × (.pa-btn, 44 tall above) gets a 44 × 44 tap area; the × itself keeps its size */
   .fc-more { min-height:44px; } /* a row ⋯: taller, its width kept (the licence row keeps the ⋯ beside the chip at 601) */
   input[type=text], input[type=number], input[type=date], input[type=email], input[type=password], input[type=search], input[type=tel], input:not([type]), textarea { min-height:44px; } /* D-13d: every form field 44 px tall (min-height: text stays centred) */
   .tb-search { height:44px; } .tb-search input { min-height:0; } /* D-13d: the top search box 44 px (was 38); its borderless input fills it (after the field rule, same weight) */
@@ -2042,7 +2043,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <button type="button" class="sm-upload" data-role="write" onclick="closeDrawer();upPickFile()"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>Upload statement</button>
     <div class="sm-items" id="menuItems"></div>
     <div class="sm-grow"></div>
-    <button type="button" class="sm-foot" onclick="closeDrawer();openAccountPanel()"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Settings</button>
+    <button type="button" class="sm-foot" onclick="closeDrawer();openAccountPanel()"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Settings</button>
     <button type="button" class="sm-foot sm-phone" onclick="closeDrawer();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
   </nav>
   <div class="frame-main">
