@@ -13129,7 +13129,7 @@ async function vpAddrStart(ready){
 // on normal and archived cards alike.
 function discSyncStripHtml(plate,pj){
   const sync=driverAppMismatch(plate);
-  return sync?`<div class="disc-sync-strip"><span>${svgIcon('alert-triangle')}${sync==='visible'?'Drivers can still see this vehicle in the driver app.':'Drivers cannot see this vehicle in the driver app yet.'}</span><button class="disc-edit-btn" data-role="write" onclick="retryDriverAppSync(${pj},this)">${svgIcon('refresh')}Retry</button></div>`:'';
+  return sync?`<div class="disc-sync-strip"><span>${svgIcon('alert-triangle')}${sync==='visible'?'Still in the driver app.':'Not in the driver app yet.'}</span><button class="disc-edit-btn" data-role="write" onclick="retryDriverAppSync(${pj},this)">${svgIcon('refresh')}Retry</button></div>`:'';
 }
 
 // D-6b: the Edit Details form (lifted out of the old disc card unchanged — the
