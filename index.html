@@ -13093,11 +13093,11 @@ function vehAddrNote(p){
 // runs before the button's own handler).
 // SB-5b-2 (SB-1 §11 items 4–6): kind 'high' = nothing changed — red note-high ("Could not …", or what failMsg puts in
 // their place); anything else = done with one step left — amber note-warn, as before. On the vehicle page itself the Retry
-// is right there, so "Open the vehicle and tap Retry." reads "Tap Retry under Licences." (Greg 21 Nov); the callers'
-// words are unchanged.
+// is right there, so "Open it and tap Retry." (SB-6g's shorter words, Greg 23 Nov) reads "Tap Retry under Licences."
+// (Greg 21 Nov); the callers' words are unchanged.
 function vehActNote(msg,kind){
   const show=currentDashTab==='vehicle'?'vpActNote':'vehActNote';
-  const text=show==='vpActNote'?String(msg||'').replace(/Open the vehicle and tap Retry\.$/,'Tap Retry under Licences.'):msg;
+  const text=show==='vpActNote'?String(msg||'').replace(/Open it and tap Retry\.$/,'Tap Retry under Licences.'):msg;
   ['vehActNote','vpActNote'].forEach(id=>{
     const el=document.getElementById(id);if(!el)return;
     el.innerHTML=msg&&id===show?`<div class="vc-note ${kind==='high'?'note-high':'note-warn'} veh-err veh-addr" role="alert"><span>${escapeHtml(text)}</span><button type="button" class="pa-btn" aria-label="Close" onclick="vehActNote('')">×</button></div>`:'';
@@ -13198,10 +13198,10 @@ async function archiveComplianceVehicle(plate,btn){
   compBusyPlates.delete(plate);
   if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=label;}
-    vehActNote(failMsg(`Could not archive ${vehicleLabel(plate)}. Please check your connection and try again.`),'high');
+    vehActNote(failMsg(`Could not archive ${vehicleLabel(plate)}. Check your connection and try again.`),'high');
     return;
   }
-  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is archived, but drivers can still see it in the driver app. Open the vehicle and tap Retry.`);
+  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} archived, but still in the driver app. Open it and tap Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
@@ -13215,10 +13215,10 @@ async function restoreComplianceVehicle(plate,btn){
   compBusyPlates.delete(plate);
   if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=label;}
-    vehActNote(failMsg(`Could not restore ${vehicleLabel(plate)}. Please check your connection and try again.`),'high');
+    vehActNote(failMsg(`Could not restore ${vehicleLabel(plate)}. Check your connection and try again.`),'high');
     return;
   }
-  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} is restored, but drivers cannot see it in the driver app yet. Open the vehicle and tap Retry.`);
+  if(r.vehicleFailed)vehActNote(`${vehicleLabel(plate)} restored, but not in the driver app yet. Open it and tap Retry.`);
   renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand(); // SB-1b: the band's vehicle counts follow
 }
 
@@ -13233,7 +13233,7 @@ async function retryDriverAppSync(plate,btn){
   compBusyPlates.delete(plate);
   if(!ok){
     if(btn){btn.disabled=false;btn.innerHTML=svgIcon('refresh')+'Retry';}
-    vehActNote(failMsg(`The driver app still could not be updated for ${vehicleLabel(plate)}. Please check your connection and try again.`),'high');
+    vehActNote(failMsg(`Driver app still not updated for ${vehicleLabel(plate)}. Check your connection and try again.`),'high');
     return;
   }
   renderDiscView();
@@ -13889,7 +13889,7 @@ async function saveLicenceScan(){
   // restores (back in service), driver-app sync failures, and save failures.
   const summary=[];
   if(restored.length)summary.push(`${restored.join(', ')} restored and updated — back in service.`);
-  if(driverAppFailed.length)summary.push(`${driverAppFailed.join(', ')} restored, but drivers cannot see ${driverAppFailed.length===1?'it':'them'} in the driver app yet. ${driverAppFailed.length===1?'Open the vehicle':'Open each vehicle'} and tap Retry.`);
+  if(driverAppFailed.length)summary.push(`${driverAppFailed.join(', ')} restored, but not in the driver app yet. ${driverAppFailed.length===1?'Open it':'Open each'} and tap Retry.`);
   if(failed.length)summary.push(`Saved ${rows.length-failed.length} of ${rows.length}. Could not save: ${failed.join(', ')}. ${failMsg('Check your connection and try again.')}`);
   if(summary.length)alert(summary.join('\n\n'));
   if(failed.length){
