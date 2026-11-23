@@ -10748,12 +10748,23 @@ function refreshDriverChecks(){
 // in line — approved / flagged / deleted / cleared in another tab. Only rows
 // this tab already holds are updated, moved or dropped; nothing is added, so
 // the last-10-per-vehicle set never grows. -> true when something changed.
+// SB-6b (U1-5): it asks ONLY for the held readings that carry a warning, FLAG_SYNC_BATCH ids a request (each with the
+// 15-s limit). A reply of at most 100 rows can never be cut at the row limit (1,000), so a held reading missing from the
+// replies really is deleted (or no longer flagged) — before, one read of every flagged reading could be cut and the held
+// ones missing from it were dropped. Nothing held → no request. Any batch fails → false, nothing changed (all or nothing).
+const FLAG_SYNC_BATCH=100;
 async function syncFlaggedReadings(){
-  const res=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/odometer_readings?select=id,status,history_flag,history_cleared_at,history_cleared_by&history_flag=not.is.null&deleted_at=is.null`,
-    {headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
-  if(!res.ok)return false;
-  const rows=await res.json();
-  if(!Array.isArray(rows))return false;
+  const ids=[...new Set([...approvedData,...pendingData].filter(n=>n&&n.history_flag).map(n=>n.id))];
+  if(!ids.length)return false;
+  const rows=[];
+  for(let i=0;i<ids.length;i+=FLAG_SYNC_BATCH){
+    const res=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/odometer_readings?select=id,status,history_flag,history_cleared_at,history_cleared_by&history_flag=not.is.null&deleted_at=is.null&id=in.(${ids.slice(i,i+FLAG_SYNC_BATCH).map(encodeURIComponent).join(',')})`,
+      {headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    if(!res.ok)return false;
+    const page=await res.json();
+    if(!Array.isArray(page))return false;
+    rows.push(...page);
+  }
   const byId=new Map(rows.map(r=>[r.id,r]));
   let changed=false;
   const drop=id=>{approvedData=approvedData.filter(n=>n.id!==id);_statsStale=true;pendingData=pendingData.filter(n=>n.id!==id);notifData=notifData.filter(n=>n.id!==id);};
