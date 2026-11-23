@@ -4368,15 +4368,21 @@ async function fetchUploadIdsFromDb(source){
 }
 // Block A (B-73): Supabase cuts a reply at its row limit (1,000 unless changed), so this reads a whole list in pages,
 // until a short page. The query must order on a column with no repeats, or rows can slip between pages. Throws on any failure.
+// SB-6a: opts {method, body} = a list-returning RPC (POST + the same JSON body on every page; the query then starts
+// "rpc/<name>?order=…"). The login token is read ONCE at the start and used for every page, so a login that changes while
+// it pages makes the read fail instead of mixing two logins' rows. After READ_PAGE_MAX full pages it throws, so a reply that
+// never gets shorter (a broken proxy, a fake that ignores offset) can never loop for ever. Nothing partial is ever returned.
 const READ_PAGE_ROWS=1000;
-async function fetchAllPages(query){
-  const rows=[];
-  for(;;){
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/${query}&limit=${READ_PAGE_ROWS}&offset=${rows.length}`,{
-      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()}
-    });
+const READ_PAGE_MAX=100;
+async function fetchAllPages(query,opts){
+  const rows=[],headers={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()};
+  const init=opts&&opts.method&&opts.method!=='GET'?{method:opts.method,headers:{...headers,'Content-Type':'application/json'},body:opts.body}:{headers};
+  for(let n=0;;n++){
+    if(n>=READ_PAGE_MAX)throw new Error('more than '+READ_PAGE_MAX+' pages');
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/${query}&limit=${READ_PAGE_ROWS}&offset=${rows.length}`,init);
     if(!res.ok)throw new Error('HTTP '+res.status);
     const page=await res.json();
+    if(!Array.isArray(page))throw new Error('not a list');
     rows.push(...page);
     if(page.length<READ_PAGE_ROWS)return rows;
   }
