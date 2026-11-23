@@ -14215,6 +14215,11 @@ async function fetchMaintData(){
     parts.forEach(p=>{
       (byJob[p.job_id]=byJob[p.job_id]||[]).push(p);
     });
+    // SB-6h-1: the parts come in id order (random), so each job's parts are put A–Z by part name ("Filter 2" before
+    // "Filter 10"), then brand, then id — the same order on every load. Display only: the warranty checks take the largest
+    // value or "any part", which no order changes.
+    const az=(x,y)=>String(x??'').localeCompare(String(y??''),'en',{sensitivity:'base',numeric:true});
+    Object.values(byJob).forEach(list=>list.sort((p,q)=>az(p.part_name,q.part_name)||az(p.brand,q.brand)||az(p.id,q.id)));
     maintJobs=jobs;
     maintPartsByJob=byJob;
   }catch(err){console.error('[FleetDesk] fetchMaintData failed:',err);}
