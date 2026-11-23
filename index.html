@@ -11494,24 +11494,24 @@ function rebuildNotifData(){
 
 async function fetchSubmissions(){
   try{
-    const headers={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
     // Pending is fetched in full (no limit): with ~50 drivers a flat 50-row cap
     // ages approved readings out of the vehicle blocks within a week, and the
     // bell badge must count every pending submission. Approved readings come
     // from the approved_readings_per_vehicle RPC — last 10 per plate.
-    const[pendRes,apprRes]=await Promise.all([
-      fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?select=*&or=(status.is.null,status.eq.pending)&deleted_at=is.null&order=created_at.desc`,{headers}),
-      fetch(`${SUPABASE_URL}/rest/v1/rpc/approved_readings_per_vehicle`,{
-        method:'POST',
-        headers:{...headers,'Content-Type':'application/json'},
-        body:JSON.stringify({p_limit:10})
-      })
+    // SB-6c: both are read in pages (Supabase cuts a reply at 1,000 rows; 10 per plate passes that at 100 plates), each on
+    // its own — one failing never stops the other (allSettled). The RPC keeps the order it has always given (plate, then
+    // newest first — its own ORDER BY), with id last so the pages never overlap: addSubmissionTx keeps the FIRST of two
+    // readings with the same odometer, and a readings-only block takes its plate spelling from the first reading.
+    const[pend,appr]=await Promise.allSettled([
+      fetchAllPages('odometer_readings?select=*&or=(status.is.null,status.eq.pending)&deleted_at=is.null&order=created_at.desc,id.desc'),
+      fetchAllPages('rpc/approved_readings_per_vehicle?order=plate,created_at.desc,id',{method:'POST',body:JSON.stringify({p_limit:10})})
     ]);
-    if(pendRes.ok)pendingData=await pendRes.json();
-    else console.error('[FleetDesk] Pending fetch failed:',pendRes.status,await pendRes.text().catch(()=>''));
-    if(apprRes.ok){approvedData=await apprRes.json();_statsStale=true;}
-    else console.error('[FleetDesk] Approved RPC failed:',apprRes.status,await apprRes.text().catch(()=>''));
-    if(pendRes.ok||apprRes.ok){
+    const pendOk=pend.status==='fulfilled',apprOk=appr.status==='fulfilled';
+    if(pendOk)pendingData=pend.value;
+    else console.error('[FleetDesk] Pending fetch failed:',String(pend.reason&&pend.reason.message||pend.reason));
+    if(apprOk){approvedData=appr.value;_statsStale=true;}
+    else console.error('[FleetDesk] Approved RPC failed:',String(appr.reason&&appr.reason.message||appr.reason));
+    if(pendOk||apprOk){
       rebuildNotifData();
       updateNotifBadge();
       // Pilot fix 2b: with no fuel reports the empty state may need to flip to
@@ -15150,11 +15150,9 @@ async function renderDriverWatchdog(){
   const wd=document.getElementById('driverWatchdog');
   if(!wd)return;
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?select=driver_code&deleted_at=is.null&created_at=gte.${encodeURIComponent(weekStartISO())}`,{
-      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
-    });
-    if(!res.ok){console.error('[FleetDesk] Watchdog fetch failed:',res.status,await res.text().catch(()=>''));wd.innerHTML='';return;}
-    const rows=await res.json();
+    // SB-6c: the week's readings in pages (100 vehicles × 7 days can pass the 1,000-row limit); a failed page throws →
+    // the catch below empties the band, as a failed read did
+    const rows=await fetchAllPages(`odometer_readings?select=driver_code&deleted_at=is.null&created_at=gte.${encodeURIComponent(weekStartISO())}&order=id`);
     const submitted=new Set(rows.map(r=>r.driver_code).filter(Boolean));
     const missing=driversData.filter(d=>d.active&&!submitted.has(d.personal_code));
     // D-9a (board TabDrv2): the sheet's to-do band — the count chip, "Out of <N> active drivers", [Show them] = the
