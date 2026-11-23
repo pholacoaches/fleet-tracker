@@ -1369,6 +1369,12 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
    the × kept at the top right on every width with the words wrapping beside it (no longer on its own line on a phone) */
 #vehActNote .vc-note.veh-err, #vpActNote .vc-note.veh-err { flex-wrap:nowrap; align-items:flex-start; }
 #vehActNote .vc-note > span, #vpActNote .vc-note > span { flex:1; min-width:0; font-size:13px; }
+/* SB-6h-2: a grey line whose ONLY button is the close × ("No vehicle … · showing all vehicles", "This check was closed —
+   nothing was saved") keeps the × top right on every width, the words wrapping beside it, as the strip above. A line with
+   other buttons too (the × inside .pa-btns, e.g. "Showing N vehicles …") is not matched. Without :has (iOS before 15.4) the
+   rule is ignored and the line wraps as before. */
+.vc-note.veh-addr:has(> .pa-btn[aria-label="Close"]) { flex-wrap:nowrap; align-items:flex-start; }
+.vc-note.veh-addr:has(> .pa-btn[aria-label="Close"]) > span { flex:1; min-width:0; }
 #vpLic .comp-row { padding:10px 0; gap:12px; }
 #vpLic .comp-date { flex:0 0 auto; min-width:96px; font-size:12px; }
 .vp-lic-no { flex:1; min-width:0; overflow-wrap:anywhere; }
