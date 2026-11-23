@@ -9855,6 +9855,7 @@ function closeChangeLog(){
 // alias"). RLS lets only the owner add or forget; this screen is a UI hint.
 // _paErr = the last Forget failed; _paLoadErr = the list could not be read.
 let _paRows=[],_paNames={},_paAsk=null,_paBusy=false,_paErr='',_paLoadErr='',_paGen=0;
+let _paNamesOk=false; // SB-6e: the logins list was read — only then is an id it lacks "a removed user"
 const PA_KIND={typo:'Typo',old_plate:'Old plate',pair:'Fleet no + plate'};
 const PA_SOURCE={engen:'from an Engen upload',freight:'from a Freight upload',trojan:'from a Trojan upload',bus_list:'from the vehicle list',manual:'added by hand'};
 async function openPlateAliases(){
@@ -9886,8 +9887,9 @@ async function loadPlateAliasList(){
     if(!res.ok){console.error('[FleetDesk] plate aliases list failed:',res.status);_paLoadErr='Could not load the plate aliases. Please try again.';renderPlateAliases();return;}
     const rows=await res.json();
     _paRows=Array.isArray(rows)?rows:[];
-    _paNames={};
-    if(ppl?.ok){const p=await ppl.json().catch(()=>[]);(Array.isArray(p)?p:[]).forEach(x=>{if(x?.id)_paNames[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});}
+    _paNames={};_paNamesOk=false;
+    // SB-6e: a failed or unreadable logins read leaves _paNamesOk false → "name not available", never "a removed user"
+    if(ppl?.ok){const p=await ppl.json().catch(()=>null);if(Array.isArray(p)){p.forEach(x=>{if(x?.id)_paNames[x.id]=(typeof x.full_name==='string'&&x.full_name.trim())||(typeof x.email==='string'&&x.email.trim())||'Unnamed user';});_paNamesOk=true;}}
     _paLoadErr='';
   }catch(err){if(gen!==_paGen)return;console.error('[FleetDesk] plate aliases list failed:',err);_paLoadErr='Could not load the plate aliases. Please try again.';}
   renderPlateAliases();
@@ -9900,7 +9902,7 @@ function paPrinted(r){
 function renderPlateAliases(){
   const e=escapeHtml,a=escAttr;
   const when=t=>t?`${fmtDayMonYear(t)} ${fmtTimeHM(t)}`:'';
-  const who=id=>id?(_paNames[id]||'a removed user'):'unknown'; // B7 (7-4a): names, never "a login"
+  const who=id=>id?(_paNames[id]||(_paNamesOk?'a removed user':'name not available')):'unknown'; // B7 (7-4a): names, never "a login"; SB-6e: "name not available" when the logins list was not read
   const veh=p=>fleetPlateRaw[plateKey(p)]!==undefined?vehicleLabel(p):`${p} (not on the vehicle list)`; // F5a (B-55)
   const row=r=>{
     const gone=!!r.deleted_at,asking=_paAsk===r.id;
