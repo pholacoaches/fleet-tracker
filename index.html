@@ -12158,7 +12158,7 @@ function isArchivedPlate(plate){return !!(complianceData[plate]&&complianceData[
 // return=representation so a filter that matched nothing (0 rows back) is a
 // failure, not a silent 204 — the local mirror only moves when the DB did.
 async function patchVehicleActive(plate,active){
-  const raw=fleetPlateRaw[plate];
+  const raw=fleetPlateRaw[plateKey(plate)]; // SB-7e: looked up by the plate key — a documents row spelled "AB-12-CD-GP" finds the vehicles row "AB12CDGP"
   if(raw===undefined)return true; // no vehicles row → nothing to do
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?plate=eq.${encodeURIComponent(raw)}&select=plate`,{
@@ -12175,7 +12175,7 @@ async function patchVehicleActive(plate,active){
       return false;
     }
   }catch(err){console.error('[FleetDesk] vehicles.active update failed:',err);return false;}
-  if(active)fleetPlates.add(plate);else fleetPlates.delete(plate);
+  if(active)fleetPlates.add(plateKey(plate));else fleetPlates.delete(plateKey(plate)); // SB-7e: the switched-on set is keyed by the plate key (fetchFleetPlates)
   return true;
 }
 
@@ -12199,8 +12199,8 @@ async function setPlateArchived(plate,archived){
 // Only a failed / no-row vehicles PATCH (or a direct DB edit) can produce a
 // non-null here — in normal use every card returns null.
 function driverAppMismatch(plate){
-  if(fleetPlateRaw[plate]===undefined)return null;
-  const active=fleetPlates.has(plate),archived=isArchivedPlate(plate);
+  if(fleetPlateRaw[plateKey(plate)]===undefined)return null; // SB-7e: by the plate key, as patchVehicleActive
+  const active=fleetPlates.has(plateKey(plate)),archived=isArchivedPlate(plate); // SB-7e: the switched-on set by the key; the documents row by its own spelling
   if(archived&&active)return'visible';
   if(!archived&&!active)return'hidden';
   return null;
