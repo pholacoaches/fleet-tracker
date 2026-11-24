@@ -2617,7 +2617,6 @@ function closeRoleForms(lostOwner,lostWrite){
     closeInviteForm(); // Account → Invite someone
     if(document.getElementById('changeLogModal')?.style.display==='flex')closeChangeLog(); // the Change log
     if(document.getElementById('busListModal')?.style.display==='flex')closeBusList(); // Load vehicle list (a load already running finishes, as today)
-    document.querySelectorAll('[id^="vsf-"].open').forEach(f=>f.classList.remove('open')); // Set up / Edit service
     fxReset();_fx.notice='';_fx.noticeId=''; // a fill's ⋯ menu, its questions and the Add reading box
     _drv.shown.clear();_drvPeek=null; // drivers' phones and codes kept shown
   }
@@ -2630,6 +2629,7 @@ function closeRoleForms(lostOwner,lostWrite){
     document.querySelector('.mj-ask [data-ask="keep"]')?.click(); // "Delete this job?" = Keep
     document.querySelectorAll('[id^="crf-"].open').forEach(b=>{b.classList.remove('open');b.innerHTML='';}); // Mark renewed (as closeRenewForm)
     document.querySelectorAll('[id^="cef-"].open').forEach(f=>f.classList.remove('open')); // Edit details
+    document.querySelectorAll('[id^="vsf-"].open').forEach(f=>f.classList.remove('open')); // Set up / Edit service (SB-7f: owner + manager)
     ['tyreAddForm','maintAddForm'].forEach(id=>{const f=document.getElementById(id);if(f){f.classList.remove('open');delete f.dataset.savedJob;}}); // Add tyre / Add job
     _mj.add=''; // Add job's vehicle picker / form (as maintAddCancel)
   }
@@ -4254,8 +4254,9 @@ async function fetchVehicleServiceFromDb(){
 
 // Once after login: migrate-once, then make the DB version the live map. On
 // any network failure the cached copy stays in effect and retries next load.
-// The migration waits for the role and runs for the Owner only (RLS: only the
-// Owner may insert vehicle_service). Anyone else skips it (the flag stays
+// The migration waits for the role and runs for the Owner only (a one-off upload
+// of this device's old settings; since SB-7f RLS lets the Owner and Managers
+// insert vehicle_service, but the upload stays the Owner's). Anyone else skips it (the flag stays
 // unset) but still gets the DB map; if this device holds settings the DB has
 // never seen (plates the migration would upload, or an unreadable cache), the
 // local cache is left untouched rather than overwritten.
@@ -4283,12 +4284,12 @@ async function syncVehicleService(){
 }
 
 function editVehicleService(plate){
-  if(!guardOwner())return;
+  if(!guardWrite())return;
   const form=document.getElementById('vsf-'+plateDomId(plate));
   if(form)form.classList.toggle('open');
 }
 async function saveVehicleService(plate){
-  if(!guardOwner())return;
+  if(!guardWrite())return;
   const id=plateDomId(plate);
   const odo=parseInt(document.getElementById('vs-odo-'+id)?.value,10);
   const interval=parseInt(document.getElementById('vs-int-'+id)?.value,10);
@@ -12876,7 +12877,7 @@ function serviceFor(plate){
 }
 // The Tyres + Service boxes (board VehPage3). Service works for every vehicle in
 // any month: the current odometer = vehLastOdo (as the Last odometer box). Edit /
-// Set up service = owner (today's editVehicleService / saveVehicleService, same
+// Set up service = owner + manager, SB-7f (today's editVehicleService / saveVehicleService, same
 // ids); Open tyres = today's tyre panel (Add tyre = owner + manager); an archived
 // vehicle shows the numbers only.
 function vpDrawTyreSvc(r){
@@ -12889,8 +12890,8 @@ function vpDrawTyreSvc(r){
   const kept=keep&&!(set&&Number(keep.odo)===svc.lastServiceOdo&&Number(keep.int)===svc.interval)?keep:null; // just saved → the form closes
   const value=!o?'No odometer yet':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
   const subs=[set?`Last service ${fmt(eff.lastServiceOdo)} km · every ${fmt(eff.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
-  const btn=arch?'':`<div class="pa-btns" data-role="owner"><button type="button" class="pa-btn" onclick="editVehicleService(${pj})">${set?'Edit service':'Set up service'}</button></div>`;
-  const form=arch?'':`<div class="vc-service-form" data-role="owner" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><div class="pa-btns"><button class="vsf-save" onclick="saveVehicleService(${pj})">Save</button><button type="button" class="pa-btn" onclick="vpSvcCancel()">Cancel</button></div></div>`; // D-13b (C3): + Cancel
+  const btn=arch?'':`<div class="pa-btns" data-role="write"><button type="button" class="pa-btn" onclick="editVehicleService(${pj})">${set?'Edit service':'Set up service'}</button></div>`;
+  const form=arch?'':`<div class="vc-service-form" data-role="write" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><div class="pa-btns"><button class="vsf-save" onclick="saveVehicleService(${pj})">Save</button><button type="button" class="pa-btn" onclick="vpSvcCancel()">Cancel</button></div></div>`; // D-13b (C3): + Cancel
   sb.innerHTML=`<span class="fc-tile-l">Service</span><span class="fc-tile-v cpk-num${d&&set?' '+d.cls:''}">${e(value)}</span>${subs.map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('')}${btn}${form}`;
   if(kept&&!arch){const f=document.getElementById('vsf-'+id);if(f){f.classList.add('open');if(kept.odo!=null)document.getElementById('vs-odo-'+id).value=kept.odo;if(kept.int!=null)document.getElementById('vs-int-'+id).value=kept.int;}}
   // the tyre panel (today's renderTyreVehiclePanel), drawn when opened or when the vehicle changed
