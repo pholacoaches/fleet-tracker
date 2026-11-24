@@ -13971,7 +13971,7 @@ async function saveLicenceScan(){
   if(problems.length){alert('Please fix before saving:\n\n'+problems.join('\n'));return;}
   const btn=document.getElementById('discScanSaveBtn');
   btn.disabled=true;btn.textContent='Saving…';
-  const failed=[],restored=[],driverAppFailed=[];
+  const failed=[],restored=[],driverAppFailed=[],listAdded=[],listFailed=[];
   for(const r of rows){
     const plate=r.fields.plate;
     // Belt and braces: an unticked archived row must never be written. The
@@ -13994,8 +13994,15 @@ async function saveLicenceScan(){
     if(await upsertCompliance([payload])){
       complianceData[plate]={...(complianceData[plate]||{}),...payload};
       r.status='saved';r.selected=false;
+      // SB-7g (D1 A): a scanned plate the vehicle list does not have joins it, switched on (as Add vehicle). The dates stay
+      // saved either way; 409 = it is on the list already (not read here yet) — nothing to say.
+      if(fleetPlateRaw[plateKey(plate)]===undefined){const v=await addVehicleRow(plate,'');if(v.ok)listAdded.push(plate);else if(!v.dup)listFailed.push(plate);}
     }else failed.push(plate);
     updateScanRow(r);
+  }
+  if(listAdded.length){
+    if(!await fetchFleetPlates()){listAdded.forEach(p=>{const k=plateKey(p);fleetPlateRaw[k]=k;fleetPlates.add(k);fleetVehicles.push({plate:k,fleet_no:'',active:true});});_plateViewVer++;} // the list could not be read again: the saved rows by hand
+    renderBand(); // the band's vehicle counts follow
   }
   updateDiscTabBadge();renderAlertBanner();
   // One end-of-save summary, shown only when there is something to say:
@@ -14004,6 +14011,7 @@ async function saveLicenceScan(){
   if(restored.length)summary.push(`${restored.join(', ')} restored and updated — back in service.`);
   if(driverAppFailed.length)summary.push(`${driverAppFailed.join(', ')} restored, but not in the driver app yet. ${driverAppFailed.length===1?'Open it':'Open each'} and tap Retry.`);
   if(failed.length)summary.push(`Saved ${rows.length-failed.length} of ${rows.length}. Could not save: ${failed.join(', ')}. ${failMsg('Check your connection and try again.')}`);
+  if(listFailed.length)summary.push(`${listFailed.join(', ')}: dates saved, but not added to the vehicle list — uploads and the driver app don't know ${listFailed.length===1?'it':'them'} yet. Scan ${listFailed.length===1?'it':'them'} again later to add ${listFailed.length===1?'it':'them'}.`); // SB-7g
   if(summary.length)alert(summary.join('\n\n'));
   if(failed.length){
     updateScanSaveBtn();
