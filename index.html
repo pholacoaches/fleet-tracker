@@ -2238,6 +2238,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
         <div id="vehAddrNote"></div><!-- D-6d: "No vehicle <plate> in <company> · showing all vehicles" (an address that matches no vehicle) -->
         <div id="vehActNote"></div><!-- SB-1c: the archive / restore message (was a pop-up) -->
         <div id="vehLoadErr"></div>
+        <div class="tyre-add-form" data-role="write" id="vehAddForm"></div><!-- SB-7a: the Add vehicle box (was a browser pop-up) -->
         <div id="vehOverdue"></div>
         <div class="veh-bar">
           <div class="veh-seg" role="group" aria-label="Which vehicles" id="vehSeg"></div>
@@ -12360,17 +12361,103 @@ async function saveComplianceEdit(plate){
 // (Stage 2: renewComplianceItem — confirm()/prompt() flow — replaced by
 //  openRenewForm / saveRenewal below renderDiscCards.)
 
-async function addComplianceVehicle(){
+// SB-7a (24 Nov 2026, report_SB7_read Q1–Q3, Greg's D2 / D8 / D9): "Add vehicle" opens an in-page box under the band
+// (the Add driver / Add tyre pattern) instead of the browser prompt and its two alerts. Plate (required) + fleet no
+// (optional). The plate is stored by the one plate rule (plateKey) and checked first against every spelling the app
+// knows: the vehicle list (switched on or off), the documents rows (live or archived), live typo / old-plate aliases
+// and plates one or two characters away (plateNear through resolvePlate). Questions and refusals are lines in the box.
+// Owner + Manager (guardWrite), as before.
+let _vadd={busy:false,near:''}; // near = the plate key "Add anyway" was answered for
+function addComplianceVehicle(){
   if(!guardWrite())return;
-  const plate=(prompt('Vehicle registration / plate:')||'').trim().toUpperCase();
-  if(!plate)return;
-  if(complianceData[plate]){alert('That vehicle is already in the list.');return;}
-  if(await upsertCompliance([{plate}])){
-    complianceData[plate]={plate};
-    renderDiscView();
-  }else{
-    alert(failMsg('Could not add the vehicle. Please try again.'));
+  const form=document.getElementById('vehAddForm');if(!form)return;
+  if(form.classList.contains('open')){vehAddClose();return;}
+  _vadd={busy:false,near:''};
+  form.innerHTML=`
+    <div class="tyre-form-title">${svgIcon('plus')}Add vehicle</div>
+    <div class="tf-grid">
+      <div class="tf-field"><label for="va-plate">Plate *</label><input type="text" id="va-plate" autocomplete="off" placeholder="e.g. NB11BBGP" oninput="vehAddAsk('')" onkeydown="vehAddKey(event)"></div>
+      <div class="tf-field"><label for="va-fleet">Fleet no</label><input type="text" id="va-fleet" autocomplete="off" placeholder="Optional, e.g. 801" oninput="vehAddAsk('')" onkeydown="vehAddKey(event)"></div>
+    </div>
+    <div id="vaAsk"></div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <button class="def-save" data-role="write" id="vaSave" onclick="vehAddSave()">${svgIcon('device-floppy')}Save vehicle</button>
+      <button class="btn btn-outline" style="font-size:12px;padding:7px 14px;" onclick="vehAddClose()">Cancel</button>
+    </div>`;
+  form.classList.add('open');
+  form.scrollIntoView({behavior:'smooth',block:'nearest'});
+  document.getElementById('va-plate').focus();
+}
+function vehAddClose(){
+  _vadd={busy:false,near:''};
+  const form=document.getElementById('vehAddForm');if(!form)return;
+  form.classList.remove('open');form.innerHTML='';
+}
+function vehAddKey(e){
+  if(e.key==='Enter'){e.preventDefault();vehAddSave();}
+  else if(e.key==='Escape'){e.preventDefault();vehAddClose();}
+}
+// The box's one line: '' = none; 'err' = a refusal (red); 'ask' = a question with its buttons [label, onclick].
+function vehAddAsk(kind,text,btns){
+  const el=document.getElementById('vaAsk');if(!el)return;
+  el.innerHTML=!kind?'':kind==='err'?`<div class="pa-err" role="alert">${escapeHtml(text)}</div>`
+    :`<div class="pa-note" role="status">${escapeHtml(text)}</div><div class="pa-btns">${(btns||[]).map(([l,on])=>`<button type="button" class="pa-btn" onclick="${on}">${escapeHtml(l)}</button>`).join('')}</div>`;
+}
+// Every known spelling of the typed plate (by plateKey), then the fleet no, then near plates. null = free to add.
+//   {kind:'listed'|'archived'|'off'|'alias'|'fleet'|'near', plate, label, ...}
+function vehAddCheck(typed,fleetTyped){
+  const key=plateKey(typed),fk=plateKey(fleetTyped);
+  const compPlate=Object.keys(complianceData).find(p=>plateKey(p)===key),raw=fleetPlateRaw[key];
+  if(compPlate!==undefined||raw!==undefined){
+    const label=vehicleLabel(raw??compPlate);
+    if(compPlate!==undefined&&isArchivedPlate(compPlate))return{kind:'archived',plate:compPlate,label};
+    if(compPlate===undefined&&!fleetPlates.has(key))return{kind:'off',plate:key,label}; // on the vehicle list, switched off, never archived
+    return{kind:'listed',plate:raw??compPlate,label};
   }
+  // the vehicle list + documents-only plates, for the aliases and the near plates
+  const vehicles=[...(fleetVehicles||[]),...Object.keys(complianceData).filter(p=>fleetPlateRaw[plateKey(p)]===undefined).map(p=>({plate:p,fleet_no:'',active:!isArchivedPlate(p)}))];
+  const r=resolvePlate(key,'',{vehicles,aliases:(plateAliases||[]).filter(a=>a&&a.kind!=='pair')});
+  if(r.status==='match')return{kind:'alias',plate:r.plate,label:vehicleLabel(r.plate),old:r.how==='old plate'};
+  if(fk){const v=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk);if(v)return{kind:'fleet',plate:v.plate,label:vehicleLabel(v.plate)};}
+  const near=r.candidates.find(c=>c.rank>=1&&c.rank<=2);
+  if(near)return{kind:'near',plate:near.plate,label:vehicleLabel(near.plate),reason:near.reason};
+  return null;
+}
+async function vehAddSave(){
+  if(!guardWrite()||_vadd.busy)return;
+  const pEl=document.getElementById('va-plate'),fEl=document.getElementById('va-fleet');if(!pEl||!fEl)return;
+  const key=plateKey(pEl.value),fleet=fEl.value.trim();
+  if(!key){vehAddAsk('err','Please enter the plate.');pEl.focus();return;}
+  const hit=vehAddCheck(key,fleet),pj=hit?escAttr(JSON.stringify(hit.plate)):'';
+  if(hit&&hit.kind==='listed'){vehAddAsk('ask',`That vehicle is already on the list: ${hit.label}.`,[['Open',`vehAddOpen(${pj})`]]);return;}
+  if(hit&&hit.kind==='archived'){vehAddAsk('ask',`${hit.label} is archived — restore it to use it again.`,[['Restore',`vehAddRestore(${pj},this)`]]);return;}
+  if(hit&&hit.kind==='off'){vehAddAsk('ask',`${hit.label} is on the vehicle list but not in the driver app.`,[['Restore',`vehAddRestore(${pj},this)`]]);return;}
+  if(hit&&hit.kind==='alias'){vehAddAsk('ask',`${key} is remembered as ${hit.old?'an old plate of ':''}${hit.label}.`,[['Open',`vehAddOpen(${pj})`]]);return;}
+  if(hit&&hit.kind==='fleet'){vehAddAsk('err',`Fleet no ${fleet} is already on ${hit.label}.`);fEl.focus();return;}
+  if(hit&&hit.kind==='near'&&_vadd.near!==key){vehAddAsk('ask',`Close to ${hit.label} — ${hit.reason}. Add anyway?`,[['Add anyway',`vehAddAnyway(${escAttr(JSON.stringify(key))})`]]);return;}
+  _vadd.busy=true;
+  const btn=document.getElementById('vaSave');if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  const ok=await upsertCompliance([{plate:key}]);
+  _vadd.busy=false;
+  if(!ok){
+    if(btn){btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save vehicle';}
+    vehAddAsk('err',failMsg('Could not add the vehicle. Please try again.'));
+    return;
+  }
+  complianceData[key]={plate:key};
+  vehAddClose();
+  vehAddShow(key);
+}
+function vehAddAnyway(key){_vadd.near=key;vehAddSave();}
+function vehAddOpen(plate){vehAddClose();vehOpenPlate(plate);}
+async function vehAddRestore(plate,btn){
+  await restoreComplianceVehicle(plate,btn);
+  if(complianceData[plate]&&!complianceData[plate].archived_at){vehAddClose();vehAddShow(normalisePlate(plate));} // restored (a failure keeps the box; its red line shows above)
+}
+// The list shown in full with the vehicle's row lit, so the added / restored vehicle is in sight.
+function vehAddShow(key){
+  _veh.hl=key;vehShowAll();
+  document.getElementById('vr-'+plateDomId(key))?.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 
 // D-5b (Greg 25 Oct, decision 6A): "Download renewals (Excel)" — the old 45-Day
