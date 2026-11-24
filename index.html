@@ -12361,6 +12361,24 @@ async function saveComplianceEdit(plate){
 // (Stage 2: renewComplianceItem — confirm()/prompt() flow — replaced by
 //  openRenewForm / saveRenewal below renderDiscCards.)
 
+// SB-7b (24 Nov 2026, report_SB7_read Q4, Greg's D1 A): ONE vehicles row for a new plate, switched ON (the driver app lists
+// it), the plate by its key, the fleet no as typed (or null). No documents row: that comes with the first date saved.
+// return=representation: no row back = not saved (204 lies). {ok:true} | {ok:false,dup:true} (409: the plate is already on
+// the vehicle list) | {ok:false}. Add vehicle and Scan licences (SB-7g) use it; the caller reads the list again and redraws.
+async function addVehicleRow(plate,fleetNo){
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{
+      method:'POST',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
+      body:JSON.stringify({plate:plateKey(plate),active:true,fleet_no:fleetNo||null})
+    });
+    if(res.status===409){console.error('[FleetDesk] add vehicle: the plate is already on the vehicle list');return{ok:false,dup:true};}
+    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] add vehicle failed:',res.status);return{ok:false};}
+    const saved=await res.json().catch(()=>null);
+    if(!Array.isArray(saved)||saved.length!==1){noteDenied();console.error('[FleetDesk] add vehicle: no row back');return{ok:false};}
+    return{ok:true};
+  }catch(err){console.error('[FleetDesk] add vehicle failed:',err);return{ok:false};}
+}
 // SB-7a (24 Nov 2026, report_SB7_read Q1–Q3, Greg's D2 / D8 / D9): "Add vehicle" opens an in-page box under the band
 // (the Add driver / Add tyre pattern) instead of the browser prompt and its two alerts. Plate (required) + fleet no
 // (optional). The plate is stored by the one plate rule (plateKey) and checked first against every spelling the app
@@ -12437,16 +12455,17 @@ async function vehAddSave(){
   if(hit&&hit.kind==='near'&&_vadd.near!==key){vehAddAsk('ask',`Close to ${hit.label} — ${hit.reason}. Add anyway?`,[['Add anyway',`vehAddAnyway(${escAttr(JSON.stringify(key))})`]]);return;}
   _vadd.busy=true;
   const btn=document.getElementById('vaSave');if(btn){btn.disabled=true;btn.textContent='Saving…';}
-  const ok=await upsertCompliance([{plate:key}]);
+  const r=await addVehicleRow(key,fleet); // SB-7b (D1 A): ONE vehicles row, switched on; no documents row (that comes with the first date)
   _vadd.busy=false;
-  if(!ok){
+  if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save vehicle';}
-    vehAddAsk('err',failMsg('Could not add the vehicle. Please try again.'));
+    vehAddAsk('err',r.dup?'That plate is already on the vehicle list (added on another device?). Reload the page to see it.':failMsg('Could not add the vehicle. Please try again.'));
     return;
   }
-  complianceData[key]={plate:key};
+  if(!await fetchFleetPlates()){fleetPlateRaw[key]=key;fleetPlates.add(key);fleetVehicles.push({plate:key,fleet_no:fleet,active:true});_plateViewVer++;} // the list could not be read again: the saved row by hand
   vehAddClose();
   vehAddShow(key);
+  updateDiscTabBadge();renderAlertBanner();renderBand(); // the band's vehicle counts follow
 }
 function vehAddAnyway(key){_vadd.near=key;vehAddSave();}
 function vehAddOpen(plate){vehAddClose();vehOpenPlate(plate);}
