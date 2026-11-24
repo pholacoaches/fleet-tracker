@@ -2633,6 +2633,7 @@ function closeRoleForms(lostOwner,lostWrite){
     document.querySelectorAll('[id^="crf-"].open').forEach(b=>{b.classList.remove('open');b.innerHTML='';}); // Mark renewed (as closeRenewForm)
     document.querySelectorAll('[id^="cef-"].open').forEach(f=>f.classList.remove('open')); // Edit details
     document.querySelectorAll('[id^="vsf-"].open').forEach(f=>f.classList.remove('open')); // Set up / Edit service (SB-7f: owner + manager)
+    vehAddClose(); // SB-7h-2: the Add vehicle box (owner + manager) — what was typed goes with it
     ['tyreAddForm','maintAddForm'].forEach(id=>{const f=document.getElementById(id);if(f){f.classList.remove('open');delete f.dataset.savedJob;}}); // Add tyre / Add job
     _mj.add=''; // Add job's vehicle picker / form (as maintAddCancel)
   }
