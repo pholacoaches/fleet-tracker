@@ -2275,6 +2275,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div class="fc-tiles" id="vpTiles"></div>
       <div id="vpWarn"></div><!-- D-6b: the worst document's to-do warning -->
       <div id="vpActNote"></div><!-- SB-1c: the archive / restore message on the vehicle page (was a pop-up) -->
+      <div class="tyre-add-form" data-role="owner" id="vpFleetForm"></div><!-- SB-7c: the owner's fleet no box (Edit vehicle ⌄ → Fleet no) -->
       <section class="fc-panel" id="vpFillsPanel">
         <div class="fc-head"><span class="fc-title" id="vpFillsTitle">Fuel fills</span><span class="vp-head-r"><span class="fc-note cpk-num" id="vpFillsTotal"></span><span class="vp-acts" id="vpFillsActs"></span></span></div>
         <div id="vpBadges"></div>
@@ -2620,6 +2621,7 @@ function closeRoleForms(lostOwner,lostWrite){
     if(document.getElementById('busListModal')?.style.display==='flex')closeBusList(); // Load vehicle list (a load already running finishes, as today)
     fxReset();_fx.notice='';_fx.noticeId=''; // a fill's ⋯ menu, its questions and the Add reading box
     _drv.shown.clear();_drvPeek=null; // drivers' phones and codes kept shown
+    vehFleetClose(); // SB-7c: the fleet no box (Owner only, D3)
   }
   closeDriverForm(); // Add / Edit driver (it shows the code and phone)
   // the upload's Check page holds owner-only parts too (New vehicle, Remember plate): any drop = today's Cancel (not
@@ -12067,9 +12069,9 @@ async function addPlateAliases(list){
 async function addNewVehicles(list,{banner=true}={}){ // F5b: banner:false = the caller shows its own message (correctReview)
   if(!list?.length)return true;
   if(!isOwner()){if(banner)showErrorBanner('Only the owner can add vehicles. Nothing was saved.');return false;}
-  const taken=new Set(fleetVehicles.map(v=>String(v.fleet_no||'')).filter(Boolean));
+  const taken=new Set(fleetVehicles.map(v=>plateKey(v.fleet_no)).filter(Boolean)); // SB-7c (standing clause 4): fleet nos compare by plateKey ("d2" = "D2"), as the loader and the matching
   const rows=list.filter(v=>fleetPlateRaw[plateKey(v.plate)]===undefined)
-    .map(v=>({plate:plateKey(v.plate),active:false,fleet_no:v.fleet_no&&!taken.has(v.fleet_no)?v.fleet_no:null}));
+    .map(v=>({plate:plateKey(v.plate),active:false,fleet_no:v.fleet_no&&!taken.has(plateKey(v.fleet_no))?v.fleet_no:null}));
   if(!rows.length)return true;
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{
@@ -13032,7 +13034,10 @@ function vpDrawDocs(r){
   const menu=_veh.loading?'':r.kind==='live'?item(`vehEditDetails(${pj})`,'Edit details','')+item(`archiveComplianceVehicle(${pj},this)`,'Archive vehicle','Leaves the lists, alerts and the driver app. Nothing is deleted; restore it any time from Archived')
     :archived?item(`restoreComplianceVehicle(${pj},this)`,'Restore','')+item(`archiveComplianceVehicle(${pj},this)`,'Archive again','Re-run the archive')
     :noRow?item(`restoreComplianceVehicle(${escAttr(JSON.stringify(r.key))},this)`,'Restore',''):'';
-  if(be){be.innerHTML=menu?`<button type="button" class="band-act" id="vehEditBtn" aria-haspopup="true" aria-expanded="false" onclick="vehToggleEditMenu()">Edit vehicle ⌄</button><div class="fc-menu veh-edit-menu" id="vehEditMenu" role="menu">${menu}</div>`:'';be.classList.toggle('hidden',currentDashTab!=='vehicle'||!menu);}
+  const fno=((fleetVehicles||[]).find(x=>normalisePlate(x.plate)===r.key)||{}).fleet_no||'';
+  const fleetItem=menu?`<button type="button" class="pa-btn" role="menuitem" data-role="owner" onclick="vehCloseMenus();vehFleetOpen()">Fleet no<span class="fc-note">${e(fno?`Now ${fno}`:'None yet')}</span></button>`:''; // SB-7c: the owner's fleet no box
+  if(be){be.innerHTML=menu?`<button type="button" class="band-act" id="vehEditBtn" aria-haspopup="true" aria-expanded="false" onclick="vehToggleEditMenu()">Edit vehicle ⌄</button><div class="fc-menu veh-edit-menu" id="vehEditMenu" role="menu">${menu}${fleetItem}</div>`:'';be.classList.toggle('hidden',currentDashTab!=='vehicle'||!menu);}
+  vpDrawFleet(r); // SB-7c
   // the worst document's to-do warning (the alert tiers; none while the documents failed to load)
   let w='';
   if(!_veh.loading&&!_compFailed&&r.kind==='live'&&COMP_ALERT_TIERS.includes(r.worst)){
@@ -13063,6 +13068,72 @@ function vpDrawDocs(r){
     return`<div class="comp-row"><span class="comp-item-label">${OV_DOC_WORDS[it.key]||it.label}</span><span class="comp-date">${exp?fmtDayMonYear(exp):nr?'':'—'}</span><span class="fc-note vp-lic-no">${e(no)}</span><span class="comp-chip cc-${st.status}">${e(st.chip)}</span>${more}</div>${illegal}`;
   }).join('');
   lic.innerHTML=rows+info+`<div class="disc-renew-form" id="crf-${id}"></div>`+discSyncStripHtml(p,pj)+compEditFormHtml(rc,id,pj);
+}
+// SB-7c (24 Nov 2026, report_SB7_read Q6, Greg's D3 / D4): the owner's fleet no box. Edit vehicle ⌄ → "Fleet no" opens it
+// under the band (the vehicle's edits all live in that menu; the band title already shows the fleet no). It edits
+// vehicles.fleet_no, not the documents row: PATCH by the stored spelling, return=representation, 0 rows back = nothing
+// saved. A fleet no another vehicle has is refused (by plateKey, D4); empty = none (null). Owner only (guardOwner and
+// data-role="owner"). _vp.fleet = the box is open (a new vehicle page starts with it closed).
+function vehFleetOpen(){
+  if(!guardOwner())return;
+  _vp.fleet=true;_vp.fleetMsg='';
+  renderVehiclePage();
+  const f=document.getElementById('vpFleetForm');f?.scrollIntoView({behavior:'smooth',block:'nearest'});
+  document.getElementById('vf-no')?.focus();
+}
+function vehFleetClose(){
+  _vp.fleet=false;_vp.fleetMsg='';
+  const f=document.getElementById('vpFleetForm');if(f){f.classList.remove('open');f.innerHTML='';}
+}
+function vehFleetAsk(msg){
+  _vp.fleetMsg=msg||'';
+  const el=document.getElementById('vfAsk');if(el)el.innerHTML=msg?`<div class="pa-err" role="alert">${escapeHtml(msg)}</div>`:'';
+}
+function vehFleetKey(ev,plate){
+  if(ev.key==='Enter'){ev.preventDefault();vehFleetSave(plate);}
+  else if(ev.key==='Escape'){ev.preventDefault();vehFleetClose();}
+}
+// Drawn with the vehicle page (vpDrawDocs); a redraw keeps what was typed.
+function vpDrawFleet(r){
+  const host=document.getElementById('vpFleetForm');if(!host)return;
+  if(!_vp.fleet||!r||r.kind==='fuel'){host.classList.remove('open');host.innerHTML='';return;}
+  const e=escapeHtml,k=normalisePlate(r.plate),v=(fleetVehicles||[]).find(x=>normalisePlate(x.plate)===k),pj=escAttr(JSON.stringify(r.plate));
+  const old=document.getElementById('vf-no'),typed=old&&host.dataset.key===k?old.value:null;
+  host.dataset.key=k;
+  const close=`<button class="btn btn-outline" style="font-size:12px;padding:7px 14px;" onclick="vehFleetClose()">${v?'Cancel':'Close'}</button>`;
+  host.innerHTML=`<div class="tyre-form-title">${svgIcon('pencil')}Fleet no — ${e(vehicleLabel(r.plate))}</div>`+(!v
+    ?`<div class="pa-note">Add it to the vehicle list first.</div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">${close}</div>`
+    :`<div class="tf-grid"><div class="tf-field"><label for="vf-no">Fleet no</label><input type="text" id="vf-no" autocomplete="off" value="${e(typed??(v.fleet_no||''))}" placeholder="Leave empty for none" oninput="vehFleetAsk('')" onkeydown="vehFleetKey(event,${pj})"></div></div>`+
+     `<div class="pa-note">Plates remembered with the old fleet no still match.</div>`+
+     `<div id="vfAsk">${_vp.fleetMsg?`<div class="pa-err" role="alert">${e(_vp.fleetMsg)}</div>`:''}</div>`+
+     `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><button class="def-save" data-role="owner" id="vfSave" onclick="vehFleetSave(${pj})">${svgIcon('device-floppy')}Save</button>${close}</div>`);
+  host.classList.add('open');
+}
+async function vehFleetSave(plate){
+  if(!guardOwner()||_vp.fleetBusy)return;
+  const k=plateKey(plate),raw=fleetPlateRaw[k],el=document.getElementById('vf-no');
+  if(raw===undefined||!el){vpDrawFleet(vpRow());return;}
+  const val=el.value.trim(),fk=plateKey(val),cur=((fleetVehicles||[]).find(x=>plateKey(x.plate)===k)||{}).fleet_no||'';
+  if(val&&!fk){vehFleetAsk('Use letters or digits, or leave it empty.');el.focus();return;}
+  if(val===cur){vehFleetClose();return;} // nothing to change
+  if(fk){const o=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk&&plateKey(x.plate)!==k);if(o){vehFleetAsk(`Fleet no ${val} is already on ${vehicleLabel(o.plate)}.`);el.focus();return;}} // D4
+  _vp.fleetBusy=true;
+  const btn=document.getElementById('vfSave');if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  let ok=false;
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?plate=eq.${encodeURIComponent(raw)}&select=plate,fleet_no`,{
+      method:'PATCH',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
+      body:JSON.stringify({fleet_no:val||null})
+    });
+    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] fleet no save failed:',res.status);}
+    else{const rows=await res.json().catch(()=>null);if(Array.isArray(rows)&&rows.length)ok=true;else{noteDenied();console.error('[FleetDesk] fleet no save matched no row');}}
+  }catch(err){console.error('[FleetDesk] fleet no save failed:',err);}
+  _vp.fleetBusy=false;
+  if(!ok){if(btn){btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save';}vehFleetAsk(failMsg('Could not save — nothing was changed.'));return;}
+  if(!await fetchFleetPlates()){const v=(fleetVehicles||[]).find(x=>plateKey(x.plate)===k);if(v)v.fleet_no=val;_plateViewVer++;} // the list could not be read again: the saved value by hand
+  vehFleetClose();
+  renderVehiclePage(); // the band title, the menu and the page follow (vehicleLabel)
 }
 function vpLicMenu(b){const m=b.nextElementSibling;if(!m)return;const open=!m.classList.contains('open');vpCloseLic();m.classList.toggle('open',open);b.setAttribute('aria-expanded',open?'true':'false');}
 function vpCloseLic(){document.querySelectorAll('#vpLic .vp-lic-act .fc-menu.open').forEach(m=>{m.classList.remove('open');m.previousElementSibling?.setAttribute('aria-expanded','false');});}
