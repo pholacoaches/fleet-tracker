@@ -5188,10 +5188,10 @@ function readBusList(rows){
 }
 // What loading a (fault-free) bus list WOULD do — nothing is written here.
 //   vehicles [{plate, fleet_no, active}], aliases [{alias, plate, deleted_at}]
-// -> {ok, add:[{plate, fleet_no, active:false}], setFleet:[{plate, fleet_no}],
+// -> {ok, add:[{plate, fleet_no, active:true}], setFleet:[{plate, fleet_no}],
 //     aliases:[{alias, plate, kind:'old_plate', source:'bus_list'}], unchanged, already, notOnList, faults}
 // Greg's decisions: a bus already on the vehicle list keeps that vehicle's
-// plate (1a), new buses are added switched off (8), the bus's other plates
+// plate (1a), new buses are added switched on — Greg 24 Nov, SB-7 D5 (was switched off, 8), the bus's other plates
 // become old-plate aliases; a fleet no that differs (D5) or a plate already
 // remembered for another vehicle (D6) refuses the load.
 function planBusListLoad(list,vehicles=[],aliases=[]){
@@ -5215,7 +5215,7 @@ function planBusListLoad(list,vehicles=[],aliases=[]){
       cur=ns.length===1?ns[0]:b.plates.length===1?b.plates[0]:'';
       if(!cur){fault(b.row,`fleet no ${b.fleet} has ${b.plates.length} plates and none is new-style — which one is in use?`);continue;}
       const o=vf.get(fk);if(o){fault(b.row,`fleet no ${b.fleet} is already on vehicle ${o.plate}`);continue;}
-      add.push({plate:cur,fleet_no:b.fleet,active:false});
+      add.push({plate:cur,fleet_no:b.fleet,active:true});
     }
     b.plates.filter(p=>p!==cur).forEach(p=>{
       const t=am.get(p);
@@ -10917,7 +10917,7 @@ async function blLoad(again=false){
   const plan=planBusListLoad(_bl.list,fleetVehicles,plateAliases);
   if(!plan.ok||blPlanKey(plan)!==blPlanKey(shown)){_bl.busy=false;_bl.changed=again?'partial':'changed';blSetPlan(plan);return;}
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'};
-  const steps=[{name:'Fleet numbers filled in',n:plan.setFleet.length,saved:0,state:'skip'},{name:'Vehicles added, archived',n:plan.add.length,saved:0,state:'skip'},
+  const steps=[{name:'Fleet numbers filled in',n:plan.setFleet.length,saved:0,state:'skip'},{name:'Vehicles added',n:plan.add.length,saved:0,state:'skip'},
     {name:'Old plates remembered',n:plan.aliases.length,saved:0,state:'skip'}];
   _bl.steps=steps;
   const fail=(s,why)=>{s.state='bad';s.why=why;};
@@ -10933,10 +10933,10 @@ async function blLoad(again=false){
       }
       if(s1.state==='run')s1.state='ok';
     }
-    // 2. New vehicles, switched off — one request, all or none.
+    // 2. New vehicles, switched on (SB-7 D5) — one request, all or none.
     const s2=steps[1];
     if(s1.state!=='bad'&&s2.n){s2.state='run';
-      const rows=plan.add.map(a=>({plate:a.plate,active:false,fleet_no:a.fleet_no||null}));
+      const rows=plan.add.map(a=>({plate:a.plate,active:true,fleet_no:a.fleet_no||null}));
       const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{method:'POST',headers:h,body:JSON.stringify(rows)});
       const back=res.ok?await res.json().catch(()=>null):null;
       if(!res.ok||!Array.isArray(back)||back.length!==rows.length){if(!res.ok)markDenied(res.status);fail(s2,res.ok?'the database did not add them all':`error ${res.status}`);}
@@ -10992,13 +10992,13 @@ function renderBusList(){
     const veh=x=>fleetPlateRaw[plateKey(x)]??x;
     main=(b.stage==='plan'?pick:'')+fileLine+(b.changed==='partial'?`<div class="bl-changed">Part of the list was saved before — this plan shows only what is still missing.</div>`
         :b.changed?`<div class="bl-changed">Something changed since you opened this list — check the new plan.</div>`:'')+
-      `<div class="bl-stats"><div class="bl-stat"><b>${p.setFleet.length+p.unchanged}</b><span>Kept</span></div><div class="bl-stat"><b>${p.setFleet.length}</b><span>Fleet no filled in</span></div><div class="bl-stat"><b>${p.add.length}</b><span>Added, archived</span></div><div class="bl-stat"><b>${p.aliases.length}</b><span>Old plates remembered</span></div></div>`+
+      `<div class="bl-stats"><div class="bl-stat"><b>${p.setFleet.length+p.unchanged}</b><span>Kept</span></div><div class="bl-stat"><b>${p.setFleet.length}</b><span>Fleet no filled in</span></div><div class="bl-stat"><b>${p.add.length}</b><span>Added</span></div><div class="bl-stat"><b>${p.aliases.length}</b><span>Old plates remembered</span></div></div>`+
       (p.setFleet.length?`<div class="pa-h">Kept — fleet no filled in (${p.setFleet.length})</div>${more(p.setFleet,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>Fleet no. ${e(x.fleet_no)}</span></div>`)}`:'')+
-      (p.add.length?`<div class="pa-h">Added, archived — not in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>Fleet no. ${e(x.fleet_no)}</span></div>`)}`:'')+
+      (p.add.length?`<div class="pa-h">Added — in the driver app (${p.add.length})</div>${more(p.add,x=>`<div class="bl-line"><span>${e(x.plate)}</span><span>Fleet no. ${e(x.fleet_no)}</span></div>`)}`:'')+
       (p.aliases.length?`<div class="pa-h">Old plates remembered (${p.aliases.length})</div>${more(p.aliases,x=>`<div class="bl-line"><span>${e(x.alias)} → ${e(veh(x.plate))}</span></div>`)}`:'')+
       (nothing?`<div class="pa-note">Nothing new — every vehicle on this list is already loaded.</div>`:'')+
       `<div class="pa-note">${p.unchanged?`${p.unchanged} vehicle${p.unchanged===1?'':'s'} already up to date. `:''}${p.already?`${p.already} old plate${p.already===1?'':'s'} already remembered. `:''}${p.notOnList?`${p.notOnList} vehicle${p.notOnList===1?'':'s'} not on the list ${p.notOnList===1?'is':'are'} left as ${p.notOnList===1?'it is':'they are'}.`:''}</div>`+notes+
-      (b.stage==='confirm'?`<div class="bl-conf"><b>Load this vehicle list?</b> This fills in ${p.setFleet.length} fleet number${p.setFleet.length===1?'':'s'}, adds ${p.add.length} vehicle${p.add.length===1?'':'s'} archived and remembers ${p.aliases.length} old plate${p.aliases.length===1?'':'s'}. Every change is in the Change log. Nothing is deleted.</div>`:'')+
+      (b.stage==='confirm'?`<div class="bl-conf"><b>Load this vehicle list?</b> This fills in ${p.setFleet.length} fleet number${p.setFleet.length===1?'':'s'}, adds ${p.add.length} vehicle${p.add.length===1?'':'s'} and remembers ${p.aliases.length} old plate${p.aliases.length===1?'':'s'}. Every change is in the Change log. Nothing is deleted.</div>`:'')+
       (b.err?`<div class="pa-err" role="alert">${e(b.err)}</div>`:'');
     foot=b.stage==='plan'?`<div class="bl-why">${nothing?'Nothing to load.':'Check the plan, then Load.'}</div>${btn('close','Cancel','bl-cancel')}${btn('load','Load','bl-go',nothing)}`
       :b.stage==='confirm'?`<div class="bl-why"></div>${btn('back','Back','bl-cancel')}${btn('yes','Yes, load it','bl-go')}`
@@ -11016,11 +11016,11 @@ function renderBusList(){
   }
   // Switched-off vehicles: always shown below (except while loading).
   const off=b.stage==='loading'?[]:blOffList();
-  const offHtml=off.length?`<div class="pa-h">Archived vehicles (${off.length}) — restore them to show them in the driver app</div>`+
+  const offHtml=off.length?`<div class="pa-h">Not in driver app (${off.length}) — restore them to show them in the driver app</div>`+
     off.map(v=>`<div class="bl-tog"><button type="button" class="bl-sw" data-bl="on" data-plate="${a(v.plate)}" aria-label="Restore ${a(vehicleLabel(v.plate))}"${b.busy?' disabled':''}></button><span class="bl-nm">${e(v.plate)}</span><span>${v.fleet_no?'Fleet no. '+e(v.fleet_no):''}</span></div>`).join('')+
     (off.length>1?(b.allAsk?`<div class="bl-conf">Restore all ${off.length} vehicles? They will show in the driver app and on Vehicles.<div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" style="background:var(--accent);border-color:var(--accent)" data-bl="allyes"${b.busy?' disabled':''}>Restore all</button><button type="button" class="pa-btn" data-bl="allno">Cancel</button></div></div>`
       :`<div class="pa-btns"><button type="button" class="pa-btn" data-bl="allask"${b.busy?' disabled':''}>Restore all</button></div>`):'')
-    :(b.stage==='loading'?'':'<div class="pa-note">No archived vehicles.</div>');
+    :(b.stage==='loading'?'':'<div class="pa-note">Every vehicle is in the driver app.</div>');
   document.getElementById('blBody').innerHTML=main+offHtml;
   document.getElementById('blFoot').innerHTML=foot;
 }
@@ -12642,7 +12642,7 @@ function vehDocCounts(rows){
 }
 function vehStatusText(r){
   if(r.kind==='fuel')return{t:'—',cls:'fc-by'};
-  if(r.kind==='archived')return{t:r.archivedAt?`Archived ${fmtDayMonYear(r.archivedAt)}`:'Archived',cls:'fc-by'};
+  if(r.kind==='archived')return{t:r.archivedAt?`Archived ${fmtDayMonYear(r.archivedAt)}`:'Not in driver app',cls:'fc-by'}; // SB-7d (D6): switched off, never archived
   if(_compFailed)return{t:'—',cls:'fc-by'};
   if(COMP_ALERT_TIERS.includes(r.worst))return{t:fmtDaysLeft(r.days),cls:{overdue:'drv-exp-red',week:'drv-exp-amber',book:'drv-exp-amber',soon:'fc-by'}[r.worst]};
   return{t:r.worst==='unknown'?'Not set':'All valid',cls:'fc-by'};
@@ -12738,8 +12738,12 @@ function renderDiscViewBody(){
   const mon=currentReport&&!currentReport.virtual?MONTHS_SHORT[+reportPeriod(currentReport).split('.')[0]-1]:'';
   const head=`<thead><tr><th>Vehicle</th><th>Next renewal</th><th>Status</th><th>Last odometer</th><th>km/L</th><th>Fills${mon?' · '+e(mon):''}</th><th>Tyres</th></tr></thead>`;
   const body=shown.map(r=>vehRowHtml(r)).join(''); // D-6a: a row opens the vehicle page (no box under it)
+  // SB-7d (report_SB7_read Q8 option C): All is empty, nothing narrows it, and vehicles are switched off with no archive
+  // date — say so and offer them, instead of "No vehicles match this search or filter."
+  const offN=!shown.length&&!_veh.only&&!q&&status==='all'&&(segRows[_veh.seg]?_veh.seg:'all')==='all'?rows.filter(r=>r.kind==='archived'&&!r.archivedAt).length:0;
   list.innerHTML=shown.length
     ?`<div class="vehicles-table-wrap veh-table-wrap"><table class="vehicles-table veh-table">${head}<tbody>${body}</tbody></table></div>`
+    :offN?`<p class="fc-note veh-empty">${offN} vehicle${offN===1?'':'s'} not in the driver app yet.</p><button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="vehSetSeg('archived')">Show them</button>`
     :`<p class="fc-note veh-empty">${rows.length?'No vehicles match this search or filter.':!vehListKnownEmpty()?'No vehicles yet. Upload a fuel statement, scan licences or add a vehicle.'
       // SB-2c: the vehicle list is known to be empty → "vehicle list first", worded for the role (the owner gets the button)
       :isOwner()?'No vehicles yet. Load your vehicle list first — fuel statements are matched to it.':canWrite()?'No vehicles yet. Ask the owner to load the vehicle list — fuel statements are matched to it.':'No vehicles yet.'}</p>${!rows.length&&vehListKnownEmpty()&&isOwner()?'<button type="button" class="btn btn-primary" style="margin-top:12px;" onclick="openBusList()">Load vehicle list</button>':''}`;
@@ -12825,7 +12829,7 @@ function vpRow(){
 function vpTitle(){return _vp.plate?vehicleLabel(_vp.plate):'Vehicle';}
 function vpBandLine(){
   const r=_vp.key?vpRow():null;if(!r)return'';
-  return[r.rec&&r.rec.make_model?r.rec.make_model:'',r.kind==='fuel'?'Not in the vehicle list':r.kind==='archived'?'Archived':''].filter(Boolean).join(' · ');
+  return[r.rec&&r.rec.make_model?r.rec.make_model:'',r.kind==='fuel'?'Not in the vehicle list':r.kind==='archived'?(r.archivedAt?'Archived':'Not in driver app'):''].filter(Boolean).join(' · '); // SB-7d (D6)
 }
 // One month's Cost per km rows (Month + Fuel, as the Cost per km page's Month
 // view): the month, the scope and the cost mode are borrowed for one cpkRows()
@@ -13050,7 +13054,7 @@ function vpDrawDocs(r){
   }
   warn.innerHTML=w;
   // the licences panel
-  if(note)note.innerHTML=_veh.loading?'':_compFailed?`Couldn’t load the document dates <button type="button" class="cpk-why" onclick="vehRetry()">Try again</button>`:r.kind==='live'?e(r.worst==='ok'?'All valid':COMP_TIER_LABEL[r.worst]||''):archived?e(`Archived ${fmtDayMonYear(rec.archived_at)}`):noRow?'Archived':''; // SB-1a: no date when there is none
+  if(note)note.innerHTML=_veh.loading?'':_compFailed?`Couldn’t load the document dates <button type="button" class="cpk-why" onclick="vehRetry()">Try again</button>`:r.kind==='live'?e(r.worst==='ok'?'All valid':COMP_TIER_LABEL[r.worst]||''):archived?e(`Archived ${fmtDayMonYear(rec.archived_at)}`):noRow?'Not in driver app':''; // SB-1a: no date when there is none; SB-7d (D6): switched off, never archived
   if(_veh.loading){lic.innerHTML='<p class="fc-note veh-loading">Loading…</p>';return;}
   if(r.kind==='fuel'){lic.innerHTML='<p class="fc-note">Not in the vehicle list. Add it with “Add vehicle” to track its documents.</p>';return;}
   const rc=rec||{plate:p}; // SB-1a: an archived vehicle with no documents row draws as the other archived ones (the dates read "—")
