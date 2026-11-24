@@ -12424,7 +12424,7 @@ function vehAddAsk(kind,text,btns){
     :`<div class="pa-note" role="status">${escapeHtml(text)}</div><div class="pa-btns">${(btns||[]).map(([l,on])=>`<button type="button" class="pa-btn" onclick="${on}">${escapeHtml(l)}</button>`).join('')}</div>`;
 }
 // Every known spelling of the typed plate (by plateKey), then the fleet no, then near plates. null = free to add.
-//   {kind:'listed'|'archived'|'off'|'alias'|'fleet'|'near', plate, label, ...}
+//   {kind:'listed'|'archived'|'off'|'docsonly'|'alias'|'fleet'|'near', plate, label, ...}
 function vehAddCheck(typed,fleetTyped){
   const key=plateKey(typed),fk=plateKey(fleetTyped);
   const compPlate=Object.keys(complianceData).find(p=>plateKey(p)===key),raw=fleetPlateRaw[key];
@@ -12432,6 +12432,10 @@ function vehAddCheck(typed,fleetTyped){
     const label=vehicleLabel(raw??compPlate);
     if(compPlate!==undefined&&isArchivedPlate(compPlate))return{kind:'archived',plate:compPlate,label};
     if(compPlate===undefined&&!fleetPlates.has(key))return{kind:'off',plate:key,label}; // on the vehicle list, switched off, never archived
+    if(raw===undefined){ // SB-7h-1: a live documents row with no vehicles row — it can join the vehicle list (a fleet no another vehicle has is refused first, D4)
+      if(fk){const v=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk);if(v)return{kind:'fleet',plate:v.plate,label:vehicleLabel(v.plate)};}
+      return{kind:'docsonly',plate:compPlate,label};
+    }
     return{kind:'listed',plate:raw??compPlate,label};
   }
   // the vehicle list + documents-only plates, for the aliases and the near plates
@@ -12452,6 +12456,7 @@ async function vehAddSave(){
   if(hit&&hit.kind==='listed'){vehAddAsk('ask',`That vehicle is already on the list: ${hit.label}.`,[['Open',`vehAddOpen(${pj})`]]);return;}
   if(hit&&hit.kind==='archived'){vehAddAsk('ask',`${hit.label} is archived — restore it to use it again.`,[['Restore',`vehAddRestore(${pj},this)`]]);return;}
   if(hit&&hit.kind==='off'){vehAddAsk('ask',`${hit.label} is on the vehicle list but not in the driver app.`,[['Restore',`vehAddRestore(${pj},this)`]]);return;}
+  if(hit&&hit.kind==='docsonly'){vehAddAsk('ask',`${hit.label} has document dates but is not on the vehicle list yet.`,[['Add to the vehicle list',`vehAddDocs(${pj},this)`],['Open',`vehAddOpen(${pj})`]]);return;} // SB-7h-1
   if(hit&&hit.kind==='alias'){vehAddAsk('ask',`${key} is remembered as ${hit.old?'an old plate of ':''}${hit.label}.`,[['Open',`vehAddOpen(${pj})`]]);return;}
   if(hit&&hit.kind==='fleet'){vehAddAsk('err',`Fleet no ${fleet} is already on ${hit.label}.`);fEl.focus();return;}
   if(hit&&hit.kind==='near'&&_vadd.near!==key){vehAddAsk('ask',`Close to ${hit.label} — ${hit.reason}. Add anyway?`,[['Add anyway',`vehAddAnyway(${escAttr(JSON.stringify(key))})`]]);return;}
@@ -12470,6 +12475,29 @@ async function vehAddSave(){
   updateDiscTabBadge();renderAlertBanner();renderBand(); // the band's vehicle counts follow
 }
 function vehAddAnyway(key){_vadd.near=key;vehAddSave();}
+// SB-7h-1 (24 Nov 2026, report_SB7 §9 item 1, Greg "A"): a vehicle with a live documents row but no vehicles row joins the
+// vehicle list — ONE vehicles row through addVehicleRow (switched on, D1 A, stored by plateKey). The documents row is not
+// touched (its spelling stays; the SB-7e lookups use the key). {ok:true,key} | {ok:false,msg}. Nothing in memory on a failure.
+async function vehAddToList(compPlate,fleet){
+  const key=plateKey(compPlate);
+  const r=await addVehicleRow(compPlate,fleet);
+  if(!r.ok)return{ok:false,msg:r.dup?'That plate is already on the vehicle list (added on another device?). Reload the page to see it.':failMsg('Could not add the vehicle. Please try again.')};
+  if(!await fetchFleetPlates()){fleetPlateRaw[key]=key;fleetPlates.add(key);fleetVehicles.push({plate:key,fleet_no:fleet,active:true});_plateViewVer++;} // the list could not be read again: the saved row by hand (as SB-7b)
+  updateDiscTabBadge();renderAlertBanner();renderBand(); // the band's vehicle counts follow
+  return{ok:true,key};
+}
+// The Add vehicle box's "Add to the vehicle list" (Owner + Manager); the typed fleet no goes with it (refused if another vehicle has it, D4).
+async function vehAddDocs(compPlate,btn){
+  if(!guardWrite()||_vadd.busy)return;
+  const fEl=document.getElementById('va-fleet'),fleet=fEl?fEl.value.trim():'',fk=plateKey(fleet);
+  if(fk){const v=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk);if(v){vehAddAsk('err',`Fleet no ${fleet} is already on ${vehicleLabel(v.plate)}.`);fEl.focus();return;}}
+  _vadd.busy=true;if(btn)btn.disabled=true;
+  const r=await vehAddToList(compPlate,fleet);
+  _vadd.busy=false;
+  if(!r.ok){vehAddAsk('err',r.msg);return;}
+  vehAddClose();
+  vehAddShow(r.key);
+}
 function vehAddOpen(plate){vehAddClose();vehOpenPlate(plate);}
 async function vehAddRestore(plate,btn){
   await restoreComplianceVehicle(plate,btn);
@@ -13106,12 +13134,25 @@ function vpDrawFleet(r){
   host.dataset.key=k;
   const close=`<button class="btn btn-outline" style="font-size:12px;padding:7px 14px;" onclick="vehFleetClose()">${v?'Cancel':'Close'}</button>`;
   host.innerHTML=`<div class="tyre-form-title">${svgIcon('pencil')}Fleet no — ${e(vehicleLabel(r.plate))}</div>`+(!v
-    ?`<div class="pa-note">Add it to the vehicle list first.</div><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">${close}</div>`
+    ?`<div class="pa-note">Add it to the vehicle list first.</div>`+
+     `<div id="vfAsk">${_vp.fleetMsg?`<div class="pa-err" role="alert">${e(_vp.fleetMsg)}</div>`:''}</div>`+
+     `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><button class="def-save" data-role="owner" id="vfAdd" onclick="vehFleetAddToList(${escAttr(JSON.stringify(r.compPlate))},this)">${svgIcon('plus')}Add to the vehicle list</button>${close}</div>` // SB-7h-1
     :`<div class="tf-grid"><div class="tf-field"><label for="vf-no">Fleet no</label><input type="text" id="vf-no" autocomplete="off" value="${e(typed??(v.fleet_no||''))}" placeholder="Leave empty for none" oninput="vehFleetAsk('')" onkeydown="vehFleetKey(event,${pj})"></div></div>`+
      `<div class="pa-note">Plates remembered with the old fleet no still match.</div>`+
      `<div id="vfAsk">${_vp.fleetMsg?`<div class="pa-err" role="alert">${e(_vp.fleetMsg)}</div>`:''}</div>`+
      `<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><button class="def-save" data-role="owner" id="vfSave" onclick="vehFleetSave(${pj})">${svgIcon('device-floppy')}Save</button>${close}</div>`);
   host.classList.add('open');
+}
+// SB-7h-1: the fleet no box's "Add to the vehicle list" (Owner) for a vehicle with a documents row but no vehicles row;
+// afterwards the box closes and the page shows a normal live vehicle (its fleet no box then has the input).
+async function vehFleetAddToList(compPlate,btn){
+  if(!guardOwner()||_vp.fleetBusy)return;
+  _vp.fleetBusy=true;if(btn)btn.disabled=true;
+  const r=await vehAddToList(compPlate,'');
+  _vp.fleetBusy=false;
+  if(!r.ok){if(btn)btn.disabled=false;vehFleetAsk(r.msg);return;}
+  vehFleetClose();
+  renderVehiclePage();
 }
 async function vehFleetSave(plate){
   if(!guardOwner()||_vp.fleetBusy)return;
