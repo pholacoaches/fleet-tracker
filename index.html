@@ -5982,29 +5982,37 @@ const FREIGHT_COLUMNS={
   finalPrice:['Final Price']
 };
 const FREIGHT_REQUIRED=['date','order','plate','odometer','volume','finalPrice'];
+// SB-8 (W-1): the Freight heading row = the first of the first 10 rows with "Transaction Date" + "Reg Nr"
+// (or RegistrationNumber); -1 = none. Rows above it are not read (as readBusList).
+function freightHeadRow(rows){
+  const key=s=>String(s??'').trim().toLowerCase().replace(/\s+/g,' ');
+  for(let i=0;i<Math.min(10,(rows||[]).length);i++){const h=(rows[i]||[]).map(key);if(h.includes('transaction date')&&(h.includes('reg nr')||h.includes('registrationnumber')))return i;}
+  return -1;
+}
 function readFreightSheet(rows){
   const fail=(reason,row)=>({ok:false,reason,row});
   const key=s=>String(s??'').trim().toLowerCase().replace(/\s+/g,' ');
   const names={};Object.entries(FREIGHT_COLUMNS).forEach(([k,list])=>list.forEach(n=>{names[key(n)]=k;}));
-  const head=(rows?.[0]||[]).map(v=>String(v??'').trim());
+  const hi=Math.max(0,freightHeadRow(rows)); // SB-8a: the heading row (0 = row 1, as before, when none is found in rows 1-10)
+  const head=(rows?.[hi]||[]).map(v=>String(v??'').trim());
   const at={};
   for(let i=0;i<head.length;i++){
     if(!head[i]){
-      if(rows.slice(1).some(r=>String(r?.[i]??'').trim()))return fail(`a column with no name has data (column ${i+1})`,1);
+      if(rows.slice(hi+1).some(r=>String(r?.[i]??'').trim()))return fail(`a column with no name has data (column ${i+1})`,hi+1);
       continue;
     }
     const k=names[key(head[i])];
-    if(!k)return fail(`a Freight column not known ('${head[i].slice(0,40)}')`,1);
-    if(k in at)return fail(`a Freight column appears twice ('${head[i].slice(0,40)}')`,1);
+    if(!k)return fail(`a Freight column not known ('${head[i].slice(0,40)}')`,hi+1);
+    if(k in at)return fail(`a Freight column appears twice ('${head[i].slice(0,40)}')`,hi+1);
     at[k]=i;
   }
   const missing=FREIGHT_REQUIRED.find(k=>!(k in at));
-  if(missing)return fail(`a Freight column is missing ('${FREIGHT_COLUMNS[missing][0]}')`,1);
+  if(missing)return fail(`a Freight column is missing ('${FREIGHT_COLUMNS[missing][0]}')`,hi+1);
   const val=(r,k)=>k in at?r[at[k]]:undefined;
   const num=v=>typeof v==='number'?v:parseFloat(String(v??'').replace(/[R,\s]/g,''));
   const near=(a,b)=>Math.abs(a-b)<0.011;
   const data=[],noPlateRows=[],credits=[];let noPlate=0,finalSum=0;
-  for(let i=1;i<rows.length;i++){
+  for(let i=hi+1;i<rows.length;i++){
     const r=rows[i],row=i+1;
     if(!r||r.every(v=>!String(v??'').trim()))continue;
     const volume=num(val(r,'volume'));
@@ -6054,7 +6062,8 @@ function readFreightWorkbook(wb,companyName,sheetName){
   const rowsOf=n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:'',raw:true});
   const lc=s=>String(s??'').trim().toLowerCase();
   const looksFreight=n=>{const h=(rowsOf(n)[0]||[]).map(lc);return h.includes('transaction date')&&(h.includes('reg nr')||h.includes('registrationnumber'));};
-  const dataSheets=wb.SheetNames.filter(n=>!/ pivot$/i.test(n.trim())&&looksFreight(n));
+  let dataSheets=wb.SheetNames.filter(n=>!/ pivot$/i.test(n.trim())&&looksFreight(n));
+  if(!dataSheets.length)dataSheets=wb.SheetNames.filter(n=>!/ pivot$/i.test(n.trim())&&freightHeadRow(rowsOf(n))>0); // SB-8a (W-1): no sheet has its headings on row 1 → rows 2-10 (a pivot drill-down export)
   let name=sheetName&&dataSheets.includes(sheetName)?sheetName:wb.SheetNames.find(n=>lc(n)===lc(companyName)&&lc(companyName));
   if(!name&&dataSheets.length===1)name=dataSheets[0];
   if(!name&&dataSheets.length>1)return{ok:false,needSheet:true,sheets:dataSheets,
