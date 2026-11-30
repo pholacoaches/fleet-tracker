@@ -6011,12 +6011,13 @@ function readFreightSheet(rows){
   const val=(r,k)=>k in at?r[at[k]]:undefined;
   const num=v=>typeof v==='number'?v:parseFloat(String(v??'').replace(/[R,\s]/g,''));
   const near=(a,b)=>Math.abs(a-b)<0.011;
-  const data=[],noPlateRows=[],credits=[];let noPlate=0,finalSum=0;
+  const data=[],noPlateRows=[],credits=[];let noPlate=0,finalSum=0,totalRows=0;
   for(let i=hi+1;i<rows.length;i++){
     const r=rows[i],row=i+1;
     if(!r||r.every(v=>!String(v??'').trim()))continue;
     const volume=num(val(r,'volume'));
     if(!volume||!isFinite(volume))continue; // not a fuel row (blank / 0 litres, as before); F3 (B-02): a negative Volume is a credit, paired below
+    if(r.some(v=>String(v??'').trim().toLowerCase()==='grand total')&&!String(val(r,'order')??'').trim()&&!String(val(r,'plate')??'').trim()){totalRows++;continue;} // SB-8b (Greg 30 Nov, Q2 B): a pivot export's "Grand Total" row — not a fill, not in finalSum, not a credit, not offered for a plate
     const fp=num(val(r,'finalPrice'));
     if(!isFinite(fp))return fail('a Final Price not understood',row);
     const base='amount' in at?num(val(r,'amount')):'excl' in at?num(val(r,'excl')):NaN;
@@ -6049,7 +6050,7 @@ function readFreightSheet(rows){
     if(match.length!==1)return fail(`a credit (${fmtLitres(Math.abs(cr.volume))} · ${fmtRand(-cr.finalPrice)} back) with ${match.length?'more than one':'no'} matching fill — ask Freight about it, then upload again`,cr.row);
     gone.add(match[0]);reversed.push({...match[0],creditRow:cr.row});notes.push(`1 fill reversed by a credit on the statement (row ${cr.row}), not counted`); // F4: reversed = the paired fills dropped from data, for the saved-fill check in showFreightPreview
   }
-  return{ok:true,data:data.filter(x=>!gone.has(x)),noPlate,noPlateRows,finalSum,notes,reversed};
+  return{ok:true,data:data.filter(x=>!gone.has(x)),noPlate,noPlateRows,finalSum,notes,reversed,totalRows}; // SB-8b: totalRows = the "Grand Total" rows skipped
 }
 // Picks the company's sheet and checks its total against "<sheet> Pivot":
 // the sheet named `sheetName` (the user's pick), else the one named after the
@@ -6231,7 +6232,8 @@ async function showFreightPreview(file,wb,sheetName){
       totals:pivotTotal!=null?{state:'ok',text:`Totals match — Final Price adds up to the file's grand total ${fmtRand(pivotTotal)}`}
         :{state:'none',text:'No grand total in this file to check against'},
       saveOffNote:mergeConflict(scheduleDate),
-      notCounted:[...(read.otherSheets?[`${read.otherSheets} other compan${read.otherSheets===1?'y':'ies'}' sheet${read.otherSheets===1?'':'s'} in the file — not read (only "${read.sheet}")`]:[]),...read.notes] // F3 (B-02): + the reversed fills
+      notCounted:[...(read.otherSheets?[`${read.otherSheets} other compan${read.otherSheets===1?'y':'ies'}' sheet${read.otherSheets===1?'':'s'} in the file — not read (only "${read.sheet}")`]:[]),...read.notes, // F3 (B-02): + the reversed fills
+        ...(read.totalRows?[read.totalRows===1?'1 total row — not a fill':`${read.totalRows} total rows — not fills`]:[])] // SB-8b (Greg 30 Nov): the skipped "Grand Total" rows, one line
     });
     hideLoading();
     showUploadPreview(preview,{
