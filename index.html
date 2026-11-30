@@ -5045,6 +5045,10 @@ function handleFileUpload(event){
 // Stored plates are never rewritten; only comparisons use the key.
 function plateKey(s){return String(s??'').toUpperCase().replace(/[^A-Z0-9]/g,'');}
 function samePlate(a,b){return plateKey(a)===plateKey(b);}
+// Fleet no block (Greg 30 Nov, Q1/Q2): fleet nos are stored and compared by the same key as plates ("t 11" = "T11").
+// ONE fleet no rule: the other vehicle whose fleet no has the same key (own plate left out), or null.
+function fleetNoClash(fleet,ownPlate,vehicles){const fk=plateKey(fleet),k=plateKey(ownPlate);if(!fk)return null;return(vehicles||[]).find(v=>plateKey(v.fleet_no)===fk&&plateKey(v.plate)!==k)||null;}
+function fleetNoClashMsg(fleet,v){return`Fleet no ${plateKey(fleet)} is already on ${vehicleLabel(v.plate)}.`;}
 // B6 (6-3): how close a typed plate key is to a vehicle's key, with the reason
 // shown to the user. rank 1 = one slip (1 character different / swapped /
 // missing / extra, "GP" left off), rank 2 = 2 characters different, null =
@@ -5170,6 +5174,7 @@ function readBusList(rows){
     if(!plateTxt&&(!fleet||!/\d/.test(fleet))){if(r.some((v,j)=>txt(v)&&head[j]))label.push(row);continue;}
     if(!fleet){fault(row,`a plate with no fleet number ("${plateTxt.slice(0,30)}")`);continue;}
     const fk=plateKey(fleet);
+    if(!fk){fault(row,`fleet no "${fleet.slice(0,30)}" has no letter or digit`);continue;} // Fleet no block (Q3): a symbol-only fleet no is refused
     if(byFleet.has(fk))fault(row,`fleet no ${fleet} is on the list twice (also row ${byFleet.get(fk)})`);else byFleet.set(fk,row);
     const plates=[];
     plateTxt.split(/[\/,;&\n]+/).map(s=>s.trim()).filter(Boolean).forEach(p=>{
@@ -5215,14 +5220,14 @@ function planBusListLoad(list,vehicles=[],aliases=[]){
     if(hits.length===1){
       const v=hits[0],f=plateKey(v.fleet_no);cur=plateKey(v.plate);
       if(f&&f!==fk){fault(b.row,`vehicle ${v.plate} has fleet no ${v.fleet_no}, the list says ${b.fleet}`);continue;}
-      if(!f){const o=vf.get(fk);if(o&&o!==v){fault(b.row,`fleet no ${b.fleet} is already on vehicle ${o.plate}`);continue;}setFleet.push({plate:v.plate,fleet_no:b.fleet});}
+      if(!f){const o=vf.get(fk);if(o&&o!==v){fault(b.row,`fleet no ${b.fleet} is already on vehicle ${o.plate}`);continue;}setFleet.push({plate:v.plate,fleet_no:fk});} // Fleet no block (Q1): the key form, shown in the plan and saved
       else unchanged++;
     }else{
       const ns=b.plates.filter(p=>BUS_NEW_STYLE.test(p));
       cur=ns.length===1?ns[0]:b.plates.length===1?b.plates[0]:'';
       if(!cur){fault(b.row,`fleet no ${b.fleet} has ${b.plates.length} plates and none is new-style — which one is in use?`);continue;}
       const o=vf.get(fk);if(o){fault(b.row,`fleet no ${b.fleet} is already on vehicle ${o.plate}`);continue;}
-      add.push({plate:cur,fleet_no:b.fleet,active:true});
+      add.push({plate:cur,fleet_no:fk,active:true}); // Fleet no block (Q1): the key form
     }
     b.plates.filter(p=>p!==cur).forEach(p=>{
       const t=am.get(p);
@@ -6648,6 +6653,13 @@ function previewSummary(preview,choices={}){
   const mismatches=sums?plateMismatches(sums):(preview.mismatches||[]);
   const blocks=[...preview.blocks];
   if(sums&&mismatches.length)blocks.unshift(MISMATCH_BLOCK);
+  // Fleet no block (Greg 30 Nov, Q4): two or more new vehicles with the same fleet no (by key) — only one vehicle can have
+  // it, so Save waits. Counted as addNewVehicles adds them: a plate already on the vehicle list is not added, and a fleet no
+  // already on a vehicle is left off (the card says so, Q6). Plates in the Check page's order.
+  {const mvs=m?.vehicles||[],by=new Map();
+    newVehicles.forEach(v=>{const fk=plateKey(v.fleet_no);if(!fk||mvs.some(x=>samePlate(x.plate,v.plate))||fleetNoClash(fk,v.plate,mvs))return;by.set(fk,[...(by.get(fk)||[]),v.plate]);});
+    by.forEach((ps,fk)=>{if(ps.length<2)return;const list=`${ps.slice(0,-1).join(', ')} and ${ps[ps.length-1]}`;
+      blocks.push(ps.length===2?`${list} both have fleet no ${fk}. Pick an existing vehicle for one, or exclude its fills.`:`${list} all have fleet no ${fk}. Pick an existing vehicle for all but one, or exclude their fills.`);});}
   // Totals are added unrounded and rounded once (Freight prices carry 4
   // decimals; rounding each fill first would drift from the file's total).
   const n=x=>Number(x)||0,r2=x=>Math.round(x*100)/100;
@@ -6782,6 +6794,9 @@ function showUploadPreview(preview,opts={}){
     const head=`<div class="up-mhead"><span class="up-nw">${typed?e(typed):'no plate printed'}</span>${i.fleet?` · <span class="up-nw">fleet no ${e(i.fleet)}</span>`:''} · ${n} fill${n===1?'':'s'}${st.blocked?'<span class="up-tag up-tag-off">Blocks saving</span>':''}</div>`;
     const txt=String(i.text||''),why=`<div class="up-item-why">${e(txt.charAt(0).toUpperCase()+txt.slice(1))}</div>${i.ref?`<div class="up-item-why">Ref: ${e(i.ref)}</div>`:''}`;
     const change=`<div class="up-mbtns"><button type="button" class="up-mbtn" data-act="mclear" data-item="${a(i.id)}">Change</button></div>`;
+    // Fleet no block (Greg 30 Nov, Q6; Q-B = B): the printed fleet no is already on another vehicle, so a new vehicle is added
+    // without it — said in the "New vehicle — add X" box and again on the chosen "New vehicle X" card. Owner only, info only.
+    const fleetOn=owner&&plateKey(typed)?fleetNoClash(i.fleet,typed,mv):null,fleetOnText=fleetOn?`Added without a fleet no. ${plateKey(i.fleet)} is on ${vehicleLabel(fleetOn.plate)}.`:'';
     if(st.state==='open'){
       const res=i.res||{candidates:[]},cands=res.candidates||[];
       const off=c=>c.active===false?' (archived)':'';
@@ -6803,7 +6818,7 @@ function showUploadPreview(preview,opts={}){
       const newOpt=plateKey(typed)?(owner?`New vehicle — add ${typed} to the vehicle list (archived)`:`Keep as printed (${typed}) — not added to the vehicle list`):'';
       // SB-2a: the list's New vehicle / Keep as printed choice as a visible button too (drawn exactly when the list has it);
       // its click chooses that option in the list, so the list's own handler does the work.
-      const newBtn=newOpt?`<button type="button" class="up-mcand" data-act="mnew" data-item="${a(i.id)}"><span ${two}><span><b>${owner?`New vehicle — add ${e(typed)}`:`Keep as printed (${e(typed)})`}</b></span><span>${owner?'Added to the vehicle list, archived, when you save':'Not added to the vehicle list — the owner reviews it under Pending review'}</span></span><span class="up-muse up-muse-o">${owner?'Add as new':'Keep'}</span></button>`:'';
+      const newBtn=newOpt?`<button type="button" class="up-mcand" data-act="mnew" data-item="${a(i.id)}"><span ${two}><span><b>${owner?`New vehicle — add ${e(typed)}`:`Keep as printed (${e(typed)})`}</b></span><span>${owner?'Added to the vehicle list, archived, when you save':'Not added to the vehicle list — the owner reviews it under Pending review'}</span>${fleetOnText?`<span><span class="up-mwarn">${e(fleetOnText)}</span></span>`:''}</span><span class="up-muse up-muse-o">${owner?'Add as new':'Keep'}</span></button>`:'';
       const sel=`<select data-mselect="${a(i.id)}" aria-label="Vehicle for ${n===1?'this fill':'these fills'}"><option value="">${best?'Other choices…':'Choose vehicle…'}</option>`+
         (best?cands.filter(c=>c!==best):[]).map(c=>`<option value="${a(c.plate)}">${e(c.plate)} — ${e(c.reason)}</option>`).join('')+
         allVeh.map(v=>`<option value="${a(v.plate)}">${e(vehicleLabel(v.plate))}${v.active?'':' (archived)'}</option>`).join('')+
@@ -6814,7 +6829,7 @@ function showUploadPreview(preview,opts={}){
         (best?cand(best,true):cands.map(c=>cand(c,false)).join(''))+newBtn+sel;
     }
     if(st.state==='skip')return head+`<div class="up-item-why">Excluded — not our vehicle. ${n===1?'This fill is':`These ${n} fills are`} kept in the not-counted list, not counted.</div>`+change;
-    if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, archived, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles). The owner will review it under Pending review.`}</div>`+change;
+    if(st.state==='new')return head+`<div class="up-item-why">${owner?`New vehicle ${e(st.plate)} — added to the vehicle list, archived, when you save.`:`Saved under the printed plate ${e(st.plate)} — not added to the vehicle list (only the owner can add vehicles). The owner will review it under Pending review.`}</div>`+(fleetOnText?`<div class="up-mwarn">${e(fleetOnText)}</div>`:'')+change; // Q-B: the fleet no line on the chosen card too
     // Chosen: printed vs chosen side by side, then each fill's odometer check.
     const v=mv.find(x=>samePlate(x.plate,st.plate))||{plate:st.plate,fleet_no:''};
     const f0=i.fills[0],last=st.fills.find(x=>x.fit)?.fit?.last;
@@ -10939,13 +10954,16 @@ async function blLoad(again=false){
     {name:'Old plates remembered',n:plan.aliases.length,saved:0,state:'skip'}];
   _bl.steps=steps;
   const fail=(s,why)=>{s.state='bad';s.why=why;};
+  // Fleet no block (Greg 30 Nov, Q5): a 409 in a step = another device saved a fleet no or plate first; Load again reads
+  // the list again and its plan names the clash.
+  const raceWhy='another device changed the vehicle list — press Load again to check it';
   try{
     // 1. Empty fleet numbers only (the filter keeps an existing one untouched).
     const s1=steps[0];
     if(s1.n){s1.state='run';
       for(const v of plan.setFleet){
-        const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?plate=eq.${encodeURIComponent(v.plate)}&or=(fleet_no.is.null,fleet_no.eq.)&select=plate`,{method:'PATCH',headers:h,body:JSON.stringify({fleet_no:v.fleet_no})});
-        if(!res.ok){markDenied(res.status);fail(s1,`stopped at ${v.plate} (error ${res.status})`);break;}
+        const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?plate=eq.${encodeURIComponent(v.plate)}&or=(fleet_no.is.null,fleet_no.eq.)&select=plate`,{method:'PATCH',headers:h,body:JSON.stringify({fleet_no:plateKey(v.fleet_no)||null})}); // Fleet no block (Q1): the key form
+        if(!res.ok){markDenied(res.status);fail(s1,res.status===409?raceWhy:`stopped at ${v.plate} (error ${res.status})`);break;} // Q5
         const rows=await res.json().catch(()=>null);
         if(Array.isArray(rows)&&rows.length===1)s1.saved++;
       }
@@ -10954,10 +10972,10 @@ async function blLoad(again=false){
     // 2. New vehicles, switched on (SB-7 D5) — one request, all or none.
     const s2=steps[1];
     if(s1.state!=='bad'&&s2.n){s2.state='run';
-      const rows=plan.add.map(a=>({plate:a.plate,active:true,fleet_no:a.fleet_no||null}));
+      const rows=plan.add.map(a=>({plate:a.plate,active:true,fleet_no:plateKey(a.fleet_no)||null})); // Fleet no block (Q1): the key form
       const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{method:'POST',headers:h,body:JSON.stringify(rows)});
       const back=res.ok?await res.json().catch(()=>null):null;
-      if(!res.ok||!Array.isArray(back)||back.length!==rows.length){if(!res.ok)markDenied(res.status);fail(s2,res.ok?'the database did not add them all':`error ${res.status}`);}
+      if(!res.ok||!Array.isArray(back)||back.length!==rows.length){if(!res.ok)markDenied(res.status);fail(s2,res.ok?'the database did not add them all':res.status===409?raceWhy:`error ${res.status}`);} // Q5
       else{s2.saved=back.length;s2.state='ok';}
     }
     // 3. Old plates as aliases — one request, all or none.
@@ -12088,8 +12106,10 @@ async function addNewVehicles(list,{banner=true}={}){ // F5b: banner:false = the
   if(!list?.length)return true;
   if(!isOwner()){if(banner)showErrorBanner('Only the owner can add vehicles. Nothing was saved.');return false;}
   const taken=new Set(fleetVehicles.map(v=>plateKey(v.fleet_no)).filter(Boolean)); // SB-7c (standing clause 4): fleet nos compare by plateKey ("d2" = "D2"), as the loader and the matching
+  // Fleet no block (Q4 safety net): a fleet no already used earlier in this same batch is left off too, so the POST can
+  // never be refused for two new vehicles with one fleet no (the Check page stops that before Save).
   const rows=list.filter(v=>fleetPlateRaw[plateKey(v.plate)]===undefined)
-    .map(v=>({plate:plateKey(v.plate),active:false,fleet_no:v.fleet_no&&!taken.has(plateKey(v.fleet_no))?v.fleet_no:null}));
+    .map(v=>{const fk=plateKey(v.fleet_no),keep=!!fk&&!taken.has(fk);if(keep)taken.add(fk);return{plate:plateKey(v.plate),active:false,fleet_no:keep?fk:null};}); // Q1: the key (the callers already pass it)
   if(!rows.length)return true;
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{
@@ -12097,8 +12117,11 @@ async function addNewVehicles(list,{banner=true}={}){ // F5b: banner:false = the
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
       body:JSON.stringify(rows)
     });
-    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] add new vehicles failed:',res.status);
-      if(banner)showErrorBanner(failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
+    if(!res.ok){markDenied(res.status);const dup=res.status===409?await vehDupKind(res):'';console.error('[FleetDesk] add new vehicles failed:',res.status,dup);
+      // Fleet no block (Q5): a 409 says what clashed — another device saved that fleet no or plate first
+      if(banner)showErrorBanner(dup==='fleet'?'A fleet no on this statement was just given to another vehicle on another device. Nothing was saved — reload the page and upload again.'
+        :dup==='plate'?'A plate on this statement was just added on another device. Nothing was saved — reload the page and upload again.'
+        :failMsg(`Could not add the new vehicle${rows.length===1?'':'s'} to the vehicle list. Nothing was saved — please try again.`));return false;}
     // return=representation: fewer rows back than sent = not all were added (204 lies)
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length!==rows.length){noteDenied();console.error('[FleetDesk] add new vehicles: rows back',Array.isArray(saved)?saved.length:'none','of',rows.length);
@@ -12381,18 +12404,27 @@ async function saveComplianceEdit(plate){
 // (Stage 2: renewComplianceItem — confirm()/prompt() flow — replaced by
 //  openRenewForm / saveRenewal below renderDiscCards.)
 
+// Fleet no block (Greg 30 Nov, Q5): which unique rule refused a vehicles write (409) — 'fleet' when the database's answer
+// names fleet_no (vehicles_tenant_fleet_no_key), else 'plate'. The body is read once; only the kind leaves this function.
+async function vehDupKind(res){
+  try{const d=await res.json();return /fleet_no/.test(`${d?.message||''} ${d?.details||''}`)?'fleet':'plate';}
+  catch{return'plate';}
+}
+// The words for a fleet no another device saved first (Add vehicle box, its "Add to the vehicle list", the Fleet no box).
+function fleetNoRaceMsg(fleet){return`Fleet no ${plateKey(fleet)} was just given to another vehicle on another device. Reload the page to see it.`;}
 // SB-7b (24 Nov 2026, report_SB7_read Q4, Greg's D1 A): ONE vehicles row for a new plate, switched ON (the driver app lists
-// it), the plate by its key, the fleet no as typed (or null). No documents row: that comes with the first date saved.
-// return=representation: no row back = not saved (204 lies). {ok:true} | {ok:false,dup:true} (409: the plate is already on
-// the vehicle list) | {ok:false}. Add vehicle and Scan licences (SB-7g) use it; the caller reads the list again and redraws.
+// it), the plate by its key, the fleet no by its key too (Fleet no block Q1; empty key = null). No documents row: that
+// comes with the first date saved. return=representation: no row back = not saved (204 lies). {ok:true} |
+// {ok:false,dup:'fleet'|'plate'} (409: that fleet no / that plate is already on the vehicle list — Q5) | {ok:false}.
+// Add vehicle and Scan licences (SB-7g) use it; the caller reads the list again and redraws.
 async function addVehicleRow(plate,fleetNo){
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate`,{
       method:'POST',
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
-      body:JSON.stringify({plate:plateKey(plate),active:true,fleet_no:fleetNo||null})
+      body:JSON.stringify({plate:plateKey(plate),active:true,fleet_no:plateKey(fleetNo)||null})
     });
-    if(res.status===409){console.error('[FleetDesk] add vehicle: the plate is already on the vehicle list');return{ok:false,dup:true};}
+    if(res.status===409){const dup=await vehDupKind(res);console.error(`[FleetDesk] add vehicle: that ${dup==='fleet'?'fleet no':'plate'} is already on the vehicle list`);return{ok:false,dup};}
     if(!res.ok){markDenied(res.status);console.error('[FleetDesk] add vehicle failed:',res.status);return{ok:false};}
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length!==1){noteDenied();console.error('[FleetDesk] add vehicle: no row back');return{ok:false};}
@@ -12444,14 +12476,14 @@ function vehAddAsk(kind,text,btns){
 // Every known spelling of the typed plate (by plateKey), then the fleet no, then near plates. null = free to add.
 //   {kind:'listed'|'archived'|'off'|'docsonly'|'alias'|'fleet'|'near', plate, label, ...}
 function vehAddCheck(typed,fleetTyped){
-  const key=plateKey(typed),fk=plateKey(fleetTyped);
+  const key=plateKey(typed);
   const compPlate=Object.keys(complianceData).find(p=>plateKey(p)===key),raw=fleetPlateRaw[key];
   if(compPlate!==undefined||raw!==undefined){
     const label=vehicleLabel(raw??compPlate);
     if(compPlate!==undefined&&isArchivedPlate(compPlate))return{kind:'archived',plate:compPlate,label};
     if(compPlate===undefined&&!fleetPlates.has(key))return{kind:'off',plate:key,label}; // on the vehicle list, switched off, never archived
     if(raw===undefined){ // SB-7h-1: a live documents row with no vehicles row — it can join the vehicle list (a fleet no another vehicle has is refused first, D4)
-      if(fk){const v=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk);if(v)return{kind:'fleet',plate:v.plate,label:vehicleLabel(v.plate)};}
+      {const v=fleetNoClash(fleetTyped,typed,fleetVehicles);if(v)return{kind:'fleet',plate:v.plate,label:vehicleLabel(v.plate)};} // Fleet no block: the one rule
       return{kind:'docsonly',plate:compPlate,label};
     }
     return{kind:'listed',plate:raw??compPlate,label};
@@ -12460,7 +12492,7 @@ function vehAddCheck(typed,fleetTyped){
   const vehicles=[...(fleetVehicles||[]),...Object.keys(complianceData).filter(p=>fleetPlateRaw[plateKey(p)]===undefined).map(p=>({plate:p,fleet_no:'',active:!isArchivedPlate(p)}))];
   const r=resolvePlate(key,'',{vehicles,aliases:(plateAliases||[]).filter(a=>a&&a.kind!=='pair')});
   if(r.status==='match')return{kind:'alias',plate:r.plate,label:vehicleLabel(r.plate),old:r.how==='old plate'};
-  if(fk){const v=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk);if(v)return{kind:'fleet',plate:v.plate,label:vehicleLabel(v.plate)};}
+  {const v=fleetNoClash(fleetTyped,typed,fleetVehicles);if(v)return{kind:'fleet',plate:v.plate,label:vehicleLabel(v.plate)};} // Fleet no block: the one rule
   const near=r.candidates.find(c=>c.rank>=1&&c.rank<=2);
   if(near)return{kind:'near',plate:near.plate,label:vehicleLabel(near.plate),reason:near.reason};
   return null;
@@ -12476,18 +12508,19 @@ async function vehAddSave(){
   if(hit&&hit.kind==='off'){vehAddAsk('ask',`${hit.label} is on the vehicle list but not in the driver app.`,[['Restore',`vehAddRestore(${pj},this)`]]);return;}
   if(hit&&hit.kind==='docsonly'){vehAddAsk('ask',`${hit.label} has document dates but is not on the vehicle list yet.`,[['Add to the vehicle list',`vehAddDocs(${pj},this)`],['Open',`vehAddOpen(${pj})`]]);return;} // SB-7h-1
   if(hit&&hit.kind==='alias'){vehAddAsk('ask',`${key} is remembered as ${hit.old?'an old plate of ':''}${hit.label}.`,[['Open',`vehAddOpen(${pj})`]]);return;}
-  if(hit&&hit.kind==='fleet'){vehAddAsk('err',`Fleet no ${fleet} is already on ${hit.label}.`);fEl.focus();return;}
+  if(fleet&&!plateKey(fleet)){vehAddAsk('err','Use letters or digits, or leave it empty.');fEl.focus();return;} // Fleet no block (Q3): as the Fleet no box
+  if(hit&&hit.kind==='fleet'){vehAddAsk('err',fleetNoClashMsg(fleet,hit));fEl.focus();return;} // Q2: today's words, the fleet no by its key
   if(hit&&hit.kind==='near'&&_vadd.near!==key){vehAddAsk('ask',`Close to ${hit.label} — ${hit.reason}. Add anyway?`,[['Add anyway',`vehAddAnyway(${escAttr(JSON.stringify(key))})`]]);return;}
   _vadd.busy=true;
   const btn=document.getElementById('vaSave');if(btn){btn.disabled=true;btn.textContent='Saving…';}
-  const r=await addVehicleRow(key,fleet); // SB-7b (D1 A): ONE vehicles row, switched on; no documents row (that comes with the first date)
+  const r=await addVehicleRow(key,fleet); // SB-7b (D1 A): ONE vehicles row, switched on; no documents row (that comes with the first date); the fleet no by its key (Q1)
   _vadd.busy=false;
   if(!r.ok){
     if(btn){btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save vehicle';}
-    vehAddAsk('err',r.dup?'That plate is already on the vehicle list (added on another device?). Reload the page to see it.':failMsg('Could not add the vehicle. Please try again.'));
+    vehAddAsk('err',r.dup==='fleet'?fleetNoRaceMsg(fleet):r.dup?'That plate is already on the vehicle list (added on another device?). Reload the page to see it.':failMsg('Could not add the vehicle. Please try again.')); // Q5: what clashed
     return;
   }
-  if(!await fetchFleetPlates()){fleetPlateRaw[key]=key;fleetPlates.add(key);fleetVehicles.push({plate:key,fleet_no:fleet,active:true});_plateViewVer++;} // the list could not be read again: the saved row by hand
+  if(!await fetchFleetPlates()){fleetPlateRaw[key]=key;fleetPlates.add(key);fleetVehicles.push({plate:key,fleet_no:plateKey(fleet),active:true});_plateViewVer++;} // the list could not be read again: the saved row by hand
   vehAddClose();
   vehAddShow(key);
   updateDiscTabBadge();renderAlertBanner();renderBand(); // the band's vehicle counts follow
@@ -12498,17 +12531,18 @@ function vehAddAnyway(key){_vadd.near=key;vehAddSave();}
 // touched (its spelling stays; the SB-7e lookups use the key). {ok:true,key} | {ok:false,msg}. Nothing in memory on a failure.
 async function vehAddToList(compPlate,fleet){
   const key=plateKey(compPlate);
-  const r=await addVehicleRow(compPlate,fleet);
-  if(!r.ok)return{ok:false,msg:r.dup?'That plate is already on the vehicle list (added on another device?). Reload the page to see it.':failMsg('Could not add the vehicle. Please try again.')};
-  if(!await fetchFleetPlates()){fleetPlateRaw[key]=key;fleetPlates.add(key);fleetVehicles.push({plate:key,fleet_no:fleet,active:true});_plateViewVer++;} // the list could not be read again: the saved row by hand (as SB-7b)
+  const r=await addVehicleRow(compPlate,fleet); // the fleet no by its key (Fleet no block Q1)
+  if(!r.ok)return{ok:false,msg:r.dup==='fleet'?fleetNoRaceMsg(fleet):r.dup?'That plate is already on the vehicle list (added on another device?). Reload the page to see it.':failMsg('Could not add the vehicle. Please try again.')}; // Q5: what clashed
+  if(!await fetchFleetPlates()){fleetPlateRaw[key]=key;fleetPlates.add(key);fleetVehicles.push({plate:key,fleet_no:plateKey(fleet),active:true});_plateViewVer++;} // the list could not be read again: the saved row by hand (as SB-7b)
   updateDiscTabBadge();renderAlertBanner();renderBand(); // the band's vehicle counts follow
   return{ok:true,key};
 }
 // The Add vehicle box's "Add to the vehicle list" (Owner + Manager); the typed fleet no goes with it (refused if another vehicle has it, D4).
 async function vehAddDocs(compPlate,btn){
   if(!guardWrite()||_vadd.busy)return;
-  const fEl=document.getElementById('va-fleet'),fleet=fEl?fEl.value.trim():'',fk=plateKey(fleet);
-  if(fk){const v=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk);if(v){vehAddAsk('err',`Fleet no ${fleet} is already on ${vehicleLabel(v.plate)}.`);fEl.focus();return;}}
+  const fEl=document.getElementById('va-fleet'),fleet=fEl?fEl.value.trim():'';
+  if(fleet&&!plateKey(fleet)){vehAddAsk('err','Use letters or digits, or leave it empty.');fEl.focus();return;} // Fleet no block (Q3)
+  {const v=fleetNoClash(fleet,compPlate,fleetVehicles);if(v){vehAddAsk('err',fleetNoClashMsg(fleet,v));fEl.focus();return;}} // the one rule, today's words (Q2)
   _vadd.busy=true;if(btn)btn.disabled=true;
   const r=await vehAddToList(compPlate,fleet);
   _vadd.busy=false;
@@ -13178,23 +13212,23 @@ async function vehFleetSave(plate){
   if(raw===undefined||!el){vpDrawFleet(vpRow());return;}
   const val=el.value.trim(),fk=plateKey(val),cur=((fleetVehicles||[]).find(x=>plateKey(x.plate)===k)||{}).fleet_no||'';
   if(val&&!fk){vehFleetAsk('Use letters or digits, or leave it empty.');el.focus();return;}
-  if(val===cur){vehFleetClose();return;} // nothing to change
-  if(fk){const o=(fleetVehicles||[]).find(x=>plateKey(x.fleet_no)===fk&&plateKey(x.plate)!==k);if(o){vehFleetAsk(`Fleet no ${val} is already on ${vehicleLabel(o.plate)}.`);el.focus();return;}} // D4
+  if(fk===plateKey(cur)){vehFleetClose();return;} // nothing to change (Fleet no block: compared by key)
+  {const o=fleetNoClash(val,plate,fleetVehicles);if(o){vehFleetAsk(fleetNoClashMsg(val,o));el.focus();return;}} // D4 — the one rule (Fleet no block)
   _vp.fleetBusy=true;
   const btn=document.getElementById('vfSave');if(btn){btn.disabled=true;btn.textContent='Saving…';}
-  let ok=false;
+  let ok=false,dup=false;
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?plate=eq.${encodeURIComponent(raw)}&select=plate,fleet_no`,{
       method:'PATCH',
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
-      body:JSON.stringify({fleet_no:val||null})
+      body:JSON.stringify({fleet_no:fk||null}) // Fleet no block (Q1): the key form; empty = none
     });
-    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] fleet no save failed:',res.status);}
+    if(!res.ok){markDenied(res.status);dup=res.status===409;console.error('[FleetDesk] fleet no save failed:',res.status);} // 409: only fleet_no changes here, so the fleet no rule refused it
     else{const rows=await res.json().catch(()=>null);if(Array.isArray(rows)&&rows.length)ok=true;else{noteDenied();console.error('[FleetDesk] fleet no save matched no row');}}
   }catch(err){console.error('[FleetDesk] fleet no save failed:',err);}
   _vp.fleetBusy=false;
-  if(!ok){if(btn){btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save';}vehFleetAsk(failMsg('Could not save — nothing was changed.'));return;}
-  if(!await fetchFleetPlates()){const v=(fleetVehicles||[]).find(x=>plateKey(x.plate)===k);if(v)v.fleet_no=val;_plateViewVer++;} // the list could not be read again: the saved value by hand
+  if(!ok){if(btn){btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save';}vehFleetAsk(dup?fleetNoRaceMsg(fk):failMsg('Could not save — nothing was changed.'));return;} // Q5: a 409 says what clashed
+  if(!await fetchFleetPlates()){const v=(fleetVehicles||[]).find(x=>plateKey(x.plate)===k);if(v)v.fleet_no=fk;_plateViewVer++;} // the list could not be read again: the saved value (key form) by hand
   vehFleetClose();
   renderVehiclePage(); // the band title, the menu and the page follow (vehicleLabel)
 }
