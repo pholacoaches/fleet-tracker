@@ -9925,14 +9925,12 @@ function closePlateAliases(){
 async function loadPlateAliasList(){
   const gen=++_paGen,h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
   try{
-    const[res,ppl]=await Promise.all([
-      fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?select=id,alias,plate,kind,source,created_at,created_by,deleted_at,deleted_by,deleted_by_name&order=created_at.desc`,{headers:h}),
+    const[rows,ppl]=await Promise.all([
+      fetchAllPages('plate_aliases?select=id,alias,plate,kind,source,created_at,created_by,deleted_at,deleted_by,deleted_by_name&order=created_at.desc,id.desc'), // v99 (Q1 B): in pages; a failed page throws → the catch below (the same words)
       fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email`,{headers:h}).catch(()=>null),
       fetchFleetPlates()
     ]);
     if(gen!==_paGen)return;
-    if(!res.ok){console.error('[FleetDesk] plate aliases list failed:',res.status);_paLoadErr='Could not load the plate aliases. Please try again.';renderPlateAliases();return;}
-    const rows=await res.json();
     _paRows=Array.isArray(rows)?rows:[];
     _paNames={};_paNamesOk=false;
     // SB-6e: a failed or unreadable logins read leaves _paNamesOk false → "name not available", never "a removed user"
@@ -10890,11 +10888,11 @@ async function clearDriverCheck(id){
 // are never changed except an empty fleet no. Archived vehicles (vehicles.active
 // off) can be restored here — one at a time, or all with a confirm; archiving
 // stays with Archive on the vehicle's page.
-let _bl={stage:'pick',file:'',sheet:'',list:null,plan:null,faults:[],notes:[],steps:[],changed:false,busy:false,err:'',archived:new Set(),allAsk:false,gen:0};
+let _bl={stage:'pick',file:'',sheet:'',list:null,plan:null,faults:[],notes:[],steps:[],changed:false,busy:false,err:'',archived:new Set(),archOk:false,allAsk:false,gen:0};
 async function openBusList(){
   if(!isOwner())return;
   closeAccountPanel();
-  _bl={stage:'pick',file:'',sheet:'',list:null,plan:null,faults:[],notes:[],steps:[],changed:false,busy:true,err:'',archived:new Set(),allAsk:false,gen:_bl.gen+1};
+  _bl={stage:'pick',file:'',sheet:'',list:null,plan:null,faults:[],notes:[],steps:[],changed:false,busy:true,err:'',archived:new Set(),archOk:false,allAsk:false,gen:_bl.gen+1};
   document.getElementById('busListModal').style.display='flex';
   const body=document.getElementById('blBody'),foot=document.getElementById('blFoot');
   // On the card's own parts: the card stops clicks from reaching the page.
@@ -10908,14 +10906,17 @@ function closeBusList(){
   document.getElementById('busListModal').style.display='none';
   _bl.gen++;
 }
-// Vehicles + live aliases + which plates are archived (read-only). false = not read.
+// Vehicles + live aliases + which plates are archived (read-only). false = not read. v99 (Q6): a failed archived read is
+// "not read" too — _bl.archOk false: no restore list, one red line in its place (renderBusList).
 async function blReadFleet(){
   const[vOk,aOk]=await Promise.all([fetchFleetPlates(),fetchPlateAliases()]);
+  let archOk=false;
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicle_compliance?select=plate,archived_at`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
-    if(res.ok){const rows=await res.json();_bl.archived=new Set((Array.isArray(rows)?rows:[]).filter(r=>r?.archived_at).map(r=>plateKey(r.plate)));}
+    const rows=await fetchAllPages('vehicle_compliance?select=id,plate,archived_at&order=id'); // v99 (Q1 B): in pages; a failed page throws → the catch, the old set stays
+    _bl.archived=new Set(rows.filter(r=>r?.archived_at).map(r=>plateKey(r.plate)));archOk=true;
   }catch(err){console.warn('[FleetDesk] bus list: archived plates not read:',err);}
-  return vOk&&aOk;
+  _bl.archOk=archOk;
+  return vOk&&aOk&&archOk;
 }
 async function blPickFile(file){
   if(!file)return;
@@ -11003,7 +11004,7 @@ async function blLoad(again=false){
 }
 // Switch ON (vehicles.active) — the same PATCH the compliance Restore uses.
 async function blSwitchOn(plates){
-  if(_bl.busy||!isOwner())return;
+  if(_bl.busy||!isOwner()||!_bl.archOk)return; // v99 (Q6): the belt — nothing is restored from a list that could not be read
   _bl.busy=true;_bl.allAsk=false;_bl.err='';renderBusList();
   let done=0,failed=0;
   for(const p of plates){if(await patchVehicleActive(plateKey(p),true))done++;else failed++;}
@@ -11013,7 +11014,7 @@ async function blSwitchOn(plates){
   if(done){renderDiscView();updateDiscTabBadge();renderAlertBanner();renderBand();} // SB-1b: the page behind the dialog follows (the list, the menu count, the Overview tile, the band line)
   _bl.busy=false;renderBusList();
 }
-function blOffList(){return fleetVehicles.filter(v=>!v.active&&!_bl.archived.has(plateKey(v.plate))).sort((a,b)=>plateKey(a.plate).localeCompare(plateKey(b.plate)));}
+function blOffList(){if(!_bl.archOk)return[]; /* v99 (Q6): no restore list while the archived plates could not be read */ return fleetVehicles.filter(v=>!v.active&&!_bl.archived.has(plateKey(v.plate))).sort((a,b)=>plateKey(a.plate).localeCompare(plateKey(b.plate)));}
 function renderBusList(){
   emptyStateDraw(); // SB-2c: the empty state behind the dialog follows the list it has just read
   const e=escapeHtml,a=escAttr,b=_bl,p=b.plan;
@@ -11056,7 +11057,10 @@ function renderBusList(){
   }
   // Switched-off vehicles: always shown below (except while loading).
   const off=b.stage==='loading'?[]:blOffList();
-  const offHtml=off.length?`<div class="pa-h">Not in driver app (${off.length}) — restore them to show them in the driver app</div>`+
+  // v99 (Q6): the archived plates could not be read → ONE red line in place of the list (not while loading or busy, never beside the dialog's own error line)
+  const errShown=!!b.err&&b.stage!=='refused'&&b.stage!=='done';
+  const offHtml=!b.archOk?(b.stage==='loading'||b.busy||errShown?'':'<div class="pa-err" role="alert">The vehicle list could not be read. Please try again.</div>')
+    :off.length?`<div class="pa-h">Not in driver app (${off.length}) — restore them to show them in the driver app</div>`+
     off.map(v=>`<div class="bl-tog"><button type="button" class="bl-sw" data-bl="on" data-plate="${a(v.plate)}" aria-label="Restore ${a(vehicleLabel(v.plate))}"${b.busy?' disabled':''}></button><span class="bl-nm">${e(v.plate)}</span><span>${v.fleet_no?'Fleet no. '+e(v.fleet_no):''}</span></div>`).join('')+
     (off.length>1?(b.allAsk?`<div class="bl-conf">Restore all ${off.length} vehicles? They will show in the driver app and on Vehicles.<div class="pa-btns"><button type="button" class="pa-btn pa-btn-go" style="background:var(--accent);border-color:var(--accent)" data-bl="allyes"${b.busy?' disabled':''}>Restore all</button><button type="button" class="pa-btn" data-bl="allno">Cancel</button></div></div>`
       :`<div class="pa-btns"><button type="button" class="pa-btn" data-bl="allask"${b.busy?' disabled':''}>Restore all</button></div>`):'')
@@ -11999,11 +12003,7 @@ async function fetchCompliance(){
   await fetchFleetPlates();
   try{
     // select=* already brings archived_at (archive build) into complianceData
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicle_compliance?select=*`,{
-      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
-    });
-    if(!res.ok)return;
-    const rows=await res.json();
+    const rows=await fetchAllPages('vehicle_compliance?select=*&order=id'); // v99 (Greg's go): in pages; a failed page or a non-list throws BEFORE complianceData={} → the catch, the documents stay
     complianceData={};
     rows.forEach(r=>complianceData[r.plate]=r);
     // Automatic write: waits for the role, Owner / Manager only (RLS can_write)
@@ -12140,13 +12140,7 @@ async function addNewVehicles(list,{banner=true}={}){ // F5b: banner:false = the
 let plateAliases=[];
 async function fetchPlateAliases(){
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/plate_aliases?deleted_at=is.null&select=id,alias,plate,kind,source,created_at,created_by&order=created_at.asc`,{
-      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
-    });
-    if(!res.ok){console.error('[FleetDesk] fetchPlateAliases failed:',res.status);return false;}
-    const rows=await res.json();
-    if(!Array.isArray(rows)){console.error('[FleetDesk] fetchPlateAliases: unexpected reply');return false;}
-    if(rows.length>=1000)console.warn('[FleetDesk] plate aliases: 1000 or more — the list may be cut off');
+    const rows=await fetchAllPages('plate_aliases?deleted_at=is.null&select=id,alias,plate,kind,source,created_at,created_by&order=created_at.asc,id.asc'); // v99 (Q1 B): in pages; id breaks created_at ties (one load writes many aliases at once); a failed page throws → the catch, the old list stays
     plateAliases=rows;
     _plateViewVer++;_statsStale=true; // B6 6-11: display copies of the reports are rebuilt
     dlog(`[FleetDesk] plate aliases loaded: ${rows.length}`);
