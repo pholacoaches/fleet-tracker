@@ -4929,11 +4929,41 @@ function mergeConflict(scheduleDate){
   if(!other)return'';
   return`The ${monthLabel(period)} report already holds a statement for ${monthLabel(other.month)}${other.legacy?' (an older upload saved under the wrong month)':''}. Nothing can be saved into it until that report is corrected.`;
 }
+// SB-9d (Greg Q3 = C): which statement already in month report `ex` a new file overlaps — shared fill keys (the trusted
+// duplicate keys), statements of the SAME source only. keys = the file's full key list (statementOf's keys). A statement's
+// fills = its keys; one saved before SB-9c (no keys) = the month's fills of that source when it is the ONLY statement of
+// that source — otherwise it can't be matched, and a file sharing fills that no keyed statement holds "can't be told".
+// -> {kind:'new'} no overlap (a new entry, as before) | {kind:'update', k, s} exactly one overlaps and the file holds ALL
+//    its fills (entry k of statementsOf(ex)) | {kind:'refuse', text} overlap without all of them, two or more, can't tell
+function statementOverlap(ex,source,keys,period){
+  if(!ex||!Array.isArray(keys)||!keys.length)return{kind:'new'};
+  const file=new Set(keys),mine=statementsOf(ex).map((s,k)=>({s,k})).filter(x=>x.s.source===source);
+  if(!mine.length)return{kind:'new'};
+  const monthKeys=()=>[...(ex.vehicles||[]).flatMap(v=>v.transactions||[]),...ncEntries(ex).map(x=>x.fill).filter(Boolean)]
+    .filter(t=>!t.driverSubmission&&t.source===source).map(t=>uploadKeyOf(source,t)).filter(Boolean);
+  const refuse=s=>({kind:'refuse',text:`This file shares fills with ${s?`the ${s.filename?s.filename+' ':''}statement`:'statements'} already saved for ${monthLabel(period)}, but doesn't hold all of them. Nothing was saved.`});
+  const hits=[];let unknown=false;
+  for(const{s,k}of mine){
+    const sk=Array.isArray(s.keys)?s.keys:mine.length===1?monthKeys():null;
+    if(!sk){unknown=true;continue;}
+    if(sk.some(x=>file.has(x)))hits.push({s,k,all:sk.every(x=>file.has(x))});
+  }
+  if(unknown){const held=new Set(mine.flatMap(x=>Array.isArray(x.s.keys)?x.s.keys:[]));if(monthKeys().some(x=>!held.has(x)&&file.has(x)))return refuse(null);}
+  if(!hits.length)return{kind:'new'};
+  if(hits.length===1&&hits[0].all)return{kind:'update',k:hits[0].k,s:hits[0].s};
+  return refuse(hits.length===1?hits[0].s:null);
+}
+// SB-9d: the items of `add` not already in `have`, matched by key(x) — each item of `have` matches once (a multiset).
+function notAlreadyIn(have,add,key){
+  const left=new Map();(have||[]).forEach(x=>{const k=key(x);left.set(k,(left.get(k)||0)+1);});
+  return(add||[]).filter(x=>{const k=key(x),n=left.get(k)||0;if(n){left.set(k,n-1);return false;}return true;});
+}
 
 // F3 (B-01): today's statement merge, lifted out of finaliseAndSave so it runs on the FRESH cloud copy. ex = that live
 // copy, or null for a month with NO row. Returns the month report to save, or a reason: 'dupe' (a fill of this statement
-// is already in the month — the same file saved elsewhere, K4) or the B4 (4-7) sentence (never merge into a month report
-// that holds another month's statement).
+// is already in the month — the same file saved elsewhere, K4), the B4 (4-7) sentence (never merge into a month report
+// that holds another month's statement) or the SB-9d sentence (the file shares fills with a saved statement but doesn't
+// hold all of them).
 function mergeStatement(ex,reportData){
   const period=getPeriod(reportData.scheduleDate),stmt=statementOf(reportData);
   if(ex){
@@ -4943,10 +4973,22 @@ function mergeStatement(ex,reportData){
     const have=new Set([...(ex.vehicles||[]).flatMap(v=>v.transactions||[]),...ncEntries(ex).map(x=>x.fill).filter(Boolean)].filter(t=>!t.driverSubmission).map(key).filter(Boolean));
     const incoming=[...reportData.vehicles.flatMap(v=>v.transactions||[]),...(reportData.notCounted||[]).map(x=>x.fill).filter(Boolean)];
     if(incoming.some(t=>{const k=key(t);return k&&have.has(k);}))return'dupe';
+    // SB-9d (Greg Q3 = C): a file that overlaps a statement of its own supplier already in this month UPDATES that entry
+    // instead of joining as another one — only when it holds ALL of that statement's fills; overlapping without holding
+    // them all, overlapping two, or "can't tell" is refused (statementOverlap). No overlap → a new entry, as before. A fill
+    // already in the month that the update does not cover still meets 'dupe' just above.
+    const plan=statementOverlap(ex,stmt.source,stmt.keys,period);
+    if(plan.kind==='refuse')return plan.text;
+    // SB-9d: the updated entry — the new file's total, file name, upload time and keys; its fee rows = its own + the file's
+    // rows not already there (plate · date · amount, as a multiset).
+    const feeK=f=>JSON.stringify([plateKey(f?.plate||''),String(f?.date??''),Math.round((Number(f?.amount)||0)*100)]);
+    const updated=s=>{const rows=[...(s.fees?.rows||[]),...notAlreadyIn(s.fees?.rows,stmt.fees?.rows,feeK)];
+      return{...s,scheduleTotal:stmt.scheduleTotal,filename:stmt.filename,uploadedAt:stmt.uploadedAt,keys:stmt.keys,
+        fees:rows.length?{count:rows.length,total:Math.round(rows.reduce((t,f)=>t+Math.round(f.amount*100),0))/100,rows}:(s.fees??null)};};
     // B4 (4-7): each statement keeps its own total + fee rows; the report's
     // fees = all statements' fee rows together, and its scheduleTotal = the
     // SUM of all statements' totals (null if any statement has none).
-    ex.statements=[...statementsOf(ex),stmt];
+    ex.statements=plan.kind==='update'?statementsOf(ex).map((s,k)=>k===plan.k?updated(s):s):[...statementsOf(ex),stmt];
     const feeRows=ex.statements.flatMap(s=>s.fees?.rows||[]);
     if(feeRows.length)ex.fees={count:feeRows.length,total:Math.round(feeRows.reduce((s,f)=>s+Math.round(f.amount*100),0))/100,rows:feeRows};
     ex.scheduleTotal=ex.statements.every(s=>s.scheduleTotal!=null&&isFinite(Number(s.scheduleTotal)))
@@ -4959,7 +5001,15 @@ function mergeStatement(ex,reportData){
       }else{ex.vehicles.push(nv);}
     });
     // B7 (7-2): fills kept as not counted join the month's list (never dropped).
-    if(reportData.notCounted?.length)ex.notCounted=[...(ex.notCounted||[]),...reportData.notCounted];
+    // SB-9d: on an update, an admin-fee entry that matches one already in the month (date · amount · printed plate, as a
+    // multiset) is not added twice.
+    let nc=reportData.notCounted;
+    if(plan.kind==='update'&&nc?.length){
+      const isFee=x=>!!(x&&x.fee&&!x.fill),k=x=>JSON.stringify([String(x.fee.date??''),Math.round((Number(x.fee.amount)||0)*100),plateKey(x.plateAsRead||'')]);
+      const keep=new Set(notAlreadyIn(ncEntries(ex).filter(isFee),nc.filter(isFee),k));
+      nc=nc.filter(x=>!isFee(x)||keep.has(x));
+    }
+    if(nc?.length)ex.notCounted=[...(ex.notCounted||[]),...nc];
     if(reportData.sources)ex.sources=[...new Set([...(ex.sources||[]),...reportData.sources])];
     ex.filename=(ex.filename||'')+' + '+reportData.filename;
     const fa=ex.vehicles.reduce((s,v)=>s+v.totalAmount,0)/ex.vehicles.length;
