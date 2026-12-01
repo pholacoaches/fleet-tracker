@@ -8566,30 +8566,54 @@ function renderHistory(){
   }).join('');
 }
 
-// Soft-deletes one period (UPDATE deleted_at — never a real DELETE). Gap B
-// phase 1: restorable from Recently deleted on the Reports page.
+// SB-9b (Greg Q2 = A): the duplicate-check ids of a saved month — every fill of the report (driver submissions skipped) and
+// every not-counted fill, each as the key its upload saved (uploadKeyOf) and, when different, the old key form (legacyKey,
+// printed plate), the source in lower case as upload_ids stores it (engen / freight / trojan). Each id once.
+// -> [{source, upload_id}]
+function monthUploadIds(rep){
+  const out=[],seen=new Set();
+  const add=(source,id)=>{const k=source+'|'+id;if(!id||seen.has(k))return;seen.add(k);out.push({source,upload_id:id});};
+  [...(rep?.vehicles||[]).flatMap(v=>v?.transactions||[]),...ncEntries(rep).map(x=>x?.fill).filter(Boolean)].forEach(f=>{
+    if(!f||f.driverSubmission)return;
+    const source=String(f.source||'').toLowerCase();
+    if(!UPLOAD_SOURCES.includes(source))return;
+    add(source,uploadKeyOf(f.source,f));
+    add(source,legacyKey(f.source,{...f,plateRead:f.plateAsRead??f.plateRead}));
+  });
+  return out;
+}
+// Soft-deletes one period (never a real DELETE). Gap B phase 1: restorable
+// from Recently deleted on the Reports page. SB-9b (Greg Q2 = A): through the
+// delete_fuel_month RPC — in one go the live month row is soft-deleted and its
+// fills' duplicate-check ids are released (the database keeps them on the row
+// for Restore), so its statement can be uploaded again.
 async function deleteReport(i){
   if(!guardWrite())return;
   const r=state.reports[i];
   if(!r)return;
   const period=reportPeriod(r);
-  if(!confirm(`Delete the ${monthLabel(period)} report for ${TENANT?.display_name||'your company'}?\n\nIt moves to Recently deleted on the Reports page and can be restored from there.`))return;
+  if(!confirm(`Delete the ${monthLabel(period)} report for ${TENANT?.display_name||'your company'}?\n\nIt moves to Recently deleted on the Reports page and can be restored from there. Its fills can then be uploaded again.`))return;
+  const ids=monthUploadIds(r);
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?period=eq.${encodeURIComponent(period)}&deleted_at=is.null&select=id,period`,{
-      method:'PATCH',
-      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'return=representation'},
-      body:JSON.stringify({deleted_at:new Date().toISOString()})
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/delete_fuel_month`,{
+      method:'POST',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+      body:JSON.stringify({p_period:period,p_ids:ids})
     });
     if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status);}
-    // return=representation: 0 rows back = nothing was soft-deleted (RLS block
-    // or row gone) — do NOT touch local state, the report must stay visible.
-    const rows=await res.json();
-    if(!Array.isArray(rows)||rows.length===0){
-      noteDenied();
-      console.error('[FleetDesk] Report delete matched no rows for period',period);
-      alert('Nothing changed — it may already have been deleted.');
-      return;
+    // {ok:true,id,asked,released} | {ok:false,reason:'denied'|'bad_ids'|'not_found'}. Anything but ok:true = nothing
+    // changed — do NOT touch local state, the report must stay visible.
+    const out=await res.json().catch(()=>null);
+    if(out?.ok!==true){
+      if(out?.reason==='not_found'){
+        console.error('[FleetDesk] Report delete matched no rows for period',period);
+        alert('Nothing changed — it may already have been deleted.');
+        return;
+      }
+      if(out?.reason==='denied')noteDenied();
+      throw new Error('refused: '+(out?.reason||'no answer'));
     }
+    dlog(`[FleetDesk] Report deleted — duplicate-check ids: ${out.asked??ids.length} asked, ${out.released??0} released`); // counts only: no keys, no plates
   }catch(err){
     console.error('[FleetDesk] Report delete failed:',err);
     alert(failMsg('Could not delete the report. Please check your connection and try again.'));
@@ -8682,11 +8706,14 @@ function renderRdList(){
 // Guarded on deleted_at=not.is.null:
 // restoring a row someone already restored fails loudly instead of silently
 // re-stamping. Then the affected view refetches from the DB.
+// SB-9b: a fuel report comes back through restore_fuel_month (restoreFuelMonth,
+// below); readings and jobs keep this PATCH.
 async function restoreDeleted(table,id){
   if(!guardWrite())return;
   if(!RD_TYPES[table])return;
+  if(table==='fuel_reports')return restoreFuelMonth(id);
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}&deleted_at=not.is.null&select=${table==='fuel_reports'?'id,period':'id'}`,{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}&deleted_at=not.is.null&select=id`,{
       method:'PATCH',
       headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'return=representation'},
       body:JSON.stringify({deleted_at:null})
@@ -8707,13 +8734,52 @@ async function restoreDeleted(table,id){
     }
     if(table==='odometer_readings')await fetchSubmissions();
     if(table==='maintenance_jobs')await renderMaintTab();
-    if(table==='fuel_reports'){
-      state.reports=await fetchFuelReportsFromDb();
-      const restored=state.reports.findIndex(r=>reportPeriod(r)===rows[0].period); // B-72: show the month just restored
-      activeReportIndex=restored>=0?restored:state.reports.length-1;
-      currentReport=null;
-      renderDashboard();
+    renderRecentlyDeleted();
+  }catch(err){
+    console.error('[FleetDesk] Restore error:',err);
+    alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+  }
+}
+// SB-9b (Greg Q2 = A): a deleted fuel report comes back through the
+// restore_fuel_month RPC — in one go the fills' ids its delete released go back
+// into the duplicate check and deleted_at is cleared. Refused, nothing restored,
+// when the month already has a live report (once the unique rule counts live
+// rows only) or when any of those fills is now saved in another month.
+async function restoreFuelMonth(id){
+  try{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/restore_fuel_month`,{
+      method:'POST',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+      body:JSON.stringify({p_id:id})
+    });
+    if(!res.ok){
+      markDenied(res.status);
+      console.error('[FleetDesk] Restore failed:','fuel_reports',res.status,await res.text().catch(()=>''));
+      alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+      return;
     }
+    // {ok:true,id,period,ids_back} | {ok:false,reason:'live_exists',period} | {ok:false,reason:'ids_in_use',count} | {ok:false,reason:'denied'|'not_found'}
+    const out=await res.json().catch(()=>null);
+    if(out?.ok!==true){
+      const why=out?.reason;
+      if(why==='live_exists'){alert(`${out.period?monthLabel(out.period):'This month'} already has a report. Delete that one first if you want this copy back. Nothing was restored.`);return;}
+      if(why==='ids_in_use'){alert('Some fills of this copy are now saved in another month. Nothing was restored.');return;}
+      if(why==='not_found'){
+        console.error('[FleetDesk] Restore matched no row:','fuel_reports',id);
+        alert('Restore didn\'t save — it may already have been restored. Refreshing the list.');
+        renderRecentlyDeleted();
+        return;
+      }
+      if(why==='denied')noteDenied();
+      console.error('[FleetDesk] Restore refused:','fuel_reports',why||'no answer');
+      alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+      return;
+    }
+    state.reports=await fetchFuelReportsFromDb();
+    const restored=state.reports.findIndex(r=>reportPeriod(r)===out.period); // B-72: show the month just restored (the period the RPC returns)
+    activeReportIndex=restored>=0?restored:state.reports.length-1;
+    currentReport=null;
+    renderDashboard();
     renderRecentlyDeleted();
   }catch(err){
     console.error('[FleetDesk] Restore error:',err);
