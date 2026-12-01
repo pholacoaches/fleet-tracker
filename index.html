@@ -4894,10 +4894,13 @@ function computeVehicleStats(v,fleetAvg){
 // hold several (e.g. Engen + Freight); each keeps its own file, total and
 // fee rows here — nothing is dropped when a second statement merges in.
 //   {filename, source, month:'MM.YYYY', scheduleTotal|null, fees|null, uploadedAt}
+// SB-9c (Greg Q3 = C): + keys = the duplicate-check keys of EVERY fill of its file — new and already saved, the keys the
+// upload ids use — when the upload passed them (reportData.keys). Statements saved before SB-9c have none (no migration).
 function statementOf(reportData){
   return{filename:reportData.filename||'',source:(reportData.sources||[])[0]||'',month:getPeriod(reportData.scheduleDate),
     scheduleTotal:reportData.scheduleTotal??null,fees:reportData.fees??null,uploadedAt:new Date().toISOString(),
-    ...(reportData.reportDateTyped?{reportDateTyped:reportData.reportDateTyped}:{})}; // SB-3b: a Report Date the owner typed {date, by, at} — only then
+    ...(reportData.reportDateTyped?{reportDateTyped:reportData.reportDateTyped}:{}), // SB-3b: a Report Date the owner typed {date, by, at} — only then
+    ...(Array.isArray(reportData.keys)?{keys:[...reportData.keys]}:{})}; // SB-9c: the file's keys — only when the upload passed them
 }
 // The statements of a month report saved before 4-7: one entry for the whole
 // report. Its month = its Report Date month if it has one, else the month
@@ -4963,7 +4966,8 @@ function mergeStatement(ex,reportData){
     ex.vehicles=ex.vehicles.map(v=>computeVehicleStats(v,fa));
     return ex;
   }else{
-    const report={id:Date.now(),uploadedAt:new Date().toISOString(),...reportData,statements:[stmt]};
+    const{keys,...rest}=reportData; // SB-9c: the file's keys live on its statement only, never on the month report
+    const report={id:Date.now(),uploadedAt:new Date().toISOString(),...rest,statements:[stmt]};
     const fa=report.vehicles.reduce((s,v)=>s+v.totalAmount,0)/report.vehicles.length;
     report.vehicles=report.vehicles.map(v=>computeVehicleStats(v,fa));
     return report;
@@ -6235,6 +6239,7 @@ async function showFreightPreview(file,wb,sheetName){
     const saved=await fetchUploadIdsFromDb('freight');
     const noPlate=read.noPlateRows.map(toFill);
     [...fills,...noPlate].forEach(f=>{f.uploadKey=keyToSave('Freight',f);});
+    const fileKeys=[...new Set([...fills,...noPlate].map(f=>f.uploadKey).filter(Boolean))]; // SB-9c: EVERY fill's key (new and already saved), for the statement
     const reversed=read.reversed.map(r=>({...toFill(r),creditRow:r.creditRow}));
     const isSaved=savedChecker('Freight',saved); // F4: the reversed fills are checked too (spent, below)
     const spent=reversed.find(isSaved);
@@ -6276,7 +6281,7 @@ async function showFreightPreview(file,wb,sheetName){
         // B7 (7-2): "not our vehicle" fills saved as not counted, ids recorded.
         const nc=(sum?.notCounted||[]).map(x=>x.fill?{...x,fill:(({uploadKey,...f})=>f)(x.fill)}:x);
         const saved=await finaliseAndSave({scheduleDate,customer:TENANT?.display_name||'—',accountNo:'—',fleetNo:'—',
-          scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f)),
+          scheduleTotal:pivotTotal,filename:file.name,sources:['Freight'],vehicles:fillsToVehicles(saveFills.map(({uploadKey,...f})=>f)),keys:fileKeys, // SB-9c
           ...(nc.length?{notCounted:nc}:{})},
           // B7 (7-3): a duplicate row shares its twin's id — each id once.
           {freight:[...new Set([...saveFills,...(sum?.notCounted||[]).filter(x=>x.fill).map(x=>x.fill)].map(f=>f.uploadKey).filter(Boolean))]});
@@ -7480,6 +7485,9 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   // stay whole (they are what the statement printed, for its SUBTOTAL check).
   const orphanFills=orphanGroups.flatMap(g=>g.fills),orphanSaved=orphanFills.filter(isSaved);
   const groups=orphanGroups.map(g=>({...g,fills:g.fills.filter(f=>!isSaved(f))})).filter(g=>g.fills.length||g.fees.length);
+  // SB-9c: the duplicate-check key of EVERY fill of this file — new and already saved, rows with no plate heading too;
+  // the key its upload id uses (uploadKeyOf: the plate as printed). Saved on the statement (statementOf), each once.
+  const fileKeys=[...new Set([...allFills,...orphanFills].map(f=>uploadKeyOf('Engen',f)).filter(Boolean))];
 
   // CPK fuel fix B4: nothing is saved without "Check before saving". The
   // statement's own month is its Report Date month (fills from the month
@@ -7538,7 +7546,7 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
         accountNo:headerData?.accountNo||'—',
         fleetNo:headerData?.fleetNo||'—',
         scheduleTotal,fees:allFees,
-        filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills),
+        filename,sources:['Engen'],vehicles:fillsToVehicles(saveFills),keys:fileKeys, // SB-9c: the file's keys, for its statement
         ...(nc.length?{notCounted:nc}:{}),
         ...(typedRD?{reportDateTyped:{...typedRD}}:{}) // SB-3b: who typed it and when ("Use this date" pressed)
       },{engen:[...new Set([...saveFills,...nc.filter(x=>x.fill).map(x=>x.fill)].map(f=>uploadKeyOf('Engen',f)))]}); // B7 (7-3): each id once · U1-6: the key as printed
