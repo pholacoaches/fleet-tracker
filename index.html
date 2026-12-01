@@ -4390,18 +4390,21 @@ async function fetchUploadIdsFromDb(source){
 // "rpc/<name>?order=…"). The login token is read ONCE at the start and used for every page, so a login that changes while
 // it pages makes the read fail instead of mixing two logins' rows. After READ_PAGE_MAX full pages it throws, so a reply that
 // never gets shorter (a broken proxy, a fake that ignores offset) can never loop for ever. Nothing partial is ever returned.
+// v99 (P2-A): a row whose id was already read (another device added a row while it paged) is dropped, so no row comes back
+// twice. A row that leaves a filtered list while it pages can still be skipped — a known limit (it shows at the next read).
 const READ_PAGE_ROWS=1000;
 const READ_PAGE_MAX=100;
 async function fetchAllPages(query,opts){
-  const rows=[],headers={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()};
+  const rows=[],seen=new Set(),headers={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()};
   const init=opts&&opts.method&&opts.method!=='GET'?{method:opts.method,headers:{...headers,'Content-Type':'application/json'},body:opts.body}:{headers};
-  for(let n=0;;n++){
+  for(let n=0,got=0;;n++){
     if(n>=READ_PAGE_MAX)throw new Error('more than '+READ_PAGE_MAX+' pages');
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/${query}&limit=${READ_PAGE_ROWS}&offset=${rows.length}`,init);
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/${query}&limit=${READ_PAGE_ROWS}&offset=${got}`,init);
     if(!res.ok)throw new Error('HTTP '+res.status);
     const page=await res.json();
     if(!Array.isArray(page))throw new Error('not a list');
-    rows.push(...page);
+    got+=page.length; // v99 (P2-A): the next offset counts every row RECEIVED, so a dropped double never makes pages overlap
+    for(const r of page){const id=r?.id;if(id!=null){if(seen.has(id))continue;seen.add(id);}rows.push(r);} // a row whose id was already read is dropped; a row with no id is kept
     if(page.length<READ_PAGE_ROWS)return rows;
   }
 }
@@ -8857,7 +8860,7 @@ async function fetchCpkCosts(){
     // SB-6d: every tyre in pages (order id); a failed page throws → the catch below keeps the old list, as a failed read did
     const[,tyres]=await Promise.all([
       fetchMaintData(),
-      fetchAllPages('tyres?select=plate,cost,date_fitted&order=id')
+      fetchAllPages('tyres?select=id,plate,cost,date_fitted&order=id') // v99 (P2-A): + id, so a doubled tyre is dropped
     ]);
     cpkTyres=tyres;
   }catch(err){console.error('[FleetDesk] fetchCpkCosts failed:',err);}
