@@ -4990,10 +4990,11 @@ function mergeStatement(ex,reportData){
     const plan=statementOverlap(ex,stmt.source,stmt.keys,period);
     if(plan.kind==='refuse')return plan.text;
     // SB-9d: the updated entry — the new file's total, file name, upload time and keys; its fee rows = its own + the file's
-    // rows not already there (plate · date · amount, as a multiset).
+    // rows not already there (plate · date · amount, as a multiset). SB-9 follow-up (Greg 1 Dec, Q1): a Report Date typed for
+    // the UPDATING file replaces the entry's reportDateTyped; with none typed, the entry keeps its own.
     const feeK=f=>JSON.stringify([plateKey(f?.plate||''),String(f?.date??''),Math.round((Number(f?.amount)||0)*100)]);
     const updated=s=>{const rows=[...(s.fees?.rows||[]),...notAlreadyIn(s.fees?.rows,stmt.fees?.rows,feeK)];
-      return{...s,scheduleTotal:stmt.scheduleTotal,filename:stmt.filename,uploadedAt:stmt.uploadedAt,keys:stmt.keys,
+      return{...s,scheduleTotal:stmt.scheduleTotal,filename:stmt.filename,uploadedAt:stmt.uploadedAt,keys:stmt.keys,...(stmt.reportDateTyped?{reportDateTyped:stmt.reportDateTyped}:{}),
         fees:rows.length?{count:rows.length,total:Math.round(rows.reduce((t,f)=>t+Math.round(f.amount*100),0))/100,rows}:(s.fees??null)};};
     // B4 (4-7): each statement keeps its own total + fee rows; the report's
     // fees = all statements' fee rows together, and its scheduleTotal = the
