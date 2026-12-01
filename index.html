@@ -15833,7 +15833,7 @@ function repSyncTicks(){
 
 // ── D-11b: "Made before" (public.reports_made; RLS: read = own company, insert = owner / manager; the server stamps
 // tenant, time and who) ──
-let _repMade=null,_repMadeAll=false,_repMadeFailed=false;
+let _repMade=null,_repMadeAll=false,_repMadeFailed=false,_repMadeMore=false; // v99 (P4): _repMadeMore = the read brought back more than REP_MADE_LIMIT
 // The six fields of one record, from the choices the report was just made with (period = '__all__', the month's
 // 'MM.YYYY' key or the quarter value; period_label = the text shown in the Period picker)
 function repRecordOf(sections,periodVal,vehFilter){
@@ -15865,12 +15865,12 @@ async function repMadeLoad(){
   if(!list)return;
   if(_repMade===null)list.innerHTML='<div class="rep-made-empty">Loading…</div>';
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/reports_made?select=id,created_at,created_by_name,report_type,vehicle,period,period_label,sections,include_detail&order=created_at.desc&limit=${REP_MADE_LIMIT}`,{
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/reports_made?select=id,created_at,created_by_name,report_type,vehicle,period,period_label,sections,include_detail&order=created_at.desc&limit=${REP_MADE_LIMIT+1}`,{
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
     });
     if(!res.ok)throw new Error('HTTP '+res.status);
     const rows=await res.json();
-    _repMade=Array.isArray(rows)?rows:[];_repMadeFailed=false;
+    const all=Array.isArray(rows)?rows:[];_repMadeMore=all.length>REP_MADE_LIMIT;_repMade=all.slice(0,REP_MADE_LIMIT);_repMadeFailed=false; // v99 (P4): one more than shown is asked, so "exactly 200" and "more" differ
   }catch(err){
     console.warn('[FleetDesk] Made before list not loaded:',String(err&&err.message||err));
     _repMadeFailed=true;
@@ -15889,8 +15889,8 @@ function renderRepMade(){
     const veh=r.vehicle==='__all__'?'All vehicles':vehicleLabel(r.vehicle);
     return`<div class="rep-made-row"><span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span><div class="rep-made-t"><div class="rep-made-n">${r.report_type==='custom'?'Custom report':'Full report'} · ${escapeHtml(r.period_label||'')}</div><div class="rep-made-s">${escapeHtml(veh)} · made ${escapeHtml(fmtDayMonYear(r.created_at))} by ${escapeHtml(who)}</div></div><button type="button" class="up-btn up-cancel rep-made-go" onclick="repOpenAgain(${i})">Open again</button></div>`;
   }).join('')+(!_repMadeAll&&rows.length>10?`<button type="button" class="rep-made-more" onclick="repMadeMore()">Show all (${rows.length})</button>`:'')
-    // SB-5b-3 (K10): the read came back full and the whole list is showing — older records exist but are not read
-    +(_repMadeAll&&rows.length>=REP_MADE_LIMIT?`<div class="rep-made-empty">Showing the newest ${REP_MADE_LIMIT} reports.</div>`:'');
+    // SB-5b-3 (K10): older records exist but are not read and the whole list is showing; v99 (P4): only when the read brought back the 201st
+    +(_repMadeAll&&_repMadeMore?`<div class="rep-made-empty">Showing the newest ${REP_MADE_LIMIT} reports.</div>`:'');
 }
 function repMadeMore(){_repMadeAll=true;renderRepMade();}
 // "Open again": the record's choices back in the Set up panel, then the report as Preview (no print box, no record).
