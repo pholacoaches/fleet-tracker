@@ -4025,9 +4025,16 @@ function loadDirtyPeriods(){try{return JSON.parse(localStorage.getItem(nsKey(FUE
 function saveDirtyPeriods(a){try{localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
 function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p));}
 
+// SB-9a: true when a plain POST (no on_conflict) was refused because the row is there already — a 409, or a body with
+// Postgres code 23505 (unique_violation). The same answer under the old unique rule (tenant_id, period: a soft-deleted
+// row counts) and the later one that counts live rows only. text = the reply body, read once by the caller.
+function insertExists(status,text){if(status===409)return true;try{return JSON.parse(text)?.code==='23505';}catch{return false;}}
 // F3 (Greg 4–5 Nov), B-61: a month marked dirty by an older version (nothing marks one now) is sent only when that cannot
-// lose anything: no cloud row → POST, ignore-duplicates. Any row — live, or soft-deleted, which is never brought back —
-// the cloud copy is kept, the mark cleared and ONE banner says so, naming any file this copy holds that the cloud lacks.
+// lose anything: no cloud row → a plain POST (SB-9a: no on_conflict, so it works with both unique rules; a 409 = the month
+// came in since the read → the mark stays, no banner, the next load decides again). Any row — live, or soft-deleted, which
+// is never brought back — the cloud copy is kept, the mark cleared and ONE banner says so, naming any file this copy holds
+// that the cloud lacks. SB-9a: every row of the period is read and more than one is allowed (a deleted copy and a live one
+// can both be there once the rule counts live rows only): the live row wins; no live row → the newest deleted one.
 // A failed read / write (or 0 rows back) → the mark stays, as before, and the next load decides again.
 async function flushDirtyFuelReports(){
   const h={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()},base=`${SUPABASE_URL}/rest/v1/fuel_reports`,kept=[];
@@ -4039,8 +4046,10 @@ async function flushDirtyFuelReports(){
       const res=await fetchAllWithTimeout(`${base}?period=eq.${q}&select=period,report,updated_at,deleted_at`,{headers:h}); // F4: the read has a time limit (a timeout throws, the mark stays)
       if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status);}
       const rows=await res.json();
-      if(!Array.isArray(rows)||rows.length>1)throw new Error('month not readable');
-      const row=rows[0],sk=s=>JSON.stringify([s.source||'',s.filename||'',s.uploadedAt||null]),mine=statementsOf(r),cloud=row&&row.report?statementsOf(row.report):[];
+      if(!Array.isArray(rows))throw new Error('month not readable');
+      const live=rows.filter(x=>x&&!x.deleted_at);
+      if(live.length>1)throw new Error('month not readable'); // two LIVE rows of one period: never under either unique rule
+      const row=live[0]||rows.filter(x=>x&&x.deleted_at).sort((a,b)=>new Date(b.deleted_at)-new Date(a.deleted_at))[0],sk=s=>JSON.stringify([s.source||'',s.filename||'',s.uploadedAt||null]),mine=statementsOf(r),cloud=row&&row.report?statementsOf(row.report):[];
       if(row){
         const only=mine.filter(m=>row.deleted_at||!cloud.some(s=>sk(m)===sk(s))).map(m=>m.filename).filter(Boolean);
         kept.push(`This device had an older unsent copy of ${monthLabel(p)}; the cloud's newer copy was kept.${!only.length&&!row.deleted_at?'':` Re-upload ${only.join(', ')||r.filename||'the statement'} if it is missing.`}`);
@@ -4048,13 +4057,17 @@ async function flushDirtyFuelReports(){
         continue;
       }
       // select=period keeps the echoed row small (the report JSON is large)
-      const w=await fetch(`${base}?on_conflict=tenant_id,period&select=period,updated_at`,{
+      const w=await fetch(`${base}?select=period,updated_at`,{
         method:'POST',
-        headers:{...h,'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates,return=representation'},
+        headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},
         body:JSON.stringify({period:p,report:r})
       });
-      if(!w.ok){markDenied(w.status);throw new Error('HTTP '+w.status+' — '+await w.text().catch(()=>''));}
-      // return=representation: 0 rows back = someone else was first — never a success (204 lies). The mark stays.
+      if(!w.ok){
+        let t='';try{t=await w.text();}catch{}
+        if(insertExists(w.status,t))throw new Error('month exists after all'); // SB-9a: someone else was first — the mark stays, no banner; the next load decides again
+        markDenied(w.status);throw new Error('HTTP '+w.status+' — '+t);
+      }
+      // return=representation: 0 rows back = nothing was written — never a success (204 lies). The mark stays.
       const back=await w.json().catch(()=>null);
       if(!Array.isArray(back)||back.length!==1){const wd=writeDenied;noteDenied();writeDenied=wd;throw new Error('no row returned');} // F4: the role re-check, without "no permission" on later messages
       noteFuelStamp(back[0].period,back[0].updated_at); // B7 (7-4c)
@@ -4067,8 +4080,9 @@ async function flushDirtyFuelReports(){
 // in the DB — live OR soft-deleted — counts as existing and is never
 // re-uploaded (so a support restore can't be clobbered and a deleted period
 // doesn't resurrect itself). Safe to run twice: the existence check plus
-// ignore-duplicates make a re-run a no-op, and the flag is only set once
-// every upload has succeeded.
+// a skip on 409 make a re-run a no-op (SB-9a: a plain POST — no on_conflict,
+// so it works with both unique rules; 409 = the month exists → skipped, not
+// an error), and the flag is only set once every upload has succeeded.
 async function migrateLocalFuelReportsOnce(){
   if(localStorage.getItem(nsKey(FUEL_MIGRATED_KEY)))return;
   const localState=rawLocalReportsState();
@@ -4087,12 +4101,12 @@ async function migrateLocalFuelReportsOnce(){
     if(!res.ok)throw new Error('HTTP '+res.status);
     const existing=new Set((await res.json()).map(r=>r.period));
     for(const r of local.filter(r=>!existing.has(reportPeriod(r)))){
-      const ins=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?on_conflict=tenant_id,period`,{
+      const ins=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports`,{
         method:'POST',
-        headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates,return=minimal'},
+        headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'return=minimal'},
         body:JSON.stringify({period:reportPeriod(r),report:r})
       });
-      if(!ins.ok)throw new Error('HTTP '+ins.status);
+      if(!ins.ok){let t='';try{t=await ins.text();}catch{}if(insertExists(ins.status,t))continue;throw new Error('HTTP '+ins.status);} // SB-9a: 409 = the month exists → skipped
     }
     dlog('[FleetDesk] Local fuel reports migrated to the database');
   }
@@ -4957,9 +4971,12 @@ function mergeStatement(ex,reportData){
 }
 // F3 (B-01, Greg 4–5 Nov): THE one save for a NEW statement — never on this device only.
 //   1. a month with an unsent local copy (an older version's dirty mark) is refused ('dirty');
-//   2. the month is read fresh, live or soft-deleted (one row at most — tenant_id+period is unique);
-//   3. no row → POST, ignore-duplicates: 0 rows back = it exists after all → back to 2;
-//      a soft-deleted row → refused ('deleted'), never PATCHed, never brought back;
+//   2. the month's LIVE row is read fresh (SB-9a: deleted_at=is.null — one row at most);
+//   3. no live row → a plain POST (SB-9a: no on_conflict, no ignore-duplicates — so it works with the old unique rule,
+//      tenant_id+period where a soft-deleted row counts, and with the later rule that counts live rows only).
+//      A 409 / 23505 = the month exists after all → read again: a live row now → merged + PATCHed as below (that
+//      counts as a round); still no live row → a soft-deleted copy holds the period (old rule) → refused ('deleted'),
+//      never PATCHed, never brought back;
 //      a live row → mergeStatement into the fresh copy → PATCH guarded by updated_at + deleted_at=is.null;
 //   4. 0 rows back = someone saved the month first → read + merge again (3 rounds at most); still stale → refused;
 //   5. success: this tab's copy = what was saved, its stamp noted, the cache saved; THEN the upload ids (B-06).
@@ -4973,19 +4990,21 @@ async function saveStatement(reportData,uploadIds){
   if(!navigator.onLine)return{ok:false,why:'offline'};
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`},base=`${SUPABASE_URL}/rest/v1/fuel_reports`,p=encodeURIComponent(period);
   try{
+    let clash=false; // SB-9a: the last POST was refused because the month exists (409 / 23505)
     for(let round=0;round<3;round++){
-      const res=await fetchAllWithTimeout(`${base}?period=eq.${p}&select=period,report,updated_at,deleted_at`,{headers:h}); // F4: the read has a time limit (a timeout → the catch below → 'offline'); the writes stay plain fetch — one cut off by a timer may still have landed
+      const res=await fetchAllWithTimeout(`${base}?period=eq.${p}&deleted_at=is.null&select=period,report,updated_at`,{headers:h}); // F4: the read has a time limit (a timeout → the catch below → 'offline'); the writes stay plain fetch — one cut off by a timer may still have landed
       if(!res.ok){markDenied(res.status);return{ok:false,why:'read'};}
       const rows=await res.json().catch(()=>null);
       if(!Array.isArray(rows)||rows.length>1)return{ok:false,why:'read'};
       let rep,w;
       if(!rows.length){
+        if(clash)return{ok:false,why:'deleted'}; // SB-9a: the POST lost to a row that is not live — a soft-deleted copy (old unique rule)
         rep=mergeStatement(null,structuredClone(reportData));
-        w=await fetch(`${base}?on_conflict=tenant_id,period&select=period,updated_at`,{method:'POST',
-          headers:{...h,'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates,return=representation'},body:JSON.stringify({period,report:rep})});
+        w=await fetch(`${base}?select=period,updated_at`,{method:'POST',
+          headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({period,report:rep})});
+        if(!w.ok){let t='';try{t=await w.text();}catch{}if(insertExists(w.status,t)){clash=true;continue;}} // SB-9a: the month exists after all → read again
       }else{
-        const row=rows[0];
-        if(row.deleted_at)return{ok:false,why:'deleted'};
+        const row=rows[0];clash=false;
         if(!row.report||!row.updated_at)return{ok:false,why:'read'};
         row.report.vehicles=Array.isArray(row.report.vehicles)?row.report.vehicles:[];
         rep=mergeStatement(row.report,structuredClone(reportData));
