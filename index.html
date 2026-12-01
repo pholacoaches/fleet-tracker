@@ -12035,11 +12035,7 @@ function vehListKnownEmpty(){return fleetListRead&&fleetVehicles.length===0;}
 // a list that really loaded).
 async function fetchFleetPlates(){
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicles?select=plate,active,fleet_no`,{
-      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
-    });
-    if(!res.ok){console.error('[FleetDesk] fetchFleetPlates failed:',res.status);return false;}
-    const rows=await res.json();
+    const rows=await fetchAllPages('vehicles?select=id,plate,active,fleet_no&order=id'); // v99 (P1): in pages; a failed page throws → the catch, the old lists stay
     const raw={},active=new Set();
     rows.forEach(r=>{
       const n=normalisePlate(r.plate);
