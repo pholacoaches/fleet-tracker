@@ -10440,7 +10440,7 @@ function reviewFixButtons(i){
 // The one cache every screen reads: Pending review, the CPK lists, the Not
 // counted panel, the fuel-row tags. "name not available" ONLY when the read
 // failed; an id the company no longer has = "a removed user".
-let _profileNames={},_profileNamesState='',_profileNamesOk=false;
+let _profileNames={},_profileNamesState='',_profileNamesOk=false;const NAMES_RETRY_MS=30000; // v99 (P3): a failed names read is tried again after 30 s (by the next draw)
 async function fetchProfileNames(){
   if(_profileNamesState)return;
   _profileNamesState='loading';
@@ -10449,6 +10449,7 @@ async function fetchProfileNames(){
     if(res.ok){const p=await res.json().catch(()=>null);if(Array.isArray(p)){p.forEach(x=>{if(x?.id)_profileNames[x.id]=typeof x.full_name==='string'&&x.full_name?x.full_name:'Unnamed user';});_profileNamesOk=true;}}
     else console.warn('[FleetDesk] names not read:',res.status);
   }catch(err){console.warn('[FleetDesk] names not read:',err);}
+  if(!_profileNamesOk)setTimeout(()=>{if(!_profileNamesOk)_profileNamesState='';},NAMES_RETRY_MS); // v99 (P3): a failed read is tried again by the next draw after NAMES_RETRY_MS, never sooner (no request loop offline)
   _profileNamesState='done';
 }
 function profileName(id){return id?(_profileNames[id]||(_profileNamesOk?'a removed user':'name not available')):'unknown';}
