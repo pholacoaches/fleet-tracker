@@ -4953,6 +4953,16 @@ function statementOverlap(ex,source,keys,period){
   if(hits.length===1&&hits[0].all)return{kind:'update',k:hits[0].k,s:hits[0].s};
   return refuse(hits.length===1?hits[0].s:null);
 }
+// SB-9e: what Save would do with this file's statement, told on the Check page before Save — from this tab's copy of the
+// month (state.reports, as mergeConflict); the save decides again on the fresh cloud copy (mergeStatement).
+// -> {note:'' | the "Updates the … statement" line, refuse:'' | statementOverlap's refusal (Save stays off)}
+function statementPlan(scheduleDate,source,keys){
+  const period=getPeriod(scheduleDate);
+  const plan=statementOverlap((state.reports||[]).find(r=>getPeriod(r.scheduleDate)===period),source,keys,period);
+  if(plan.kind==='refuse')return{note:'',refuse:plan.text};
+  if(plan.kind==='update')return{note:`Updates the ${plan.s.filename?plan.s.filename+' ':''}statement already saved for ${monthLabel(period)} — its total and admin fees are replaced, not added.`,refuse:''};
+  return{note:'',refuse:''};
+}
 // SB-9d: the items of `add` not already in `have`, matched by key(x) — each item of `have` matches once (a multiset).
 function notAlreadyIn(have,add,key){
   const left=new Map();(have||[]).forEach(x=>{const k=key(x);left.set(k,(left.get(k)||0)+1);});
@@ -6306,14 +6316,15 @@ async function showFreightPreview(file,wb,sheetName){
     const alreadySaved=fills.length+read.noPlateRows.length-newFills.length-choices.length;
     const pivotTotal=read.totals.state==='ok'?Math.round(read.totals.pivotTotal*100)/100:null;
     const plateMatch=await loadPlateMatch(); // B6: plates checked against the vehicle list
+    const mc=mergeConflict(scheduleDate),sp=mc?{note:'',refuse:''}:statementPlan(scheduleDate,'Freight',fileKeys); // SB-9e: what Save would do, told before Save
     const preview=buildUploadPreview({
-      source:'Freight',filename:file.name,ownMonth:scheduleDate.slice(3),prevMonthOk:true,plateMatch,
+      source:'Freight',filename:file.name,ownMonth:scheduleDate.slice(3),prevMonthOk:true,plateMatch,updateNote:sp.note,
       fills:newFills,alreadySaved,plateChoices:choices,
       // B7 (7-3): money tie-out — statement = the file's grand total (none: no line).
       statementTotal:pivotTotal,alreadySavedAmount:[...fills,...noPlate].filter(isSaved).reduce((s,f)=>s+(Number(f.amount)||0),0),
       totals:pivotTotal!=null?{state:'ok',text:`Totals match — Final Price adds up to the file's grand total ${fmtRand(pivotTotal)}`}
         :{state:'none',text:'No grand total in this file to check against'},
-      saveOffNote:mergeConflict(scheduleDate),
+      saveOffNote:mc||sp.refuse, // SB-9e: + the refusal
       notCounted:[...(read.otherSheets?[`${read.otherSheets} other compan${read.otherSheets===1?'y':'ies'}' sheet${read.otherSheets===1?'':'s'} in the file — not read (only "${read.sheet}")`]:[]),...read.notes, // F3 (B-02): + the reversed fills
         ...(read.totalRows?[read.totalRows===1?'1 total row — not a fill':`${read.totalRows} total rows — not fills`]:[])] // SB-8b (Greg 30 Nov): the skipped "Grand Total" rows, one line
     });
@@ -6362,6 +6373,7 @@ async function showFreightPreview(file,wb,sheetName){
 //   plateChoices [{reason, fill, ref}] — no plate read: pick a vehicle or skip it
 //   notCounted   [text] e.g. payments skipped, a reversed fill
 //   saveOffNote  '' or why Save stays off for this kind of file
+//   updateNote   SB-9e: '' or the line saying this file updates a statement already saved (statementPlan) — the first note
 //   chain        Trojan only: checkTrojanChain() — its lines are notes, each
 //                gap is a choice, a refusal blocks saving
 //   plateMatch   B6 (6-6), optional: {loaded, vehicles, aliases, historyOf(plate),
@@ -6456,11 +6468,11 @@ function dupRowKey(f){
 function buildUploadPreview(input){
   const{source,how='',filename='',ownMonth='',prevMonthOk=false,periodCheck=true,fills=[],alreadySaved=0,
     totals={state:'none',text:''},mismatches=[],plateCheck=null,plateChoices=[],notCounted=[],saveOffNote='',sheetChoice=null,chain=null,plateMatch=null,
-    statementTotal=null,feeTotal=0,alreadySavedAmount=0,dateAsk=null}=input;
+    statementTotal=null,feeTotal=0,alreadySavedAmount=0,dateAsk=null,updateNote=''}=input;
   const monthOf=f=>String(f.date||'').slice(3);
   let prevMonth='';
   if(ownMonth){const[m,y]=ownMonth.split('.').map(Number);prevMonth=m===1?`12.${y-1}`:`${String(m-1).padStart(2,'0')}.${y}`;}
-  const items=[],blocks=[],info=[],nc=[...notCounted];
+  const items=[],blocks=[],info=updateNote?[updateNote]:[],nc=[...notCounted]; // SB-9e: the update line first
   let n=0;const id=()=>'i'+(++n);
   // A file with several companies' sheets: the user picks the sheet first
   // (the screen is then built again from that sheet).
@@ -7554,8 +7566,10 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
   const askDate=!reportDate&&(newFills.length>0||groups.some(g=>g.fills.length>0));
   const latest=askDate?typedReportDateLatest([...allFills,...orphanFills]):'';
   let typedRD=null;
-  const build=(rd,ask)=>buildUploadPreview({
-    source:'Engen',how,filename,ownMonth:rd.slice(3),prevMonthOk:true,plateMatch,
+  // SB-9e: what Save would do with this statement in the month the page shows (statementPlan) — told before Save
+  const plan=rd=>{const mc=rd?mergeConflict(rd):'';return{mc,...(rd&&!mc?statementPlan(rd,'Engen',fileKeys):{note:'',refuse:''})};};
+  const build=(rd,ask)=>{const sp=plan(rd);return buildUploadPreview({
+    source:'Engen',how,filename,ownMonth:rd.slice(3),prevMonthOk:true,plateMatch,updateNote:sp.note,
     fills:newFills,alreadySaved:fills.length-newFills.length+orphanSaved.length,
     // B7 (7-3): money tie-out — statement = Schedule Total (fills + admin fees).
     statementTotal:scheduleTotal,feeTotal:fees.total,alreadySavedAmount:[...allFills,...orphanFills].filter(f=>isSaved(f)).reduce((s,f)=>s+(money(f.amount)||0),0),
@@ -7563,9 +7577,9 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
       :{state:'fail',text:totalsMatch==='NO'?"Totals don't match — fills + fees are not the Schedule Total":'No Schedule Total found on the statement'},
     plateCheck:{sums:plateSums,groups},
     notCounted:fees.count?[`${fees.count} admin fee${fees.count===1?'':'s'} (${fmtRand(fees.total)}) — on the statement, not fills`]:[],
-    saveOffNote:rd?mergeConflict(rd):ask&&!ask.noDates?'':"The statement's Report Date could not be read. Nothing can be saved — please upload the file again.",
+    saveOffNote:rd?sp.mc||sp.refuse:ask&&!ask.noDates?'':"The statement's Report Date could not be read. Nothing can be saved — please upload the file again.", // SB-9e: + the refusal
     ...(ask?{dateAsk:ask}:{})
-  });
+  });};
   const preview=build(reportDate,askDate?{latest,noDates:!latest,typed:''}:null);
   hideLoading();
   showUploadPreview(preview,{
