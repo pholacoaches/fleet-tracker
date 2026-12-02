@@ -141,14 +141,8 @@ body:not(.up-open) .sm-foot.active { background:rgba(141,184,240,0.2); color:#ff
 .tb-icon:hover { border-color:var(--accent); color:var(--accent); }
 .tb-icon .icon { width:18px; height:18px; }
 .tb-badge { position:absolute; top:-6px; right:-6px; background:var(--red); color:#fff; border-radius:9px; min-width:18px; height:18px; padding:0 5px; font-size:10px; font-weight:700; display:none; align-items:center; justify-content:center; }
-.tb-avatar-wrap { position:relative; }
 .tb-avatar { width:40px; height:40px; border-radius:20px; border:none; background:var(--accent-light); color:var(--accent); font-family:var(--font); font-size:14px; font-weight:800; cursor:pointer; }
 .tb-avatar:hover { background:#DCE8F8; }
-.tb-avatar-menu { display:none; position:absolute; right:0; top:48px; min-width:220px; background:#fff; border:1px solid var(--border); border-radius:var(--radius-sm); box-shadow:var(--shadow-lg); padding:6px; z-index:200; }
-.tb-avatar-menu.open { display:block; }
-.tb-am-who { padding:8px 10px 10px; border-bottom:1px solid var(--border); margin-bottom:4px; }
-.tb-am-name { font-size:13px; font-weight:700; color:var(--text); overflow-wrap:anywhere; }
-.tb-am-email { font-size:11px; color:var(--text3); overflow-wrap:anywhere; }
 .tb-am-item { display:flex; align-items:center; gap:8px; width:100%; padding:9px 10px; border:none; background:none; border-radius:8px; font-family:var(--font); font-size:13px; font-weight:600; color:var(--text); cursor:pointer; text-align:left; }
 .tb-am-item:hover { background:var(--surface2); }
 .tb-am-item .icon { width:15px; height:15px; color:var(--text2); }
@@ -623,16 +617,23 @@ body:not(.up-open) .sm-foot.active { background:rgba(141,184,240,0.2); color:#ff
    (fc-title, smaller), field labels 12 px, and no empty message lines holding space (the ~60 px gap above "Sessions") */
 #accountModal .account-panel-title { color:var(--text); font-size:18px; font-weight:800; }
 #accountModal .login-label { font-size:12px; }
-#accountModal .fc-title { font-size:15px; margin:22px 0 6px; }
-#accountModal .us-head .fc-title { margin:0; }
 #accountModal .login-ok:empty, #accountModal .login-err:empty { min-height:0; margin-top:0; }
-.account-email {
-  font-size:12px; color:var(--text2); background:var(--surface2); border:1px solid var(--border);
-  border-radius:var(--radius-sm); padding:9px 12px; margin-bottom:18px; word-break:break-all;
-}
-.account-email strong { color:var(--text); }
-.account-email-sub { font-size:11px; color:var(--text3); margin-top:3px; }
-.account-email-sub:empty { display:none; }
+/* Tidy-up A2 (2 Dec 2026): the Account box — the name · a grey role word, the email under it, then two rows (Password ·
+   Change, Log out everywhere · Log out); Change opens the three fields in place with Cancel (a link) + Save new password */
+#accountModal .acc-who { margin-bottom:8px; overflow-wrap:anywhere; }
+#accountModal .acc-name { font-size:15px; font-weight:800; color:var(--text); }
+#accountModal .acc-role { font-size:15px; font-weight:600; color:var(--text3); }
+#accountModal .acc-email { font-size:13px; font-weight:600; color:var(--text2); margin-top:2px; }
+#accountModal .acc-email:empty { display:none; }
+#accountModal .acc-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 0; }
+#accountModal .acc-row-l { font-size:14px; font-weight:700; color:var(--text); min-width:0; }
+#accountModal .acc-pw { padding:6px 0 10px; }
+#accountModal .acc-pw-btns { display:flex; align-items:center; justify-content:flex-end; gap:18px; }
+#accountModal .acc-pw-btns .login-btn { width:auto; padding:9px 18px; }
+.btn-red { background:var(--red); color:#fff; } /* Tidy-up A2: the solid red one-off button (Log out everywhere; A3: Clear data) */
+.btn-red:hover { opacity:0.9; }
+.set-link { background:none; border:none; padding:0; font-family:var(--font); font-size:13px; font-weight:700; color:var(--accent); cursor:pointer; } /* Tidy-up A2: a quiet blue text link (Cancel; A3: Download, the invite Cancel) */
+.set-link:hover { text-decoration:underline; color:var(--accent2); }
 /* CPK fuel fix B4: "Check before saving" upload preview. D-7a: a PAGE in the
    app frame (board Check2) — its own photo band, 5 boxes, then today's two
    columns in one white panel with the footer stuck to the bottom of the
@@ -1894,6 +1895,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
   .cpk-why, .band-back, .cpk-open-b, .drv-name { padding-top:16px; padding-bottom:16px; margin-top:-16px; margin-bottom:-16px; }
   .rep-made-more { padding-top:16px; padding-bottom:16px; margin-top:-6px; margin-bottom:-16px; } /* its 10 px top margin kept: −16 + 10 */
   .login-forgot { padding-top:16px; padding-bottom:16px; margin-top:-2px; margin-bottom:-16px; } /* its 14 px top margin kept: −16 + 14 */
+  .set-link { padding-top:16px; padding-bottom:16px; margin-top:-16px; margin-bottom:-16px; } /* Tidy-up A2: the quiet links get the same 44 px tap area */
 }
 </style>
 <!-- Self-hosted SheetJS 0.20.3 (CVE-2023-30533 + CVE-2024-22363 patched) from cdn.sheetjs.com — npm/jsdelivr stop at vulnerable 0.18.5 -->
@@ -2070,14 +2072,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <button type="button" class="tb-upload" data-role="write" onclick="upPickFile()"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>Upload statement</button>
       <!-- The one bell (pilot fix 2a's second hero bell is gone with the hero) -->
       <button type="button" class="tb-icon" id="notifBtn" onclick="toggleNotifPanel()" aria-label="Driver submissions"><svg class="icon" aria-hidden="true"><use href="#icon-bell"/></svg><span id="notifBadge" class="tb-badge">0</span></button>
-      <div class="tb-avatar-wrap">
-        <button type="button" class="tb-avatar" id="avatarBtn" onclick="toggleAvatarMenu()" aria-label="Account menu" aria-haspopup="true">?</button>
-        <div class="tb-avatar-menu" id="avatarMenu">
-          <div class="tb-am-who"><div class="tb-am-name" id="amName">—</div><div class="tb-am-email" id="amEmail"></div></div>
-          <button type="button" class="tb-am-item" onclick="toggleAvatarMenu();openAccountPanel()"><svg class="icon" aria-hidden="true"><use href="#icon-user"/></svg>Account</button>
-          <button type="button" class="tb-am-item" onclick="toggleAvatarMenu();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
-        </div>
-      </div>
+      <!-- Tidy-up A2 (2 Dec 2026): the initials open the Account box directly (the drop-down menu is gone) -->
+      <button type="button" class="tb-avatar" id="avatarBtn" onclick="openAccountPanel()" aria-label="Account" aria-haspopup="dialog">?</button>
     </header>
     <div class="band" id="band">
       <div class="band-bg" id="bandBg"></div>
@@ -2676,7 +2672,7 @@ function applyRoleUI(){
   // Manager activity (Owner only) waits for the role too — this is its
   // "dashboard load" fetch. Non-owners: fetchManagerActivity just hides it.
   if(currentDashTab==='overview')fetchManagerActivity().then(renderNaMgrRow); // D-4a: the card's row in Needs attention
-  if(document.getElementById('accountModal')?.style.display==='flex'){renderAccountIdentity();loadCompanyUsers();}
+  if(document.getElementById('accountModal')?.style.display==='flex')renderAccountIdentity(); // Tidy-up A2: the box no longer holds the users list
   emptyStateDraw(); // SB-2c: the empty state's two steps are worded for the role
 }
 
@@ -3215,21 +3211,32 @@ function openAccountPanel(){
   document.getElementById('accountErr').textContent='';
   const btn=document.getElementById('accountSaveBtn');
   btn.disabled=false;btn.textContent='Save new password';
+  accountPwShow(false); // Tidy-up A2: the box always opens with the password fields hidden
   document.getElementById('accountModal').style.display='flex';
-  loadCompanyUsers(); // Owner only inside; no fetch for anyone else
+}
+// Tidy-up A2: "Change" shows today's three password fields in place (the Change button steps aside); Cancel clears the
+// fields and both message lines and hides them again. saveAccountPassword itself is unchanged.
+function accountPwShow(on){
+  document.getElementById('accountPwForm')?.classList.toggle('hidden',!on);
+  document.getElementById('accountPwBtn')?.classList.toggle('hidden',on);
+}
+function accountPwOpen(){accountPwShow(true);document.getElementById('accountPw0')?.focus();}
+function accountPwCancel(){
+  ['accountPw0','accountPw1','accountPw2'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  hidePasswords(document.getElementById('accountPwForm'));
+  document.getElementById('accountOk').textContent='';
+  document.getElementById('accountErr').textContent='';
+  accountPwShow(false);
 }
 
-// Name (fallback: email) + role pill. The pill stays hidden until the
-// profile fetch has settled, so it never flashes a wrong role.
+// Name (fallback: email) · the grey role word (Tidy-up A2: plain text, was a pill), the email under a name. The role
+// word stays empty until the profile fetch has settled, so it never flashes a wrong role.
 function renderAccountIdentity(){
   const email=getAuthEmail();
   document.getElementById('accountName').textContent=PROFILE.full_name||email||'Unknown';
   // Email always visible under a name, so the password form's account is clear
   document.getElementById('accountEmail').textContent=PROFILE.full_name?email:'';
-  const pill=document.getElementById('accountRole');
-  pill.textContent=PROFILE.role.charAt(0).toUpperCase()+PROFILE.role.slice(1);
-  pill.style.display=PROFILE.loaded?'inline-block':'none';
-  document.getElementById('accountChangeLogWrap').style.display=PROFILE.role==='owner'?'block':'none';
+  document.getElementById('accountRole').textContent=PROFILE.loaded?' · '+PROFILE.role.charAt(0).toUpperCase()+PROFILE.role.slice(1):'';
 }
 
 function closeAccountPanel(){
@@ -3951,23 +3958,21 @@ function setBandPeriod(k){
   else if(currentDashTab==='maint'&&(k==='month'||k==='all')&&maintScope!==k)setMaintScope(k); // D-10a: Maintenance's own scope
   renderBand();
 }
-// Avatar initials + the menu's who-line (role/name arrive with loadMyProfile)
+// Avatar initials (role/name arrive with loadMyProfile). Tidy-up A2: the drop-down's who-line is gone with the menu.
 function renderFrameIdentity(){
   const name=PROFILE.full_name||'',email=getAuthEmail()||'';
   const ini=name?name.split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join(''):(email?email[0].toUpperCase():'?');
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
-  set('avatarBtn',ini);set('amName',name||email||'Unknown');set('amEmail',name?email:'');
+  set('avatarBtn',ini);
 }
 function openDrawer(){document.getElementById('frame')?.classList.add('drawer-open');document.body.classList.add('drawer-lock');document.querySelector('.tb-menu')?.setAttribute('aria-expanded','true');}
 function closeDrawer(){document.getElementById('frame')?.classList.remove('drawer-open');document.body.classList.remove('drawer-lock');document.querySelector('.tb-menu')?.setAttribute('aria-expanded','false');}
 window.matchMedia?.('(min-width:901px)').addEventListener?.('change',e=>{if(e.matches)closeDrawer();}); // D-13d: widened past 900 the menu is the side menu again — an open drawer closes (and the page scroll lock lifts)
-function toggleAvatarMenu(){document.getElementById('avatarMenu')?.classList.toggle('open');}
 function toggleBandMenu(){const m=document.getElementById('bandMoreMenu');if(!m)return;m.classList.toggle('open');m.classList.remove('flip');if(m.classList.contains('open')&&m.getBoundingClientRect().right>document.documentElement.clientWidth)m.classList.add('flip');document.querySelector('.band-more')?.setAttribute('aria-expanded',String(m.classList.contains('open')));} // D-13a: on a narrow band the ⋯ can sit far right — the menu then opens to its left (.flip)
 document.addEventListener('click',e=>{
-  if(!e.target.closest('.tb-avatar-wrap'))document.getElementById('avatarMenu')?.classList.remove('open');
   if(!e.target.closest('.band-more-wrap')){document.getElementById('bandMoreMenu')?.classList.remove('open');document.querySelector('.band-more')?.setAttribute('aria-expanded','false');}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();document.getElementById('avatarMenu')?.classList.remove('open');document.getElementById('bandMoreMenu')?.classList.remove('open');document.querySelector('.band-more')?.setAttribute('aria-expanded','false');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDrawer();document.getElementById('bandMoreMenu')?.classList.remove('open');document.querySelector('.band-more')?.setAttribute('aria-expanded','false');}});
 // Top-bar search (decision 5: plates + fleet numbers now, driver names in D-9):
 // typed on any page it opens Vehicles → Vehicle Blocks filtered; the Disc &
 // Compliance list's own box follows it.
@@ -16514,15 +16519,18 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
 initApp();
 </script>
 
-<!-- ACCOUNT PANEL -->
+<!-- ACCOUNT BOX — Tidy-up A2 (2 Dec 2026): opened by the initials (top right), the same box for owner, manager and
+     viewer: who you are · Password (Change opens today's three fields in place) · Log out everywhere. The company's
+     things (users, backups, Clear data, change log, plate aliases, vehicle list) go to the owner's Settings page (A3). -->
 <div class="account-overlay" id="accountModal" onclick="if(event.target===this)closeAccountPanel()">
   <div class="account-panel">
     <div class="account-panel-header">
       <span class="account-panel-title"><svg class="icon icon-lead" aria-hidden="true"><use href="#icon-user"/></svg>Account</span>
       <button type="button" class="account-close" onclick="closeAccountPanel()" aria-label="Close">✕</button>
     </div>
-    <label class="login-label">Signed in as</label>
-    <div class="account-email"><strong id="accountName">—</strong><span class="role-pill" id="accountRole" style="display:none;"></span><div class="account-email-sub" id="accountEmail"></div></div>
+    <div class="acc-who"><span class="acc-name" id="accountName">—</span><span class="acc-role" id="accountRole"></span><div class="acc-email" id="accountEmail"></div></div>
+    <div class="acc-row"><span class="acc-row-l">Password</span><button type="button" class="btn btn-primary" id="accountPwBtn" onclick="accountPwOpen()">Change</button></div>
+    <div class="acc-pw hidden" id="accountPwForm">
     <label class="login-label" for="accountPw0">Current password</label>
     <div class="login-pw-wrap"><!-- SB-5a-1 (N5): the login box's eye -->
       <input class="login-input" type="password" id="accountPw0" placeholder="••••••••" autocomplete="current-password">
@@ -16539,43 +16547,11 @@ initApp();
       <input class="login-input" type="password" id="accountPw2" placeholder="••••••••" autocomplete="new-password" onkeydown="if(event.key==='Enter')saveAccountPassword()">
       <button type="button" class="login-pw-toggle" onclick="togglePasswordVisibility(this)" aria-label="Show or hide password" tabindex="-1"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
     </div>
-    <button class="login-btn" id="accountSaveBtn" onclick="saveAccountPassword()">Save new password</button>
+    <div class="acc-pw-btns"><button type="button" class="set-link" onclick="accountPwCancel()">Cancel</button><button class="login-btn" id="accountSaveBtn" onclick="saveAccountPassword()">Save new password</button></div>
     <div class="login-ok" id="accountOk"></div>
     <div class="login-err" id="accountErr"></div>
-    <div class="fc-title">Sessions</div>
-    <div class="login-hint" style="margin-bottom:8px;">Signs you out of Fleetrix on every device and browser, including this one.</div>
-    <button type="button" class="btn btn-danger" style="width:100%;" onclick="logoutEverywhere()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out everywhere</button>
-    <!-- D-1: Clear Data lives here now (was on the hero). Owner only; the typed
-         DELETE confirm, the backup and the soft delete are clearAllData's own. -->
-    <div data-role="owner">
-      <div class="fc-title">Data</div>
-      <div class="login-hint" style="margin-bottom:8px;">Backs up every fuel statement (your computer + the cloud), then clears them for your company on every device. Asks you to type DELETE first.</div>
-      <button type="button" class="btn btn-danger" style="width:100%;" onclick="closeAccountPanel();clearAllData()"><svg class="icon" aria-hidden="true"><use href="#icon-trash"/></svg>Clear data</button>
     </div>
-    <!-- Gap A 4b: Owner only (data-role — applyRoleUI shows/hides it; the
-         RPC itself is owner-only in the database) -->
-    <div id="accountUsersWrap" data-role="owner">
-      <div class="us-head">
-        <div class="fc-title">Users</div>
-        <div class="us-actions" id="usersHeadActions"><button type="button" class="btn btn-outline" onclick="openInviteForm()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Invite user</button></div>
-      </div>
-      <div class="login-hint" id="usersSub" style="margin:4px 0 4px;"></div>
-      <div class="us-invite" id="usersInvite" style="display:none;"></div>
-      <div class="login-err" id="usersActErr" role="alert"></div>
-      <div class="us-list" id="usersList"></div>
-    </div>
-    <!-- Gap A: Owner only (role is a UI hint; audit_log RLS is the real gate) -->
-    <div id="accountChangeLogWrap" style="display:none;">
-      <div class="fc-title">Company</div>
-      <div class="login-hint" style="margin-bottom:8px;">Every add, edit, delete and restore in your company, and who made it.</div>
-      <button type="button" class="btn btn-outline" style="width:100%;" onclick="openChangeLog()"><svg class="icon" aria-hidden="true"><use href="#icon-list"/></svg>Change log</button>
-      <!-- CPK fuel fix B6 (6-8): owner only, inside the owner-only Company box -->
-      <div class="login-hint" style="margin:12px 0 8px;">Plates the app has learned to match to your vehicles.</div>
-      <button type="button" class="btn btn-outline" style="width:100%;" onclick="openPlateAliases()"><svg class="icon" aria-hidden="true"><use href="#icon-arrows-exchange"/></svg>Plate aliases</button>
-      <!-- CPK fuel fix B6 (6-10): owner only -->
-      <div class="login-hint" style="margin:12px 0 8px;">Load your own list of vehicles and plates; restore new vehicles.</div>
-      <button type="button" class="btn btn-outline" style="width:100%;" onclick="openBusList()"><svg class="icon" aria-hidden="true"><use href="#icon-bus"/></svg>Load vehicle list</button>
-    </div>
+    <div class="acc-row"><span class="acc-row-l">Log out everywhere</span><button type="button" class="btn btn-red" onclick="logoutEverywhere()">Log out</button></div>
   </div>
 </div>
 
