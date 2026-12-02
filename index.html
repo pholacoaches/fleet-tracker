@@ -1600,31 +1600,15 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 }
 
 /* REPORTS TAB */
-/* D-11a (board TabRep2): doorway tiles (real buttons; blue ring + "✓ Selected" on the chosen one; Per-driver faded),
-   the "Set up the report" panel (two pickers, the ticks in two columns, Preview / Create PDF under a thin line) */
-.rep-doors { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
-.rep-door { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:18px 20px; border-radius:var(--radius); background:#fff; border:2px solid transparent; box-shadow:var(--shadow); font-family:var(--font); color:var(--text); text-align:left; cursor:pointer; min-width:0; }
-.rep-door:hover { border-color:var(--border2); }
-.rep-door.active { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-light), var(--shadow); }
-.rep-door:focus-visible { outline:none; box-shadow:0 0 0 3px var(--accent-light), var(--shadow); border-color:var(--accent); }
-.rep-door-ico { width:38px; height:38px; border-radius:10px; background:var(--accent-light); color:var(--accent); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
-.rep-door-ico .icon { width:20px; height:20px; }
-.rep-door-t { display:flex; align-items:center; flex-wrap:wrap; gap:8px; width:100%; font-size:16px; font-weight:800; }
-.rep-door-sel, .rep-door-soon { margin-left:auto; font-size:12px; font-weight:700; border-radius:999px; padding:2px 10px; white-space:nowrap; }
-.rep-door-sel { display:none; background:var(--accent-light); color:var(--accent); }
-.rep-door.active .rep-door-sel { display:inline-block; }
-.rep-door-soon { background:#EEF1F5; color:var(--text2); }
-.rep-door-d { font-size:13px; font-weight:600; color:var(--text3); line-height:1.5; }
-.rep-door-off { opacity:0.55; cursor:default; box-shadow:none; background:#F6F8FB; }
-.rep-door-off:hover { border-color:transparent; }
-.rep-door-off .rep-door-ico { background:#EEF1F5; color:var(--text3); }
+/* D-11a (board TabRep2): the "Set up the report" panel (two pickers, the ticks, Preview / Create PDF under a thin line).
+   Tidy-up B2: the doorway tiles (.rep-door*) went with the Full | Custom switch (the existing .view-toggle) */
 .rep-setup { padding-bottom:18px; }
 .rep-pickers { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin:8px 0 16px; }
 .rep-pick { display:flex; flex-direction:column; min-width:0; }
 .rep-pick-l { display:block; font-size:13px; font-weight:700; color:var(--text2); margin-bottom:6px; }
 .rep-pick select { width:100%; padding:9px 12px; border:1.5px solid var(--border2); border-radius:var(--radius-sm); font-family:var(--font); font-size:14px; color:var(--text); background:#fff; outline:none; }
 .rep-pick select:focus { border-color:var(--accent); }
-.rep-ticks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px; }
+.rep-ticks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px 16px; } /* Tidy-up B2: three across (was two); one column at ≤ 600 px below */
 .rep-ticks-in { display:contents; }
 .rep-tick { display:flex; align-items:center; gap:10px; padding:9px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:#fff; font-size:13px; font-weight:600; color:var(--text2); cursor:pointer; min-width:0; }
 .rep-tick input { width:16px; height:16px; accent-color:var(--accent); cursor:pointer; flex-shrink:0; margin:0; }
@@ -1632,32 +1616,21 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .rep-tick.rep-tick-off { opacity:0.6; cursor:default; }
 .rep-tick.rep-tick-off input { cursor:default; }
 .rep-tick.rep-none { flex-wrap:wrap; row-gap:2px; } .rep-none-note { flex-basis:100%; padding-left:26px; font-size:11px; font-weight:600; color:var(--text3); } /* D-13d (Q8): "Nothing for this vehicle" under a greyed tick */
-.rep-go { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #EEF2F7; }
-.rep-go-note { font-size:12px; color:var(--text3); }
-@media (max-width:729px), (min-width:901px) and (max-width:979px) { .rep-doors { grid-template-columns:minmax(0,1fr); } } /* D-13a (N5): three across only where each tile is ≥ 218 px — measured: from there "✓ Selected" stays on the title row (at 200–215 px it drops under the title); = 730–900 px (phone frame) and from 980 px (side menu); stacked elsewhere (was ≤ 760) */
+.rep-go { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #EEF2F7; } /* Tidy-up B2: its note (.rep-go-note) and the tiles' width rule went */
 @media (max-width:600px) { .rep-pickers, .rep-ticks { grid-template-columns:minmax(0,1fr); } }
 /* D-11b: Set up | Made before (1.4 : 1) where both fit, else stacked; the Made before rows; the history panels; phone */
 .rep-row { display:grid; grid-template-columns:minmax(0,1fr); gap:0 18px; align-items:start; }
 @media (min-width:1360px) { .rep-row { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); } } /* measured: from 1360 every tick and every Made before name stays on one line */
 .rep-made { padding-bottom:12px; min-width:0; }
 .rep-made-msg { font-size:13px; font-weight:600; color:var(--text3); background:var(--surface2); border-radius:8px; padding:8px 10px; margin:4px 0 8px; overflow-wrap:anywhere; }
-.rep-made-row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid #EEF2F7; min-width:0; }
-.rep-made-row:last-child { border-bottom:none; }
-.rep-made-t { flex:1; min-width:0; }
-.rep-made-n { font-size:14px; font-weight:800; color:var(--text); overflow-wrap:anywhere; }
-.rep-made-s { font-size:12px; font-weight:600; color:var(--text3); margin-top:2px; overflow-wrap:anywhere; }
-.rep-made-go { flex-shrink:0; padding:7px 12px; white-space:nowrap; }
+/* Tidy-up B2: the Made before rows use History's calm row (.hi-row); .rep-made-row / -t / -n / -s / -go went */
 .rep-made-more { display:block; margin:10px 0 0; padding:0; border:none; background:none; font-family:var(--font); font-size:13px; font-weight:700; color:var(--accent); cursor:pointer; }
 .rep-made-empty { font-size:13px; font-weight:600; color:var(--text3); padding:8px 0; }
 .rep-hist { padding-bottom:16px; min-width:0; } /* Tidy-up B1: now the History page's two cards */
 .rep-hist .fc-head { align-items:center; }
-.rep-go-btns { display:flex; gap:10px; } /* Preview + Create PDF stay together; the note takes its own line when the row is narrow */
+.rep-go-btns { display:flex; align-items:center; gap:18px; } /* Preview + Create PDF stay together. Tidy-up B2: Preview is a quiet link now — centred beside the button, 18 px apart (as the Account box's Cancel + Save) */
 @media (max-width:600px) {
-  .rep-go-note { flex-basis:100%; }
   .rep-go-btns { flex:1 1 100%; }
-  .rep-made-row { flex-wrap:wrap; }
-  .rep-made-t { flex-basis:calc(100% - 50px); } /* name + grey line take the row; the button goes under them */
-  .rep-made-go { margin-left:50px; }
 }
 .backup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 0; } /* Tidy-up A3: a calm row on Settings › Data (was a grey box per row) */
 .backup-meta { min-width:0; }
@@ -2331,41 +2304,28 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="tab-panel" id="tab-reports">
       <!-- D-1: no sub-tab row. Tidy-up B1: History is its own page now (tab-history) -->
       <div class="sub-panel" id="sec-reports">
-      <!-- D-11a (board TabRep2): the band carries the page title; three doorway tiles, then "Set up the report" -->
-      <div class="rep-doors">
-        <button type="button" class="rep-door active" id="repTypeFull" aria-pressed="true" onclick="repSetType('full')">
-          <span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span>
-          <span class="rep-door-t">Full report<span class="rep-door-sel">✓ Selected</span></span>
-          <span class="rep-door-d">Everything in one PDF: fuel, cost per km, vehicles, licences, tyres and maintenance.</span>
-        </button>
-        <button type="button" class="rep-door" id="repTypeCustom" aria-pressed="false" onclick="repSetType('custom')">
-          <span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span>
-          <span class="rep-door-t">Custom report<span class="rep-door-sel">✓ Selected</span></span>
-          <span class="rep-door-d">Choose which sections go in.</span>
-        </button>
-        <!-- Per-driver report: not built yet (needs complete driver readings) -->
-        <div class="rep-door rep-door-off" aria-disabled="true">
-          <span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span>
-          <span class="rep-door-t">Per-driver report<span class="rep-door-soon">Coming soon</span></span>
-          <span class="rep-door-d">One page per driver, once driver readings are complete.</span>
-        </div>
-      </div>
-
-      <!-- D-11b (board TabRep2): "Set up the report" | "Made before" side by side where both fit, stacked below -->
+      <!-- D-11b (board TabRep2): "Set up the report" | "Made before" side by side where both fit, stacked below.
+           Tidy-up B2 (2 Dec 2026): the three doorway tiles (and the Per-driver "Coming soon" tile) became the Full | Custom
+           switch in the Set up card's head — the same ids, the same repSetType calls -->
       <div class="rep-row">
       <section class="fc-panel rep-setup">
-        <div class="fc-head"><span class="fc-title">Set up the report</span></div>
+        <div class="fc-head"><span class="fc-title">Set up the report</span><div class="view-toggle" role="group" aria-label="Report type"><button type="button" class="view-btn active" id="repTypeFull" aria-pressed="true" onclick="repSetType('full')">Full</button><button type="button" class="view-btn" id="repTypeCustom" aria-pressed="false" onclick="repSetType('custom')">Custom</button></div></div>
         <div class="rep-pickers">
           <label class="rep-pick"><span class="rep-pick-l">Vehicles</span><select id="repVehicle" onchange="repSyncTicks()"><option value="__all__">All vehicles</option></select></label>
           <label class="rep-pick"><span class="rep-pick-l">Period</span><select id="repPeriod" onchange="repSyncTicks()"><option value="__all__">All periods</option></select></label>
         </div>
-        <div class="rep-pick-l">Sections</div>
-        <!-- #repChecksGrid holds only the 9 section ticks (selectedSectionKeys reads it); "Full fill detail" sits beside them in the same grid (Full only) -->
-        <div class="rep-ticks"><div class="rep-ticks-in" id="repChecksGrid"></div><label class="rep-tick" id="repDetailTick"><input type="checkbox" id="repIncludeDetail" onchange="repSyncTicks()"> Full fill detail</label></div>
-        <div class="hidden" id="repCustomChecks"></div><!-- kept for setReportType (unchanged), which shows / hides it; empty -->
+        <!-- Tidy-up B2: setReportType (unchanged) still shows #repCustomChecks only in Custom — it now holds the "Sections"
+             label and the nine ticks, so Full shows no tick list while the inputs stay in the page (repSyncTicks /
+             selectedSectionKeys / repOpenAgain / generateReport unchanged). #repChecksGrid holds only the 9 section ticks
+             (selectedSectionKeys reads it). "Full fill detail" sits on its own under the pickers; repSyncTicks (unchanged)
+             shows it only in Full. -->
+        <div class="hidden" id="repCustomChecks">
+          <div class="rep-pick-l">Sections</div>
+          <div class="rep-ticks"><div class="rep-ticks-in" id="repChecksGrid"></div></div>
+        </div>
+        <div class="rep-ticks"><label class="rep-tick" id="repDetailTick"><input type="checkbox" id="repIncludeDetail" onchange="repSyncTicks()"> Full fill detail</label></div>
         <div class="rep-go">
-          <span class="rep-go-note">Opens in a new tab. Create PDF opens the print box — choose Save as PDF.</span>
-          <span class="rep-go-btns"><button type="button" class="up-btn up-cancel" onclick="generateReport()">Preview</button><button type="button" class="up-btn up-save" onclick="generateReport(true)">Create PDF</button></span>
+          <span class="rep-go-btns"><button type="button" class="set-link" onclick="generateReport()">Preview</button><button type="button" class="up-btn up-save" onclick="generateReport(true)">Create PDF</button></span>
         </div>
       </section>
       <section class="fc-panel rep-made" id="repMadePanel">
@@ -3805,7 +3765,7 @@ function switchDashTab(tab){
   if(tab==='vehicles')openVehiclesTab();
   if(tab==='vehicle')openVehiclePage(); // D-6a
   if(tab==='maint')renderMaintTab();
-  if(tab==='reports'){currentRepSub='reports';renderReportsTab();} // Tidy-up B1: the deleted items moved to History
+  if(tab==='reports'){renderReportsTab();} // Tidy-up B1: the deleted items moved to History; B2: currentRepSub (never read) gone
   if(tab==='history'){_hiAll=false;_rdAll=false;renderHistory();renderRecentlyDeleted();} // Tidy-up B1: Uploads from the months in memory, Deleted read on each open; each list starts at its newest three
   if(tab==='settings'){const n=document.getElementById('setUsersCount');if(n)n.textContent='';loadCompanyUsers();} // Tidy-up A3 (Q12 = A): the Users count, read on each open (no number until it is in)
   if(tab==='users')loadCompanyUsers(); // Tidy-up A3: the list, read on each open (as the Account panel did)
@@ -3844,10 +3804,11 @@ async function dataClear(){
   if(currentDashTab==='data')renderBackupsList();
 }
 
-// D-1: the former sub-tabs are stacked sections (always visible); the two
-// switch… helpers keep their names for the deep links and now scroll to the
-// section. `force` (the old "re-render even if same") = no scroll.
-let currentVehSub=null,currentRepSub=null;
+// D-1: the former sub-tabs are stacked sections (always visible); switchVehSub
+// keeps its name for the deep links and now scrolls to the section. `force`
+// (the old "re-render even if same") = no scroll. Tidy-up B2: switchRepSub (no
+// caller) and currentRepSub (never read) removed.
+let currentVehSub=null;
 
 function switchVehSub(sub,force){
   currentVehSub=sub;
@@ -3858,11 +3819,6 @@ function switchVehSub(sub,force){
   if(!force)document.getElementById('sec-'+sub)?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 // (D-5a: openVehiclesTab lives with the Vehicles list — both reads, then one draw.)
-
-function switchRepSub(sub,force){
-  currentRepSub=sub;
-  if(!force)document.getElementById('sec-'+sub)?.scrollIntoView({behavior:'smooth',block:'start'});
-}
 
 // ── FRAME (design build D-1): left menu, top bar, photo band ────────────────
 // Navigation is the same for every role (a page is not a write). Counts use
@@ -16051,7 +16007,8 @@ function repQuarter(v){return /^q\d{4}-[1-4]$/.test(String(v))?repQuarters().fin
 // Block A (B-67): a quarter value's three calendar months as 'MM.YYYY' (null for a month or All periods)
 function repQuarterMonths(v){const m=/^q(\d{4})-([1-4])$/.exec(String(v));return m?[0,1,2].map(i=>String((m[2]-1)*3+1+i).padStart(2,'0')+'.'+m[1]):null;}
 
-// D-11a: a doorway tile — setReportType (unchanged), then the tiles' pressed state and the ticks
+// D-11a: a doorway tile (Tidy-up B2: now a Full | Custom switch button, same ids) — setReportType (unchanged), then the
+// buttons' pressed state and the ticks
 let _repCustom=null; // D-13b (B3): the Custom ticks while Full is shown (this visit, in memory only)
 function repSetType(t){
   const ticks=[...document.querySelectorAll('#repChecksGrid input')];
@@ -16064,6 +16021,8 @@ function repSetType(t){
 // D-11a / D-11b (honest ticks, Greg A): Full = read-only (greyed), ticked exactly where selectedSectionKeys (unchanged,
 // the rule generateReport prints by) puts the section — "Each vehicle's fills" only with Full fill detail; with one
 // vehicle, no Fuel spend / High spend vehicles / Cost per km. Custom = editable; "Full fill detail" hidden (Full only).
+// Tidy-up B2: in Full the tick list itself is not shown (#repCustomChecks, hidden by setReportType) — the inputs keep
+// this state, so what selectedSectionKeys prints is unchanged.
 // D-13d (Q8): with ONE vehicle chosen, the sections known to have nothing for it — from data already loaded, with
 // generateReport's own period choice and vehicle filter (its filter itself is not touched): the period's statements
 // (Fuel spend, Each vehicle's fills, High spend, Cost per km, Odometer checks) and complianceData (Licences). Tyres,
@@ -16149,12 +16108,15 @@ function renderRepMade(){
   if(_repMadeFailed&&!_repMade){list.innerHTML='<div class="rep-made-empty">Could not load the list. Please check your connection and try again.</div>';return;}
   const rows=_repMade||[];
   if(!rows.length){list.innerHTML='<div class="rep-made-empty">Reports you make with Create PDF are listed here.</div>';return;}
-  const shown=_repMadeAll?rows:rows.slice(0,10);
+  // Tidy-up B2 (Q6 = A): the newest three, then "Show all (N)" (was ten). Each row is History's calm row: "Full · October
+  // 2026" · grey "3 Nov · <name>" (SA time, the year only when not this year), the vehicle between them only when the
+  // record is not All vehicles (Q7 = A) · a quiet "Open again" (the same repOpenAgain call). No icon, no outline button.
+  const shown=_repMadeAll?rows:rows.slice(0,3);
   list.innerHTML=shown.map((r,i)=>{
     const who=(typeof r.created_by_name==='string'&&r.created_by_name.trim())||'Unknown';
-    const veh=r.vehicle==='__all__'?'All vehicles':vehicleLabel(r.vehicle);
-    return`<div class="rep-made-row"><span class="rep-door-ico"><svg class="icon" aria-hidden="true"><use href="#icon-file-text"/></svg></span><div class="rep-made-t"><div class="rep-made-n">${r.report_type==='custom'?'Custom report':'Full report'} · ${escapeHtml(r.period_label||'')}</div><div class="rep-made-s">${escapeHtml(veh)} · made ${escapeHtml(fmtDayMonYear(r.created_at))} by ${escapeHtml(who)}</div></div><button type="button" class="up-btn up-cancel rep-made-go" onclick="repOpenAgain(${i})">Open again</button></div>`;
-  }).join('')+(!_repMadeAll&&rows.length>10?`<button type="button" class="rep-made-more" onclick="repMadeMore()">Show all (${rows.length})</button>`:'')
+    const sub=[fmtSADayMonY(r.created_at),r.vehicle==='__all__'?'':vehicleLabel(r.vehicle),who].filter(Boolean).join(' · ');
+    return`<div class="hi-row"><span class="hi-main">${r.report_type==='custom'?'Custom':'Full'} · ${escapeHtml(r.period_label||'')}</span><span class="hi-sub">${escapeHtml(sub)}</span><span class="hi-act"><button type="button" class="set-link" onclick="repOpenAgain(${i})">Open again</button></span></div>`;
+  }).join('')+(!_repMadeAll&&rows.length>3?`<button type="button" class="rep-made-more" onclick="repMadeMore()">Show all (${rows.length})</button>`:'')
     // SB-5b-3 (K10): older records exist but are not read and the whole list is showing; v99 (P4): only when the read brought back the 201st
     +(_repMadeAll&&_repMadeMore?`<div class="rep-made-empty">Showing the newest ${REP_MADE_LIMIT} reports.</div>`:'');
 }
