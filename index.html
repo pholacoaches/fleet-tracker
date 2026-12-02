@@ -1128,30 +1128,27 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
   .cl-record { grid-column:2; text-align:right; }
   .cl-changes { grid-column:1 / -1; margin-top:4px; }
 }
-.role-pill {
-  display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px; vertical-align:1px;
-  font-size:10px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase;
-  background:var(--accent-light); color:var(--accent); border:1px solid var(--accent);
-}
-/* Users (gap A 4b) — Owner-only list inside the Account panel */
-.us-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:18px; }
+/* Users (gap A 4b) — Owner-only list. Tidy-up A3: on Settings › Users, calm rows — name + grey tag · grey role word ·
+   ⋯ on one line, no line between rows (≤ 600 px: two lines, below) */
 .us-list { margin-top:2px; }
-.us-row {
-  display:flex; align-items:flex-start; flex-wrap:wrap; gap:4px 8px;
-  padding:9px 0; border-top:1px solid var(--border);
-}
-.us-row:first-child { border-top:none; }
+.us-row { display:flex; align-items:center; gap:4px 14px; padding:8px 0; }
 .us-who { flex:1 1 150px; min-width:0; }
 .us-name { font-size:13px; font-weight:700; color:var(--text); overflow-wrap:anywhere; }
+.us-tag { font-size:13px; font-weight:600; color:var(--text3); }
+.us-role { font-size:13px; font-weight:600; color:var(--text3); flex-shrink:0; }
 .us-email { font-size:11px; color:var(--text3); overflow-wrap:anywhere; }
-.us-you { margin-left:6px; font-size:10px; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; color:var(--text3); }
-.us-meta { display:flex; align-items:center; gap:8px; margin-left:auto; }
-.us-meta .role-pill { margin-left:0; }
-.us-status { font-size:11px; font-weight:600; color:var(--text2); text-align:right; }
-.us-status.us-expired { color:var(--amber); }
-.us-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end; }
+.us-menu-email { padding:4px 12px 6px; } /* the ⋯ menu's first line: the email, not a button */
+.us-actions { display:flex; justify-content:flex-end; width:36px; min-height:36px; } /* the ⋯'s room on every row, so a row with no ⋯ (own / Owner) is as tall as the others */
 .us-msg { font-size:12px; color:var(--text3); padding:8px 0; }
-.us-head .btn { padding:5px 10px; font-size:11px; }
+/* Tidy-up A3: Settings — ONE card, its rows in groups; a hairline only between groups */
+.set-card { padding-top:4px; padding-bottom:4px; }
+.set-group + .set-group { border-top:1px solid var(--border); }
+.set-row { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; padding:10px 0; border:none; background:none; font-family:var(--font); font-size:15px; font-weight:700; color:var(--text); text-align:left; cursor:pointer; }
+.set-row:hover .set-row-l { color:var(--accent); }
+.set-row-l { flex:1; min-width:0; }
+.set-row-v { font-size:14px; font-weight:600; color:var(--text3); }
+.set-note { margin:2px 0 12px; } /* the Clear data card's one grey line */
+.set-card .login-err:empty { margin-top:0; min-height:0; } /* the Users action line takes no room until it has words */
 /* Invite form + link (gap A 4b block 2) */
 .us-invite { margin:8px 0 6px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); }
 .us-inv-title { font-size:13px; font-weight:700; color:var(--text); margin-bottom:10px; }
@@ -1164,12 +1161,12 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .us-inv-btns .btn { text-decoration:none; }
 .us-inv-link { resize:none; font-size:12px; word-break:break-all; line-height:1.4; }
 .us-inv-cap { margin:8px 0 0; }
-/* Row buttons (gap A 4b block 3) */
-.us-actions .btn { padding:4px 9px; font-size:11px; }
 @media (max-width: 600px) {
-  .us-meta { flex-basis:100%; margin-left:0; justify-content:flex-start; }
-  .us-actions { flex-basis:100%; justify-content:flex-start; }
-  .us-status { text-align:left; }
+  /* Tidy-up A3: a Users row = name + tag on line 1, the role word on line 2, the ⋯ on the right */
+  .us-row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"who acts" "role acts"; column-gap:10px; row-gap:2px; }
+  .us-who { grid-area:who; }
+  .us-role { grid-area:role; }
+  .us-actions { grid-area:acts; }
   .us-inv-btns .btn { flex:1 1 auto; justify-content:center; }
 }
 .notif-panel {
@@ -1666,7 +1663,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 #tab-reports #sec-history { margin-top:0; padding-top:0; border-top:none; }
 .rep-hist { padding-bottom:16px; min-width:0; }
 .rep-hist .fc-head { align-items:center; }
-.rep-hist-note { font-size:12px; color:var(--text3); margin:0 0 10px; }
 .rep-hist-acts { display:flex; flex-wrap:wrap; gap:6px; }
 .rep-hist .history-grid { margin-top:4px; }
 .rep-go-btns { display:flex; gap:10px; } /* Preview + Create PDF stay together; the note takes its own line when the row is narrow */
@@ -1677,7 +1673,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
   .rep-made-t { flex-basis:calc(100% - 50px); } /* name + grey line take the row; the button goes under them */
   .rep-made-go { margin-left:50px; }
 }
-.backup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); margin-bottom:8px; }
+.backup-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:9px 0; } /* Tidy-up A3: a calm row on Settings › Data (was a grey box per row) */
 .backup-meta { min-width:0; }
 .backup-date { font-size:13px; font-weight:700; color:var(--text); }
 .backup-dl { flex-shrink:0; }
@@ -1887,6 +1883,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
   .band-more, .mf-part-del, .vp-fills .fx-btn, .notif-action-btn, .cl-close, .account-close, .cl-more, .scan-retry, .fc-done .fc-chev, .login-pw-toggle, .dh-del { min-width:44px; min-height:44px; } /* F5a (B-12): + the bell panel, the ×s, Retry / Rotate, the Done ›, the password eye; B-87: the driver history bin */
   .pa-btn[aria-label="Close"] { min-width:44px; } /* SB-6f (C1): every in-page close × (.pa-btn, 44 tall above) gets a 44 × 44 tap area; the × itself keeps its size */
   .fc-more { min-height:44px; } /* a row ⋯: taller, its width kept (the licence row keeps the ⋯ beside the chip at 601) */
+  .us-actions { min-height:44px; } /* Tidy-up A3: a Users row's ⋯ room follows the taller ⋯ */
   input[type=text], input[type=number], input[type=date], input[type=email], input[type=password], input[type=search], input[type=tel], input:not([type]), textarea { min-height:44px; } /* D-13d: every form field 44 px tall (min-height: text stays centred) */
   .tb-search { height:44px; } .tb-search input { min-height:0; } /* D-13d: the top search box 44 px (was 38); its borderless input fills it (after the field rule, same weight) */
   .fc-more + .fc-menu, #vpLic .fc-more + .fc-menu { top:48px; } /* its menu opens under the 44 px ⋯ (was 40 under 36) */
@@ -2093,6 +2090,10 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <div class="band-acts hidden" id="bandDrvActs">
             <button type="button" class="band-act" data-role="owner" id="launchListBtn" onclick="drvSendLinks(this)"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg>Send links to drivers</button>
             <button type="button" class="band-act band-act-white" data-role="write" onclick="openDriverForm('add')"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add driver</button>
+          </div>
+          <!-- Tidy-up A3: the Users page's Invite user on the photo (the Add vehicle pattern; today's openInviteForm, owner only) -->
+          <div class="band-acts hidden" id="bandUsersActs">
+            <button type="button" class="band-act band-act-white" data-role="owner" id="usersInviteBtn" onclick="openInviteForm()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg>Invite user</button>
           </div>
           <!-- D-6b: the vehicle page's "Edit vehicle ⌄" (renderVehiclePage fills it; owner / manager) -->
           <div class="veh-edit-wrap band-veh-edit hidden" id="bandVehEdit" data-role="write"></div>
@@ -2389,12 +2390,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
       </section>
       </div>
 
-      <!-- D-11b (Q4b A): the history panels stay on Reports as white panels (their renderers unchanged) -->
-      <section class="fc-panel rep-hist" data-role="owner">
-        <div class="fc-head"><span class="fc-title">Cloud backups</span><button class="btn btn-outline" style="font-size:11px;padding:6px 12px;" onclick="renderBackupsList()"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg>Refresh</button></div>
-        <div class="rep-hist-note">Copies saved when you clear data — newest first</div>
-        <div id="backupsList"><p class="backups-empty">Loading cloud backups…</p></div>
-      </section>
+      <!-- D-11b (Q4b A): the history panels stay on Reports as white panels (their renderers unchanged). Tidy-up A3
+           (2 Dec 2026): the Cloud backups panel moved to Settings › Data (the Backups card). -->
       </div>
 
       <!-- Tab consolidation: Recently deleted on the Reports page -->
@@ -2415,9 +2412,44 @@ body.role-write [data-role="readonly"] { display: none !important; }
 
   <!-- Tidy-up A1 (2 Dec 2026): Settings and its two pages, OUTSIDE #dashboard so they show with no statements too
        (Q10 = A). While one shows, body.set-open puts the empty state and the dashboard aside (setPageFrame). Owner only. -->
-  <div class="tab-panel set-page" id="tab-settings" data-role="owner"></div>
-  <div class="tab-panel set-page" id="tab-users" data-role="owner"></div>
-  <div class="tab-panel set-page" id="tab-data" data-role="owner"></div>
+  <!-- Tidy-up A3: Settings = ONE card, five rows in three groups (Q1 = A: no Cost per km row until True CPK). Users and
+       Data open their pages; the other three open today's boxes (functions unchanged). -->
+  <div class="tab-panel set-page" id="tab-settings" data-role="owner">
+    <section class="fc-panel set-card">
+      <div class="set-group">
+        <button type="button" class="set-row" onclick="switchDashTab('users')"><span class="set-row-l">Users</span><span class="set-row-v" id="setUsersCount"></span><span class="fc-chev" aria-hidden="true">›</span></button>
+      </div>
+      <div class="set-group">
+        <button type="button" class="set-row" onclick="openBusList()"><span class="set-row-l">Load vehicle list</span><span class="fc-chev" aria-hidden="true">›</span></button>
+        <button type="button" class="set-row" onclick="openPlateAliases()"><span class="set-row-l">Plate aliases</span><span class="fc-chev" aria-hidden="true">›</span></button>
+      </div>
+      <div class="set-group">
+        <button type="button" class="set-row" onclick="openChangeLog()"><span class="set-row-l">Change log</span><span class="fc-chev" aria-hidden="true">›</span></button>
+        <button type="button" class="set-row" onclick="switchDashTab('data')"><span class="set-row-l">Data</span><span class="fc-chev" aria-hidden="true">›</span></button>
+      </div>
+    </section>
+  </div>
+  <!-- Tidy-up A3: Users (moved from the Account panel) — the invite box, the action line and the list; Invite user is on
+       the band (bandUsersActs). The RPC is owner-only in the database. -->
+  <div class="tab-panel set-page" id="tab-users" data-role="owner">
+    <section class="fc-panel set-card">
+      <div class="us-invite" id="usersInvite" style="display:none;"></div>
+      <div class="login-err" id="usersActErr" role="alert"></div>
+      <div class="us-list" id="usersList"></div>
+    </section>
+  </div>
+  <!-- Tidy-up A3: Data — Backups (today's Cloud backups list, read on every open) and Clear data (clearAllData unchanged) -->
+  <div class="tab-panel set-page" id="tab-data" data-role="owner">
+    <section class="fc-panel">
+      <div class="fc-head"><span class="fc-title">Backups</span></div>
+      <div id="backupsList"><p class="backups-empty">Loading backups…</p></div>
+    </section>
+    <section class="fc-panel">
+      <div class="fc-head"><span class="fc-title">Clear data</span></div>
+      <div class="fc-note set-note">Backs up, then clears every fuel statement. You type DELETE first.</div>
+      <button type="button" class="btn btn-red" onclick="dataClear()">Clear data</button>
+    </section>
+  </div>
 </main>
   </div><!-- /.frame-main -->
 </div><!-- /.frame -->
@@ -2626,7 +2658,7 @@ async function readAiRefusal(response){
 let _roleUIPrev=null; // the role applyRoleUI last drew for (null before the first time)
 function closeRoleForms(lostOwner,lostWrite){
   if(lostOwner){
-    closeInviteForm(); // Account → Invite someone
+    closeInviteForm(); // Settings › Users → Invite user (Tidy-up A3: was in Account)
     if(document.getElementById('changeLogModal')?.style.display==='flex')closeChangeLog(); // the Change log
     if(document.getElementById('busListModal')?.style.display==='flex')closeBusList(); // Load vehicle list (a load already running finishes, as today)
     fxReset();_fx.notice='';_fx.noticeId=''; // a fill's ⋯ menu, its questions and the Add reading box
@@ -2667,8 +2699,8 @@ function applyRoleUI(){
   const prev=_roleUIPrev,now={write:canWrite(),owner:isOwner()};_roleUIPrev=now;
   if(prev&&((prev.owner&&!now.owner)||(prev.write&&!now.write)))closeRoleForms(prev.owner&&!now.owner,prev.write&&!now.write);
   // Cloud Backups skips its fetch until the role is known — load it now if
-  // the Reports tab is already open
-  if(isOwner()&&currentDashTab==='reports')renderBackupsList();
+  // the Data page is already open (Tidy-up A3: was the Reports tab)
+  if(isOwner()&&currentDashTab==='data')renderBackupsList();
   // Manager activity (Owner only) waits for the role too — this is its
   // "dashboard load" fetch. Non-owners: fetchManagerActivity just hides it.
   if(currentDashTab==='overview')fetchManagerActivity().then(renderNaMgrRow); // D-4a: the card's row in Needs attention
@@ -3248,14 +3280,10 @@ function closeAccountPanel(){
 // Read-only in this block. The section is data-role="owner" (applyRoleUI hides
 // it for everyone else) and the RPC is never called unless isOwner() — the
 // database is the real gate: get_company_users raises 42501 (HTTP 403) for a
-// non-owner. Reloads every time the Account panel opens.
+// non-owner. Tidy-up A3: the list lives on Settings › Users and is read every
+// time the Users page or the Settings page (its Users count, Q12 = A) opens.
 const US_ROLE_LABEL={owner:'Owner',manager:'Manager',viewer:'Viewer'};
 let _usersGen=0; // a slow reply from a previous open is discarded
-
-function usersSubLine(){
-  const co=TENANT&&TENANT.display_name?TENANT.display_name:'your company';
-  return 'People who can sign in to '+escapeHtml(co);
-}
 
 function usersMsg(html){
   const list=document.getElementById('usersList');
@@ -3273,7 +3301,6 @@ async function loadCompanyUsers(keepMsg){
   const gen=++_usersGen;
   if(keepMsg!==true)usersActMsg('');
   if(!isOwner()){list.innerHTML='';closeInviteForm();return;} // manager/viewer: no fetch at all
-  document.getElementById('usersSub').innerHTML=usersSubLine();
   usersMsg('Loading…');
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_company_users`,{
@@ -3300,46 +3327,60 @@ async function loadCompanyUsers(keepMsg){
   }
 }
 
-// status comes from the RPC: active / invited / expired.
+// status comes from the RPC: active / invited / expired. Tidy-up A3: the row's grey tag after the name (text, not
+// markup) — "You" on the owner's own row, "invited, expires 5 Dec" (day + short month, SA time), "Link expired";
+// an active row has none ("Active" and the invited-on date went with the calm rows).
 function usersStatus(u){
-  if(u&&u.status==='invited'){
-    const sent=fmtSADateTime(u.invited_at);
-    const exp=fmtSADateTime(u.invite_expires_at);
-    return{cls:'',text:`Invited${sent?' '+escapeHtml(sent):''}${exp?' · expires '+escapeHtml(exp):''}`};
-  }
-  if(u&&u.status==='expired')return{cls:' us-expired',text:'Link expired'};
-  return{cls:'',text:'Active'};
+  if(u&&u.is_me===true)return'You';
+  if(u&&u.status==='invited'){const exp=fmtSADayMon(u.invite_expires_at);return'invited'+(exp?', expires '+exp:'');}
+  if(u&&u.status==='expired')return'Link expired';
+  return'';
+}
+// Tidy-up A3: "5 Dec" — day + short month in SA time (the invite tag; en-ZA alone writes "05 Dec")
+function fmtSADayMon(iso){
+  const d=new Date(iso);
+  if(!iso||isNaN(d))return'';
+  const p={};new Intl.DateTimeFormat('en-ZA',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short'}).formatToParts(d).forEach(x=>{p[x.type]=x.value;});
+  return Number(p.day)+' '+p.month;
 }
 
-// Row buttons (block 3). The signed-in owner's own row and every Owner row
-// never get buttons. Only a well-formed id ever goes into the onclick.
+// Row actions (block 3). The signed-in owner's own row and every Owner row
+// never get them. Only a well-formed id ever goes into the onclick.
+// Tidy-up A3: they sit in the row's ⋯ menu (the .fc-more + .fc-menu pattern) — the email first, in grey (not a
+// button), then today's actions with the same usersAct calls.
 const US_ID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let _usersById=new Map(); // id → row from the last render, for the actions
 
 function usersActionsHtml(u){
   if(!u||u.is_me===true||u.role==='owner'||typeof u.id!=='string'||!US_ID_RE.test(u.id))return'';
-  const b=(act,label)=>`<button type="button" class="btn btn-outline" onclick="usersAct('${act}','${u.id}')">${label}</button>`;
+  const b=(act,label)=>`<button type="button" class="pa-btn" role="menuitem" onclick="usCloseMenus();usersAct('${act}','${u.id}')">${label}</button>`;
   const roleBtn=b('role',u.role==='manager'?'Make Viewer':'Make Manager');
-  if(u.status==='active')return roleBtn+b('remove','Remove');
-  return roleBtn+b('resend','Resend')+b('cancel','Cancel invite');
+  const acts=u.status==='active'?roleBtn+b('remove','Remove'):roleBtn+b('resend','Resend')+b('cancel','Cancel invite');
+  const who=((u.full_name||'').trim())||u.email||'this person';
+  return`<button type="button" class="fc-more" aria-haspopup="true" aria-expanded="false" aria-label="${escAttr('More for '+who)}" onclick="usMenu(this)">⋯</button><div class="fc-menu" role="menu">${u.email?`<div class="us-email us-menu-email">${escapeHtml(u.email)}</div>`:''}${acts}</div>`;
 }
+function usMenu(b){const m=b.nextElementSibling;if(!m)return;const open=!m.classList.contains('open');usCloseMenus();m.classList.toggle('open',open);b.setAttribute('aria-expanded',open?'true':'false');}
+function usCloseMenus(){document.querySelectorAll('#usersList .us-actions .fc-menu.open').forEach(m=>{m.classList.remove('open');m.previousElementSibling?.setAttribute('aria-expanded','false');});}
+document.addEventListener('click',ev=>{if(!ev.target.closest?.('#usersList .us-actions'))usCloseMenus();});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape')usCloseMenus();});
 
+// Tidy-up A3: one calm row per person — name + grey tag · grey role word · ⋯ (≤ 600 px: name + tag, then the role
+// word under it, the ⋯ on the right). The Settings row's count (Q12 = A) = the number of rows drawn here.
 function renderCompanyUsers(rows){
   const list=document.getElementById('usersList');
   if(!list)return;
   _usersById=new Map(rows.filter(u=>u&&typeof u.id==='string').map(u=>[u.id,u]));
+  const count=document.getElementById('setUsersCount');if(count)count.textContent=String(rows.length);
   if(rows.length===0){list.innerHTML='<div class="fc-empty drv-allsent drv-none"><span class="fc-chip fc-grey">0</span>No users yet.</div>';return;} // D-13e (N7): the Drivers empty line's look
   list.innerHTML=rows.map(u=>{
     const name=escapeHtml(((u&&u.full_name)||'').trim()||'No name yet');
-    const email=escapeHtml((u&&u.email)||'');
     const role=US_ROLE_LABEL[u&&u.role]||'Viewer';
-    const st=usersStatus(u);
-    const you=u&&u.is_me===true?'<span class="us-you">You</span>':'';
+    const tag=usersStatus(u);
     const rowId=u&&typeof u.id==='string'&&US_ID_RE.test(u.id)?` id="usRow-${u.id}"`:'';
     return`<div class="us-row"${rowId}>
-      <div class="us-who"><div class="us-name">${name}${you}</div><div class="us-email">${email}</div></div>
-      <div class="us-meta"><span class="role-pill">${role}</span><span class="us-status${st.cls}">${st.text}</span></div>
-      <div class="us-actions">${usersActionsHtml(u)}</div>
+      <div class="us-who"><span class="us-name">${name}</span>${tag?`<span class="us-tag"> · ${escapeHtml(tag)}</span>`:''}</div>
+      <span class="us-role">${role}</span>
+      <span class="fc-acts us-actions">${usersActionsHtml(u)}</span>
     </div>`;
   }).join('');
 }
@@ -3511,7 +3552,7 @@ function openInviteForm(){
     <label class="us-role-opt"><input type="radio" name="usInvRole" value="viewer" checked><span><strong>Viewer</strong> — Can see everything, can't change anything.</span></label>
     <div class="us-inv-btns">
       <button type="button" class="btn btn-primary" id="usInvSend" onclick="sendInvite()">Create invite link</button>
-      <button type="button" class="btn btn-outline" onclick="closeInviteForm()">Cancel</button>
+      <button type="button" class="set-link" onclick="closeInviteForm()">Cancel</button>
     </div>
     <div class="login-err" id="usInvErr"></div>`;
   box.style.display='block';
@@ -3769,6 +3810,9 @@ function switchDashTab(tab){
   if(tab==='vehicle')openVehiclePage(); // D-6a
   if(tab==='maint')renderMaintTab();
   if(tab==='reports'){currentRepSub='reports';renderReportsTab();renderRecentlyDeleted();}
+  if(tab==='settings'){const n=document.getElementById('setUsersCount');if(n)n.textContent='';loadCompanyUsers();} // Tidy-up A3 (Q12 = A): the Users count, read on each open (no number until it is in)
+  if(tab==='users')loadCompanyUsers(); // Tidy-up A3: the list, read on each open (as the Account panel did)
+  if(tab==='data')renderBackupsList(); // Tidy-up A3: the Backups list, read on each open
 }
 // Tidy-up A1 (Q3 = A), the #fuelchecks pattern: opening Users / Data sets its address (a new history step, so Back
 // returns to Settings); any other page clears it without a step.
@@ -3795,6 +3839,12 @@ async function setAddrGo(){
 // shows, body.set-open puts the empty state and the dashboard aside (CSS); on any other page the class goes and what
 // renderDashboard / clearAllData last set (the empty state with no months, else the dashboard) shows again, untouched.
 function setPageFrame(){document.body.classList.toggle('set-open',SET_TABS.includes(currentDashTab));}
+// Tidy-up A3: the Data page's red Clear data — today's clearAllData (unchanged; it asks for DELETE first), then, if the
+// Data page still shows, the Backups list is read again (the new backup shows). Done here, never inside clearAllData.
+async function dataClear(){
+  await clearAllData();
+  if(currentDashTab==='data')renderBackupsList();
+}
 
 // D-1: the former sub-tabs are stacked sections (always visible); the two
 // switch… helpers keep their names for the deep links and now scroll to the
@@ -3911,6 +3961,7 @@ function renderBand(){
   }
   document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
   document.getElementById('bandDrvActs')?.classList.toggle('hidden',t!=='drivers'); // D-9a: Send links to drivers + Add driver on the Drivers band
+  document.getElementById('bandUsersActs')?.classList.toggle('hidden',t!=='users'); // Tidy-up A3: Invite user on the Users band
   document.querySelector('.band-more-wrap')?.classList.toggle('hidden',!['overview','cpk','vehicles'].includes(t)); // D-6c (decided A): no band ⋯ on the vehicle page; D-13d (Q11): it shows only on Overview, Cost per km and Vehicles
   document.getElementById('bandVehEdit')?.classList.toggle('hidden',t!=='vehicle'||!document.getElementById('bandVehEdit').innerHTML); // D-6b: the vehicle page's Edit vehicle ⌄ (filled by renderVehiclePage)
   document.getElementById('bandPrint')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: the old Vehicle Blocks "Print" button, now in the band ⋯ menu
@@ -9783,16 +9834,17 @@ async function renderBackupsList(){
   const el=document.getElementById('backupsList');
   if(!el)return;
   if(!isOwner())return; // owner-only bucket: no background fetch for other roles
-  el.innerHTML='<p class="backups-empty">Loading cloud backups…</p>';
+  el.innerHTML='<p class="backups-empty">Loading backups…</p>'; // Tidy-up A3: was "Loading cloud backups…"
   try{
     const items=await listSupabaseBackups();
     if(!items.length){el.innerHTML='<p class="backups-empty">No cloud backups yet. One is created automatically when you use “Clear data”.</p>';return;}
+    // Tidy-up A3: a calm row — the date and time · a quiet "Download" link (the same downloadBackupFromSupabase call)
     el.innerHTML=items.map(o=>`
       <div class="backup-row">
         <div class="backup-meta">
           <div class="backup-date">${escapeHtml(prettyBackupDate(o.name))}</div>
         </div>
-        <button class="btn btn-outline backup-dl" style="font-size:11px;padding:6px 12px;" onclick="downloadBackupFromSupabase(${escAttr(JSON.stringify(o.path))})">${svgIcon('download')}Download</button>
+        <button type="button" class="set-link backup-dl" onclick="downloadBackupFromSupabase(${escAttr(JSON.stringify(o.path))})">Download</button>
       </div>`).join('');
   }catch(err){
     // D-14 (G4): one trace for debugging — the status code and the error's name only (never its message, a file name, a path or a token)
@@ -15963,8 +16015,7 @@ function renderReportsTab(){
   `).join('');
   repSyncTicks();
 
-  // Cloud backups list
-  renderBackupsList();
+  // Tidy-up A3: the Cloud backups list moved to Settings › Data (read when that page opens)
   repMadeLoad(); // D-11b: the Made before list
 }
 
