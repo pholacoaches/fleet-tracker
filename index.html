@@ -1127,7 +1127,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .set-note { margin:2px 0 12px; } /* the Clear data card's one grey line */
 .set-card .login-err:empty { margin-top:0; min-height:0; } /* the Users action line takes no room until it has words */
 /* Invite form + link (gap A 4b block 2) */
-.us-invite { margin:8px 0 6px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); }
+.us-invite { margin:8px 0 6px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); max-width:520px; } /* Tidy-up B4: no wider than the empty-state cards (520 px); full width at ≤ 600 px below */
 .us-inv-title { font-size:13px; font-weight:700; color:var(--text); margin-bottom:10px; }
 .us-invite .login-input { margin-bottom:2px; }
 .us-field-err { font-size:11px; color:var(--red); min-height:14px; margin-bottom:8px; }
@@ -1139,6 +1139,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .us-inv-link { resize:none; font-size:12px; word-break:break-all; line-height:1.4; }
 .us-inv-cap { margin:8px 0 0; }
 @media (max-width: 600px) {
+  .us-invite { max-width:none; } /* Tidy-up B4: full width on a phone, as before */
   /* Tidy-up A3: a Users row = name + tag on line 1, the role word on line 2, the ⋯ on the right */
   .us-row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"who acts" "role acts"; column-gap:10px; row-gap:2px; }
   .us-who { grid-area:who; }
@@ -2015,7 +2016,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <div class="sm-grow"></div>
     <!-- Tidy-up A1 (2 Dec 2026): Settings = the owner's Settings page (lit on Settings / Users / Data); Log out on computers too (Q2 = B) -->
     <button type="button" class="sm-foot" id="menuSettings" data-role="owner" onclick="menuGo('settings')"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Settings</button>
-    <button type="button" class="sm-foot" onclick="closeDrawer();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
+    <button type="button" class="sm-foot" onclick="closeDrawer();closeInviteForm();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
   </nav>
   <div class="frame-main">
     <header class="topbar">
@@ -2645,9 +2646,11 @@ function applyRoleUI(){
   // SB-5a-3a: a role that dropped closes what was drawn for the old one (the first call only records the role)
   const prev=_roleUIPrev,now={write:canWrite(),owner:isOwner()};_roleUIPrev=now;
   if(prev&&((prev.owner&&!now.owner)||(prev.write&&!now.write)))closeRoleForms(prev.owner&&!now.owner,prev.write&&!now.write);
-  // Cloud Backups skips its fetch until the role is known — load it now if
-  // the Data page is already open (Tidy-up A3: was the Reports tab)
-  if(isOwner()&&currentDashTab==='data')renderBackupsList();
+  // The Backups list skips its fetch until the role is known — load it now if
+  // the Data page is already open (Tidy-up A3: was the Reports tab). Tidy-up B4:
+  // only when the owner role FIRST becomes known (no earlier owner state), not
+  // on every later call — opening the Data page reads the list each time.
+  if(isOwner()&&currentDashTab==='data'&&!prev?.owner)renderBackupsList();
   // Manager activity (Owner only) waits for the role too — this is its
   // "dashboard load" fetch. Non-owners: fetchManagerActivity just hides it.
   if(currentDashTab==='overview')fetchManagerActivity().then(renderNaMgrRow); // D-4a: the card's row in Needs attention
@@ -3220,7 +3223,7 @@ function renderAccountIdentity(){
 
 function closeAccountPanel(){
   document.getElementById('accountModal').style.display='none';
-  closeInviteForm(); // also wipes any invite link on show
+  closeInviteForm(); // Tidy-up B4: the invite box is on the Users page now (A3) — closing the Account box still empties and hides it (an invite link shown there goes too) and drops a send still waiting
 }
 
 // ── USERS LIST (gap A 4b, Owner only) ───────────────────────────────────────
