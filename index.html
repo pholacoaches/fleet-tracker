@@ -1618,7 +1618,7 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .rep-tick.rep-none { flex-wrap:wrap; row-gap:2px; } .rep-none-note { flex-basis:100%; padding-left:26px; font-size:11px; font-weight:600; color:var(--text3); } /* D-13d (Q8): "Nothing for this vehicle" under a greyed tick */
 .rep-go { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid #EEF2F7; } /* Tidy-up B2: its note (.rep-go-note) and the tiles' width rule went */
 @media (max-width:600px) { .rep-pickers, .rep-ticks { grid-template-columns:minmax(0,1fr); } }
-/* D-11b: Set up | Made before (1.4 : 1) where both fit, else stacked; the Made before rows; the history panels; phone */
+/* D-11b: Set up | Made before (1.4 : 1) where both fit, else stacked; the Made before rows; the history panels (Tidy-up B1: now the History page's cards); phone */
 .rep-row { display:grid; grid-template-columns:minmax(0,1fr); gap:0 18px; align-items:start; }
 @media (min-width:1360px) { .rep-row { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); } } /* measured: from 1360 every tick and every Made before name stays on one line */
 .rep-made { padding-bottom:12px; min-width:0; }
@@ -4042,7 +4042,7 @@ function lsSetSafe(k,v){try{localStorage.setItem(k,v);return true;}catch(err){if
 // ── FUEL REPORTS ↔ DATABASE (build #4b) ──────────────────────────────────────
 // fuel_reports is the source of truth: one row per tenant per period, soft
 // delete via deleted_at (app never issues DELETE — restore lives in the
-// Recently deleted on the Reports page since gap B phase 1).
+// deleted items list since gap B phase 1; Tidy-up B1: on the History page).
 // localStorage (fleet_tracker_v2) is only a cache for fast paint
 // and offline viewing. DB writes happen at the mutation points — upload,
 // per-report delete, Clear Data — never on render.
@@ -8727,7 +8727,7 @@ function monthUploadIds(rep){
   return out;
 }
 // Soft-deletes one period (never a real DELETE). Gap B phase 1: restorable
-// from Recently deleted on the Reports page. SB-9b (Greg Q2 = A): through the
+// from History (Tidy-up B1: the Deleted card). SB-9b (Greg Q2 = A): through the
 // delete_fuel_month RPC — in one go the live month row is soft-deleted and its
 // fills' duplicate-check ids are released (the database keeps them on the row
 // for Restore), so its statement can be uploaded again.
@@ -8736,7 +8736,7 @@ async function deleteReport(i){
   const r=state.reports[i];
   if(!r)return;
   const period=reportPeriod(r);
-  if(!confirm(`Delete the ${monthLabel(period)} report for ${TENANT?.display_name||'your company'}?\n\nIt moves to Recently deleted on the Reports page and can be restored from there. Its fills can then be uploaded again.`))return;
+  if(!confirm(`Delete the ${monthLabel(period)} report for ${TENANT?.display_name||'your company'}?\n\nIt moves to History and can be restored from there. Its fills can then be uploaded again.`))return;
   const ids=monthUploadIds(r);
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/delete_fuel_month`,{
@@ -8769,10 +8769,10 @@ async function deleteReport(i){
   currentReport=null;
   saveStorage(state);
   renderDashboard();
-  if(currentDashTab==='reports')renderRecentlyDeleted(); // D-1: History is always on the Reports page
+  if(currentDashTab==='history')renderRecentlyDeleted(); // Tidy-up B3: the deleted items are on the History page
 }
 
-// ── RECENTLY DELETED (gap B phase 1) ─────────────────────────────────────────
+// ── RECENTLY DELETED (gap B phase 1; Tidy-up B1: the History page's Deleted card) ──
 // History-tab section listing soft-deleted readings, maintenance jobs and fuel
 // reports (100 most recent each), with per-item Restore. Rows come straight
 // from the three tables (deleted_at=not.is.null) — RLS keeps it tenant-scoped.
@@ -8814,7 +8814,7 @@ async function renderRecentlyDeleted(){
     renderRdList();
   }catch(err){
     console.error('[FleetDesk] Recently deleted fetch failed:',err);
-    list.innerHTML='<div class="notif-empty">Couldn\'t load recently deleted items. Please check your connection and try again.</div>';
+    list.innerHTML='<div class="notif-empty">Couldn\'t load deleted items. Please check your connection and try again.</div>';
   }
 }
 
@@ -9663,7 +9663,7 @@ async function clearAllData(){
   // Build #4b: typed confirmation, then a SOFT delete of every report in the
   // DB (deleted_at=now()) — restorable by support, never a real DELETE.
   const who=TENANT?.display_name||'your company';
-  const typed=prompt(`This deletes ALL fuel reports for ${who} on every device. Type DELETE to confirm. Cleared months move to Recently deleted on the Reports page, where you can restore them.\n\n(A JSON backup is also downloaded to your computer and saved to your cloud backups first.)`);
+  const typed=prompt(`This deletes ALL fuel reports for ${who} on every device. Type DELETE to confirm. Cleared months move to History, where you can restore them.\n\n(A JSON backup is also downloaded to your computer and saved to your backups in Settings › Data first.)`);
   if(typed===null)return;
   if(typed.trim()!=='DELETE'){alert('Nothing was deleted — you must type DELETE (in capitals) to confirm.');return;}
   // Upload ids come fresh from the DB (the authoritative copy) — an
@@ -10465,7 +10465,7 @@ const SAVE_MONTH_MSG={dirty:"This month has changes that haven't reached the clo
 const SAVE_STATEMENT_MSG={...SAVE_MONTH_MSG,
   offline:'Could not reach the cloud, so nothing was saved — not on this device either. Check the connection and try again.',
   dupe:'Part of this statement was just saved — probably on another device. Nothing was saved. Reload the page to see it.',
-  deleted:'This month is in Recently deleted — restore it first. Nothing was saved.'};
+  deleted:'This month is in History — restore it first. Nothing was saved.'};
 async function saveMonthSafely(period,change){
   if(loadDirtyPeriods().includes(period))return{ok:false,why:'dirty'};
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
@@ -15082,7 +15082,7 @@ function maintAsk(title,text,keep,go){
 }
 function maintDeleteAsk(job){
   const what=job?`${vehicleLabel(canonPlate(job.plate))} · ${job.component||job.description||'Job'} · ${fmtDayMonYear(job.date_in)}`:'This job';
-  return maintAsk('Delete this job?',`${what}. It moves to Recently deleted and can be restored.`,'Keep','Delete');
+  return maintAsk('Delete this job?',`${what}. It moves to History and can be restored.`,'Keep','Delete');
 }
 
 async function renderMaintTab(){
@@ -15460,7 +15460,7 @@ async function deleteMaintJob(id){
       return;
     }
     await renderMaintTab();
-    if(currentDashTab==='reports')renderRecentlyDeleted();
+    if(currentDashTab==='history')renderRecentlyDeleted();
   }catch(err){
     console.error('[FleetDesk] Job delete error:',err);
     alert('Could not delete the job. Please check your connection and try again.');
@@ -16878,12 +16878,12 @@ async function updateSubmissionStatus(id,status){
 
 // Gap B phase 1: admin soft-delete of a reading. The row keeps living in the
 // DB (deleted_at set; deleted_by + deleted_by_name stamped by the DB); every reading query filters it out and
-// Recently deleted on the Reports page can restore it.
+// History (Tidy-up B1: the Deleted card) can restore it.
 async function deleteReading(id){
   if(!guardWrite())return;
   const rec=notifData.find(n=>n.id===id)||pendingData.find(n=>n.id===id)||approvedData.find(n=>n.id===id)||_dhRows.find(r=>r.id===id)||null;
   const label=rec?`${rec.plate?vehicleLabel(rec.plate):'—'}, ${rec.odometer?Number(rec.odometer).toLocaleString('en-US')+' km':'—'}`:'this reading';
-  if(!confirm(`Delete this odometer reading (${label})?\n\nIt moves to Recently deleted on the Reports page and can be restored from there.`))return;
+  if(!confirm(`Delete this odometer reading (${label})?\n\nIt moves to History and can be restored from there.`))return;
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?id=eq.${id}&deleted_at=is.null&select=id`,{
       method:'PATCH',
@@ -16920,7 +16920,7 @@ async function deleteReading(id){
       _dhRows=_dhRows.filter(r=>r.id!==id);
       renderDriverHistoryList(_dhHasMore);
     }
-    if(currentDashTab==='reports')renderRecentlyDeleted();
+    if(currentDashTab==='history')renderRecentlyDeleted();
   }catch(err){
     console.error('[FleetDesk] Reading delete error:',err);
     alert('Could not delete the reading. Please check your connection and try again.');
