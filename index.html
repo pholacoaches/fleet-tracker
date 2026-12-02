@@ -112,7 +112,7 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); min-
 }
 .sm-foot:hover { color:#fff; background:rgba(141,184,240,0.12); }
 .sm-foot .icon { width:16px; height:16px; }
-.sm-foot.sm-phone { display:none; }
+body:not(.up-open) .sm-foot.active { background:rgba(141,184,240,0.2); color:#fff; font-weight:800; } /* Tidy-up A1: Settings lit on Settings / Users / Data (the .sm-item.active look); not while a check is open (Q5 = A) */
 .drawer-backdrop { display:none; }
 .frame-main {
   flex:1; min-width:0; display:flex; flex-direction:column;
@@ -641,6 +641,7 @@ body.up-open #emptyState, body.up-open #dashboard, body.up-open #band { display:
 body.up-open .sm-item.active { background:transparent; color:#E6EDF6; font-weight:600; } /* Greg 30 Oct Q5 = A: no menu item lit while the page is open */
 body.up-open .sm-item.active:hover { background:rgba(141,184,240,0.12); color:#fff; }
 body.up-open .sm-item.active .sm-dot { background:rgba(255,255,255,0.35); }
+body.set-open #emptyState, body.set-open #dashboard, body.up-open .set-page { display:none !important; } /* Tidy-up A1 (Q10 = A): Settings / Users / Data step in for the empty state and the dashboard (their own .hidden is left as it is); a check page replaces them too */
 .up-band .band-line { overflow-wrap:anywhere; }
 @media (max-width:900px) { .up-band .band-inner, .up-band .band-text { min-width:0; max-width:100%; } .up-band .band-company, .up-band .band-line { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; } } /* D-13b (C10): one line each on phones, the full text in the title */
 .fc-tiles.up-tiles { display:flex; flex-wrap:wrap; } /* 5 in a row where they fit; numbers never split: a box too narrow for its number takes a row of its own */
@@ -1704,7 +1705,6 @@ input[type=file] { display: none; }
   .sm-upload { display:flex; }
   .sm-item { height:46px; font-size:16px; }
   .sm-foot { height:44px; }
-  .sm-foot.sm-phone { display:flex; }
   .topbar { height:auto; min-height:56px; flex-wrap:wrap; gap:10px; padding:6px 12px; }
   .tb-icon.tb-menu { display:flex; width:44px; height:44px; }
   .tb-menu .icon { width:20px; height:20px; }
@@ -1855,6 +1855,7 @@ input[type=file] { display: none; }
 @media print {
   .side-menu, .topbar, .band, .history-section { display: none !important; } /* D-14: .compare-section (dead) removed */
   .tab-panel { display: block !important; }
+  .set-page:not(.active) { display: none !important; } /* Tidy-up A1: a print never adds the Settings pages that are not showing */
   .sub-panel { display: block !important; }
   /* D-5c: band ⋯ → Print on Vehicles (vehPrint): the Vehicles list only, full
      width, without its controls; a row or an open box never split over pages */
@@ -2055,8 +2056,9 @@ body.role-write [data-role="readonly"] { display: none !important; }
     <button type="button" class="sm-upload" data-role="write" onclick="closeDrawer();upPickFile()"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>Upload statement</button>
     <div class="sm-items" id="menuItems"></div>
     <div class="sm-grow"></div>
-    <button type="button" class="sm-foot" onclick="closeDrawer();openAccountPanel()"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Settings</button>
-    <button type="button" class="sm-foot sm-phone" onclick="closeDrawer();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
+    <!-- Tidy-up A1 (2 Dec 2026): Settings = the owner's Settings page (lit on Settings / Users / Data); Log out on computers too (Q2 = B) -->
+    <button type="button" class="sm-foot" id="menuSettings" data-role="owner" onclick="menuGo('settings')"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>Settings</button>
+    <button type="button" class="sm-foot" onclick="closeDrawer();logout()"><svg class="icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button>
   </nav>
   <div class="frame-main">
     <header class="topbar">
@@ -2414,6 +2416,12 @@ body.role-write [data-role="readonly"] { display: none !important; }
     </div>
 
   </div>
+
+  <!-- Tidy-up A1 (2 Dec 2026): Settings and its two pages, OUTSIDE #dashboard so they show with no statements too
+       (Q10 = A). While one shows, body.set-open puts the empty state and the dashboard aside (setPageFrame). Owner only. -->
+  <div class="tab-panel set-page" id="tab-settings" data-role="owner"></div>
+  <div class="tab-panel set-page" id="tab-users" data-role="owner"></div>
+  <div class="tab-panel set-page" id="tab-data" data-role="owner"></div>
 </main>
   </div><!-- /.frame-main -->
 </div><!-- /.frame -->
@@ -2897,6 +2905,7 @@ async function showDashboard(){
   profileReady=loadMyProfile(); // role + name; not awaited here — write controls stay hidden until applyRoleUI() runs; automatic writes await it
   renderDashboard();          // fast paint from the local cache
   if(location.hash==='#fuelchecks')switchDashTab('fuelchecks'); // D-2: reload / bookmark of the Fuel checks page
+  setAddrGo(); // Tidy-up A1 (Q3 = A): reload / bookmark of #users / #data — opens once the role is known (owner only)
   if(currentDashTab==='overview'){fetchDriverCounts();ovDrvLoad();} // D-4b: the Overview opens first — its Drivers tile; D-9b: + the narrow driver list for Coming up
   const fuelSync=syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
@@ -3724,17 +3733,27 @@ let currentDashTab='overview';
 // D-2: 'fuelchecks' is a page under Cost per km (no menu item): the menu keeps
 // Cost per km lit, the address carries #fuelchecks (reload, Back, bookmark).
 // D-6a: 'vehicle' (one vehicle's page) is a page under Vehicles the same way.
-function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab==='vehicle'?'vehicles':tab;}
+// Tidy-up A1: 'users' and 'data' are pages under Settings the same way (Settings lit in the menu foot).
+function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab==='vehicle'?'vehicles':tab==='users'||tab==='data'?'settings':tab;}
+// Tidy-up A1 (2 Dec 2026): the owner's Settings page and its Users / Data pages. Anyone else (and anyone whose role is
+// not known yet) asking for one lands on Overview. Users and Data have an address (#users / #data, Q3 = A); Settings has
+// none (like Reports).
+const SET_TABS=['settings','users','data'];
+function setAddrOf(tab){return tab==='users'?'#users':tab==='data'?'#data':'';}
+function setAddrTab(){return location.hash==='#users'?'users':location.hash==='#data'?'data':'';}
 function switchDashTab(tab){
   if(!upGate(()=>switchDashTab(tab)))return; // D-7c: a check open → "Leave without saving?" first (no check open: carries straight on)
+  if(SET_TABS.includes(tab)&&!isOwner())tab='overview'; // Tidy-up A1: Settings / Users / Data are the owner's
   const from=currentDashTab; // D-6d
   if(currentDashTab==='vehicle'&&tab!=='vehicle')vpLeave(); // D-6a
+  if(from==='users'&&tab!=='users')closeInviteForm(); // Tidy-up A1: no invite link stays in the page once Users is left (menu, Back, a role drop)
   currentDashTab=tab;
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+tab));
   menuSetActive(menuTabOf(tab));renderBand(); // D-1: the left menu and the band follow the page
   if(tab==='fuelchecks'){renderFuelChecks();if(location.hash!=='#fuelchecks')location.hash='fuelchecks';}
   else if(location.hash==='#fuelchecks'&&tab!=='vehicle')history.replaceState(null,'',location.pathname+location.search); // D-6d: to a vehicle page the #fuelchecks step stays (vpAddrFollow), so Back returns to it
   vpAddrFollow(from,tab); // D-6d: #vehicle=<plate> on the vehicle page only
+  setAddrFollow(tab); // Tidy-up A1: #users / #data on those two pages only
   if(tab==='overview'){fetchManagerActivity().then(renderNaMgrRow);fetchDriverCounts();ovDrvLoad(); // D-4a: the card's row in Needs attention; D-4b: the Drivers tile's counts; D-9b: the narrow driver list (Coming up)
     renderOverview(fcCounts(),new Map(),state.reports.length===0&&hasApprovedReadings());} // D-4c: drawn when opened (a fresh count + figures Map, as the Cost per km page does)
   if(tab==='cpk')renderCpkTab();
@@ -3744,6 +3763,31 @@ function switchDashTab(tab){
   if(tab==='maint')renderMaintTab();
   if(tab==='reports'){currentRepSub='reports';renderReportsTab();renderRecentlyDeleted();}
 }
+// Tidy-up A1 (Q3 = A), the #fuelchecks pattern: opening Users / Data sets its address (a new history step, so Back
+// returns to Settings); any other page clears it without a step.
+function setAddrFollow(tab){
+  const want=setAddrOf(tab);
+  if(want){if(location.hash!==want)location.hash=want.slice(1);}
+  else if(setAddrTab())history.replaceState(null,'',location.pathname+location.search);
+}
+// A reload / bookmark (showDashboard), a typed #users / #data or Forward onto one (the hashchange listener). The role
+// first (profileReady): the owner gets the page; anyone else Overview with the address cleared. Nothing happens if the
+// person moved on while the role was being read.
+async function setAddrGo(){
+  const tab=setAddrTab();if(!tab)return;
+  if(!PROFILE.loaded){
+    const at=currentDashTab;
+    try{await profileReady;}catch{}
+    if(setAddrTab()!==tab||currentDashTab!==at||document.getElementById('uploadPreview'))return;
+  }
+  if(isOwner()){if(currentDashTab!==tab)switchDashTab(tab);return;}
+  history.replaceState(null,'',location.pathname+location.search);
+  if(currentDashTab!=='overview')switchDashTab('overview');
+}
+// Tidy-up A1 (Q10 = A): Settings / Users / Data sit outside #dashboard, so they show with no statements too. While one
+// shows, body.set-open puts the empty state and the dashboard aside (CSS); on any other page the class goes and what
+// renderDashboard / clearAllData last set (the empty state with no months, else the dashboard) shows again, untouched.
+function setPageFrame(){document.body.classList.toggle('set-open',SET_TABS.includes(currentDashTab));}
 
 // D-1: the former sub-tabs are stacked sections (always visible); the two
 // switch… helpers keep their names for the deep links and now scroll to the
@@ -3773,7 +3817,7 @@ function switchRepSub(sub,force){
 //   Maintenance = red flags, known once the Maintenance page has loaded them.
 //   Drivers ("no reading this week") needs a query of its own → not shown.
 const MENU_ITEMS=[['overview','Overview'],['cpk','Cost per km'],['performance','Performance'],['vehicles','Vehicles'],['drivers','Drivers'],['maint','Maintenance'],['reports','Reports']];
-const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Performance',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports',fuelchecks:'Fuel checks'};
+const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Performance',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports',fuelchecks:'Fuel checks',settings:'Settings',users:'Users',data:'Data'}; // Tidy-up A1: + Settings · Users · Data
 let _bandLine=''; // the Overview quiet line (the old strip's figures), set by renderDashboard
 function menuCounts(){
   const c={};
@@ -3796,7 +3840,7 @@ function renderMenu(){
   const c=menuCounts();
   el.innerHTML=MENU_ITEMS.map(([t,l])=>{const n=c[t]||0;return`<button type="button" class="sm-item${t===menuTabOf(currentDashTab)?' active':''}" data-tab="${t}" onclick="menuGo('${t}')"><span class="sm-dot"></span>${l}${n>0?`<span class="sm-count">${n>99?'99+':n}</span>`:''}</button>`;}).join('');
 }
-function menuSetActive(tab){document.querySelectorAll('#menuItems .sm-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));}
+function menuSetActive(tab){document.querySelectorAll('#menuItems .sm-item').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.getElementById('menuSettings')?.classList.toggle('active',tab==='settings');} // Tidy-up A1: the foot Settings is lit on Settings / Users / Data (no #menuItems item then)
 function menuGo(tab){closeDrawer();switchDashTab(tab);window.scrollTo({top:0,behavior:'smooth'});}
 // SB-2c: "vehicle list first" on the empty state. While the vehicle list is KNOWN to be empty (vehListKnownEmpty) a write
 //   user sees two steps: 1 Load your vehicle list (the owner gets the button), 2 Upload your fuel statement, with today's
@@ -3823,15 +3867,16 @@ function emptyStateDraw(){
 }
 function renderBand(){
   emptyStateDraw(); // SB-2c: the empty state follows the vehicle list
+  setPageFrame(); // Tidy-up A1: Settings / Users / Data in place of the empty state and the dashboard
   const t=currentDashTab,hasRep=state.reports.length>0,rep=state.reports[activeReportIndex];
   const readingsOnly=!hasRep&&hasApprovedReadings();
   const set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v;};
   set('bandTitle',t==='vehicle'?vpTitle():BAND_TITLE[t]||''); // D-6a: the vehicle page = "<name> (<plate>)"
   // D-2: the Fuel checks page shows "← Cost per km" in the company slot (board Review2)
   const co=document.getElementById('bandCompany');
-  if(co){if(t==='fuelchecks')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'cpk\')">← Cost per km</button>';else if(t==='vehicle')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'vehicles\')">← All vehicles</button>';else co.textContent=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'';}
+  if(co){if(t==='fuelchecks')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'cpk\')">← Cost per km</button>';else if(t==='vehicle')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'vehicles\')">← All vehicles</button>';else if(t==='users'||t==='data')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'settings\')">← Settings</button>';else co.textContent=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'';} // Tidy-up A1: Users / Data show "← Settings"
   let period='';
-  if(t!=='reports'){ // Reports: the period is picked in Set up (decided)
+  if(t!=='reports'&&!SET_TABS.includes(t)){ // Reports: the period is picked in Set up (decided); Tidy-up A1: Settings / Users / Data have no period
     if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
     else if(t==='performance'&&perfScope==='all'&&hasRep)period='All time'; // D-8b: Performance's own All time, as Cost per km's
     else if(t==='maint'&&maintScope==='all')period='All time'; // D-10a: Maintenance's own All time (jobs need no statement)
@@ -3854,7 +3899,7 @@ function renderBand(){
   if(sw){
     const allOn=(t==='cpk'||t==='performance')&&hasRep||t==='maint',cur=(t==='cpk'&&cpkScope==='overall')||(t==='performance'&&perfScope==='all')||(t==='maint'&&maintScope==='all')?'all':'month'; // D-8b: + Performance; D-10a: + Maintenance (live with no statements too)
     sw.innerHTML=[['month','Month',true],['3m','3 months',false],['ytd','Year to date',false],['all','All time',allOn]].map(([k,l,on])=>`<button type="button" class="ps-pill${cur===k?' active':''}"${on?'':' disabled'} title="${on?'':(k==='all'?'Not on this page yet':'Later')}" onclick="setBandPeriod('${k}')">${l}</button>`).join('');
-    sw.classList.toggle('hidden',(!hasRep&&t!=='maint')||t==='reports'||t==='fuelchecks'||t==='vehicle'||t==='drivers'); // D-9a: + Drivers (this week, no period switch) // D-2: the page follows the month picker only (D-6a: the vehicle page too); D-10a: Maintenance keeps it with no statements (All time = every job)
+    sw.classList.toggle('hidden',(!hasRep&&t!=='maint')||t==='reports'||t==='fuelchecks'||t==='vehicle'||t==='drivers'||SET_TABS.includes(t)); // Tidy-up A1: + Settings / Users / Data // D-9a: + Drivers (this week, no period switch) // D-2: the page follows the month picker only (D-6a: the vehicle page too); D-10a: Maintenance keeps it with no statements (All time = every job)
     sw.classList.toggle('ps-cpk',t==='cpk'||t==='performance'||t==='maint'); // D-3a: on a phone the switch shows on Cost per km only (Month · All time); D-8b: + Performance; D-10a: + Maintenance
   }
   document.getElementById('bandVehActs')?.classList.toggle('hidden',t!=='vehicles'); // D-5a: Scan licences + Add vehicle on the Vehicles band
@@ -3865,7 +3910,7 @@ function renderBand(){
   document.getElementById('bandBulk')?.classList.toggle('hidden',t!=='vehicles'); // D-5b: Edit all dates (write roles; off while the documents failed to load — renderDiscViewBody)
   const mp=document.getElementById('monthPicker');
   if(mp){
-    if(hasRep&&t!=='reports'&&t!=='drivers'){ // D-9a: no month picker on Drivers
+    if(hasRep&&t!=='reports'&&t!=='drivers'&&!SET_TABS.includes(t)){ // D-9a: no month picker on Drivers; Tidy-up A1: nor on Settings / Users / Data
       mp.innerHTML=state.reports.map((r,i)=>`<option value="${i}"${i===activeReportIndex?' selected':''}>${escapeHtml(fmtPeriod(r.scheduleDate)||'Report '+(i+1))}</option>`).join('');
       mp.classList.remove('hidden');
     }else mp.classList.add('hidden');
@@ -9397,6 +9442,8 @@ window.addEventListener('hashchange',()=>{
   const vp=vpAddrPlate(); // D-6d
   if(location.hash==='#fuelchecks'&&currentDashTab!=='fuelchecks'){if(st.fd==='fuelchecks')fcShowMonth(st.month);switchDashTab('fuelchecks');}
   else if(vp!==null)vpAddrGo(vp,st); // D-6d: the vehicle page (Forward to a fill's page lands here: the jump turned its step into this #vehicle= entry, fill kept)
+  else if(setAddrTab()&&currentDashTab!==setAddrTab())setAddrGo(); // Tidy-up A1 (Q3 = A): a typed #users / #data, or Back / Forward onto one — the owner's page, else Overview with the address cleared
+  else if(setAddrOf(currentDashTab)&&location.hash!==setAddrOf(currentDashTab))switchDashTab('settings'); // Tidy-up A1: Back off #users / #data → Settings
   else if(location.hash!=='#fuelchecks'&&currentDashTab==='fuelchecks'){
     if(st.fd==='fill'){fcShowMonth(st.month);switchDashTab('vehicles');} // D-6d: a fill step that never became a vehicle page (not expected) — the list, not the old blocks route
     else switchDashTab('cpk');
