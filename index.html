@@ -4043,7 +4043,8 @@ function saveStorage(d){try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringi
 function lsSetSafe(k,v){try{localStorage.setItem(k,v);return true;}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}return false;}}
 
 // ── FUEL REPORTS ↔ DATABASE (build #4b) ──────────────────────────────────────
-// fuel_reports is the source of truth: one row per tenant per period, soft
+// fuel_reports is the source of truth: one LIVE row per tenant per period
+// (Cleanup C2: the 2 Dec unique index counts live rows only), soft
 // delete via deleted_at (app never issues DELETE — restore lives in the
 // deleted items list since gap B phase 1; Tidy-up B1: on the History page).
 // localStorage (fleet_tracker_v2) is only a cache for fast paint
@@ -4085,15 +4086,16 @@ function saveDirtyPeriods(a){try{localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON
 function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p));}
 
 // SB-9a: true when a plain POST (no on_conflict) was refused because the row is there already — a 409, or a body with
-// Postgres code 23505 (unique_violation). The same answer under the old unique rule (tenant_id, period: a soft-deleted
-// row counts) and the later one that counts live rows only. text = the reply body, read once by the caller.
+// Postgres code 23505 (unique_violation). Cleanup C2: the old unique rule (tenant_id, period, where a soft-deleted row
+// counted) is gone since 2 Dec — the unique index counts live rows only. text = the reply body, read once by the caller.
 function insertExists(status,text){if(status===409)return true;try{return JSON.parse(text)?.code==='23505';}catch{return false;}}
 // F3 (Greg 4–5 Nov), B-61: a month marked dirty by an older version (nothing marks one now) is sent only when that cannot
-// lose anything: no cloud row → a plain POST (SB-9a: no on_conflict, so it works with both unique rules; a 409 = the month
-// came in since the read → the mark stays, no banner, the next load decides again). Any row — live, or soft-deleted, which
+// lose anything: no cloud row → a plain POST (SB-9a: no on_conflict; Cleanup C2: the old unique rule is gone since 2 Dec, so
+// only a live row refuses it; a 409 = the month came in since the read → the mark stays, no banner, the next load decides
+// again). Any row — live, or soft-deleted, which
 // is never brought back — the cloud copy is kept, the mark cleared and ONE banner says so, naming any file this copy holds
 // that the cloud lacks. SB-9a: every row of the period is read and more than one is allowed (a deleted copy and a live one
-// can both be there once the rule counts live rows only): the live row wins; no live row → the newest deleted one.
+// can both be there — the unique index counts live rows only): the live row wins; no live row → the newest deleted one.
 // A failed read / write (or 0 rows back) → the mark stays, as before, and the next load decides again.
 async function flushDirtyFuelReports(){
   const h={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()},base=`${SUPABASE_URL}/rest/v1/fuel_reports`,kept=[];
@@ -5096,11 +5098,11 @@ function mergeStatement(ex,reportData){
 // F3 (B-01, Greg 4–5 Nov): THE one save for a NEW statement — never on this device only.
 //   1. a month with an unsent local copy (an older version's dirty mark) is refused ('dirty');
 //   2. the month's LIVE row is read fresh (SB-9a: deleted_at=is.null — one row at most);
-//   3. no live row → a plain POST (SB-9a: no on_conflict, no ignore-duplicates — so it works with the old unique rule,
-//      tenant_id+period where a soft-deleted row counts, and with the later rule that counts live rows only).
+//   3. no live row → a plain POST (SB-9a: no on_conflict, no ignore-duplicates; Cleanup C2: since 2 Dec the unique index
+//      counts live rows only — the old tenant_id+period rule, where a soft-deleted row counted, is gone).
 //      A 409 / 23505 = the month exists after all → read again: a live row now → merged + PATCHed as below (that
-//      counts as a round); still no live row → a soft-deleted copy holds the period (old rule) → refused ('deleted'),
-//      never PATCHed, never brought back;
+//      counts as a round); still no live row → refused ('deleted'), never PATCHed, never brought back — since the
+//      2 Dec swap only a rare race or an odd 409 gets here ("This month changed. Reload and try again.");
 //      a live row → mergeStatement into the fresh copy → PATCH guarded by updated_at + deleted_at=is.null;
 //   4. 0 rows back = someone saved the month first → read + merge again (3 rounds at most); still stale → refused;
 //   5. success: this tab's copy = what was saved, its stamp noted, the cache saved; THEN the upload ids (B-06).
@@ -5122,7 +5124,7 @@ async function saveStatement(reportData,uploadIds){
       if(!Array.isArray(rows)||rows.length>1)return{ok:false,why:'read'};
       let rep,w;
       if(!rows.length){
-        if(clash)return{ok:false,why:'deleted'}; // SB-9a: the POST lost to a row that is not live — a soft-deleted copy (old unique rule)
+        if(clash)return{ok:false,why:'deleted'}; // SB-9a; Cleanup C2: the POST was refused but no live row is there — since the 2 Dec swap (live-only unique index) a soft-deleted copy no longer refuses it, so only a rare race or an odd 409 lands here
         rep=mergeStatement(null,structuredClone(reportData));
         w=await fetch(`${base}?select=period,updated_at`,{method:'POST',
           headers:{...h,'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify({period,report:rep})});
@@ -5160,7 +5162,7 @@ async function finaliseAndSave(reportData,uploadIds){
   const r=await saveStatement(reportData,uploadIds);
   hideLoading();
   if(!r.ok){
-    console.warn(`[FleetDesk] Statement save refused — ${r.why.length>20?'the month holds another month\'s statement':r.why}`);
+    console.warn(`[FleetDesk] Statement save refused — ${r.why.length>20?'a refusal sentence (shown on screen)':r.why}`);
     const refusal=SAVE_STATEMENT_MSG[r.why]||r.why;
     showErrorBanner(r.why==='read'||r.why==='write'?failMsg(refusal):refusal); // F5a: "no permission" / session words only where a read or write really failed
     return false;
@@ -8767,7 +8769,7 @@ async function deleteReport(i){
     return;
   }
   clearPeriodDirty(period);
-  state.reports.splice(i,1);
+  {const at=state.reports.findIndex(x=>reportPeriod(x)===period);if(at>=0)state.reports.splice(at,1);} // Cleanup C2: by its period — a sync during the await may have moved the list
   if(activeReportIndex>=state.reports.length)activeReportIndex=state.reports.length-1;
   currentReport=null;
   saveStorage(state);
@@ -10472,7 +10474,7 @@ const SAVE_MONTH_MSG={dirty:"This month has changes that haven't reached the clo
 const SAVE_STATEMENT_MSG={...SAVE_MONTH_MSG,
   offline:'Could not reach the cloud, so nothing was saved — not on this device either. Check the connection and try again.',
   dupe:'Part of this statement was just saved — probably on another device. Nothing was saved. Reload the page to see it.',
-  deleted:'This month is in History — restore it first. Nothing was saved.'};
+  deleted:'This month changed. Reload and try again. Nothing was saved.'};
 async function saveMonthSafely(period,change){
   if(loadDirtyPeriods().includes(period))return{ok:false,why:'dirty'};
   const h={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`};
