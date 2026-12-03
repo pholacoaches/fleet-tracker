@@ -4143,7 +4143,7 @@ async function flushDirtyFuelReports(){
 // re-uploaded (so a support restore can't be clobbered and a deleted period
 // doesn't resurrect itself). Safe to run twice: the existence check plus
 // a skip on 409 make a re-run a no-op (SB-9a: a plain POST — no on_conflict,
-// so it works with both unique rules; 409 = the month exists → skipped, not
+// and (SB-10) the 2 Dec live-only unique index is in place; 409 = the month exists → skipped, not
 // an error), and the flag is only set once every upload has succeeded.
 async function migrateLocalFuelReportsOnce(){
   if(localStorage.getItem(nsKey(FUEL_MIGRATED_KEY)))return;
@@ -8770,7 +8770,9 @@ async function deleteReport(i){
     return;
   }
   clearPeriodDirty(period);
+  const shown=state.reports[activeReportIndex]?reportPeriod(state.reports[activeReportIndex]):''; // SB-10 (review v102 #2): the month on screen, read before the splice
   {const at=state.reports.findIndex(x=>reportPeriod(x)===period);if(at>=0)state.reports.splice(at,1);} // Cleanup C2: by its period — a sync during the await may have moved the list
+  if(shown&&shown!==period){const k=state.reports.findIndex(x=>reportPeriod(x)===shown);if(k>=0)activeReportIndex=k;} // SB-10: another month was deleted → the same month stays on screen (the deleted one was on screen → the clamp below, as before)
   if(activeReportIndex>=state.reports.length)activeReportIndex=state.reports.length-1;
   currentReport=null;
   saveStorage(state);
@@ -8894,8 +8896,8 @@ async function restoreDeleted(table,id){
 // SB-9b (Greg Q2 = A): a deleted fuel report comes back through the
 // restore_fuel_month RPC — in one go the fills' ids its delete released go back
 // into the duplicate check and deleted_at is cleared. Refused, nothing restored,
-// when the month already has a live report (once the unique rule counts live
-// rows only) or when any of those fills is now saved in another month.
+// when the month already has a live report (SB-10: the 2 Dec live-only unique
+// index is in place) or when any of those fills is now saved in another month.
 async function restoreFuelMonth(id){
   try{
     const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/restore_fuel_month`,{
