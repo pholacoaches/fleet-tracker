@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <!-- P2-2 CSP. 'unsafe-inline' is required (single-file app: inline script +
      onclick handlers); the win is blocking external script injection and
-     non-allowlisted network targets. Google Fonts entries serve the report
-     window (about:blank inherits this CSP). frame-ancestors can't be set via
-     meta — accepted GitHub Pages limitation. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://wlwwzbyuchsonwugqhww.supabase.co; connect-src 'self' https://wlwwzbyuchsonwugqhww.supabase.co https://fleet-proxy.gjtucker83.workers.dev https://fleet-proxy-dev.gjtucker83.workers.dev https://o4512041337618432.ingest.de.sentry.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
+     non-allowlisted network targets. SB-10: no Google Fonts entries any more — the
+     report window (about:blank inherits this CSP) uses the app's own font files.
+     frame-ancestors can't be set via meta — accepted GitHub Pages limitation. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://wlwwzbyuchsonwugqhww.supabase.co; connect-src 'self' https://wlwwzbyuchsonwugqhww.supabase.co https://fleet-proxy.gjtucker83.workers.dev https://fleet-proxy-dev.gjtucker83.workers.dev https://o4512041337618432.ingest.de.sentry.io; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Fleetrix</title>
 <link rel="icon" type="image/png" sizes="32x32" href="fleetrix-icon-32.png">
@@ -16438,15 +16438,15 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   const reportTitle=reportType==='full'?(vehFilter!=='__all__'?'Vehicle report':'Full fleet report'):'Custom report';
 
   const doc=`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Fleetrix Report — ${escapeHtml(dateStr)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Questrial&family=Jost:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:500;font-display:swap;src:url('fonts/plus-jakarta-sans-latin-500-normal.woff2') format('woff2');} /* SB-10: the report uses the app's own self-hosted font files (500 / 600 / 700 / 800), no Google */
   @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:600;font-display:swap;src:url('fonts/plus-jakarta-sans-latin-600-normal.woff2') format('woff2');} /* Fleetrix L-4: the header word only */
+  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:700;font-display:swap;src:url('fonts/plus-jakarta-sans-latin-700-normal.woff2') format('woff2');}
+  @font-face{font-family:'Plus Jakarta Sans';font-style:normal;font-weight:800;font-display:swap;src:url('fonts/plus-jakarta-sans-latin-800-normal.woff2') format('woff2');}
   @page { margin: 18mm 16mm 26mm; }
   *{box-sizing:border-box;margin:0;padding:0;}
-  /* Century Gothic loads first from the local system; Questrial/Jost are the web fallback */
-  body{font-family:'Century Gothic','Questrial','Jost',sans-serif;color:#1A1A1A;font-size:13px;line-height:1.5;}
+  /* SB-10: the app's own Plus Jakarta Sans (the @font-face rules above); weight 500 = the lightest file we host, as the app's body; tabular-nums lines the figures up, as the app's body */
+  body{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-weight:500;color:#1A1A1A;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums;}
   /* On screen, approximate the printed page margins; in print @page supplies them */
   @media screen{ body{max-width:850px;margin:0 auto;padding:0 34px 24px;} }
 
@@ -16559,7 +16559,8 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   win.document.close();
   if(andPrint)repRecord(()=>repRecordOf(sections,periodVal,vehFilter)); // D-11b (c, Greg's go): Create PDF only — the record, never awaited
   if(andPrint){let done=false;const go=()=>{if(done)return;done=true;try{win.print();}catch{}};
-    if(win.document.readyState==='complete')go();else{win.addEventListener('load',go,{once:true});setTimeout(go,3000);}} // F2 (K11): Create PDF — the print box once, after the report window has loaded (3 s fallback)
+    const ready=()=>{try{win.document.fonts.ready.then(go,go);}catch{go();}}; // SB-10: after load, wait for the report's fonts (no fonts API → print at once)
+    if(win.document.readyState==='complete')ready();else win.addEventListener('load',ready,{once:true});setTimeout(go,3000);} // F2 (K11): Create PDF — the print box once, after the report window has loaded (3 s fallback); SB-10: and its fonts are ready — the 3 s fallback now covers both cases, so it never hangs
 }
 
 initApp();
