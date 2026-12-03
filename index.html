@@ -8795,24 +8795,21 @@ async function renderRecentlyDeleted(){
     const headers={'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()};
     const q='deleted_at=not.is.null&order=deleted_at.desc&limit=100';
     const[rRes,jRes,fRes]=await Promise.all([
-      fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?select=id,plate,odometer,driver_name,created_at,deleted_at,deleted_by_name&${q}`,{headers}),
-      fetch(`${SUPABASE_URL}/rest/v1/maintenance_jobs?select=id,plate,category,description,date_in,total_cost,deleted_at,deleted_by_name&${q}`,{headers}),
+      fetch(`${SUPABASE_URL}/rest/v1/odometer_readings?select=id,plate,odometer,driver_name,deleted_at,deleted_by_name&${q}`,{headers}),
+      fetch(`${SUPABASE_URL}/rest/v1/maintenance_jobs?select=id,plate,category,component,description,total_cost,deleted_at,deleted_by_name&${q}`,{headers}),
       fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?select=id,period,deleted_at,deleted_by_name&${q}`,{headers})
     ]);
     if(!rRes.ok||!jRes.ok||!fRes.ok)throw new Error(`HTTP ${rRes.status}/${jRes.status}/${fRes.status}`);
     const[readings,jobs,reports]=await Promise.all([rRes.json(),jRes.json(),fRes.json()]);
     rdRows=[
-      // Tidy-up B1: each row also keeps its raw plate / category / period (the calm row builds its own words from them)
+      // Tidy-up B1: each row also keeps its raw plate / category / period (the calm row builds its own words from them).
+      // Cleanup C1: and the raw fields its grey line uses (readings: odometer, driver_name; jobs: component, description,
+      // total_cost); the old label / sub (never read since B1) are gone
       ...readings.map(r=>({type:'odometer_readings',id:r.id,deleted_at:r.deleted_at,deleted_by_name:r.deleted_by_name,plate:r.plate,
-        label:`${r.plate||'—'} · ${r.odometer?Number(r.odometer).toLocaleString('en-US')+' km':'—'} · ${r.driver_name||'—'}`,
-        sub:`submitted ${fmtDayMonYear(r.created_at)}`})),
+        odometer:r.odometer,driver_name:r.driver_name})),
       ...jobs.map(j=>({type:'maintenance_jobs',id:j.id,deleted_at:j.deleted_at,deleted_by_name:j.deleted_by_name,plate:j.plate,category:j.category,
-        // fmtRand, not fmtTotalR: this label is escaped as plain text, and
-        // fmtTotalR returns responsive <span> markup (sv-desk/sv-phone).
-        label:`${j.plate||'—'} · ${(MAINT_CATEGORIES[j.category]||MAINT_CATEGORIES.other).label}${j.total_cost?' · '+fmtRand(j.total_cost):''}`,
-        sub:`${j.description?String(j.description).slice(0,60):''} · in ${fmtDayMonYear(j.date_in)}`})),
-      ...reports.map(f=>({type:'fuel_reports',id:f.id,deleted_at:f.deleted_at,deleted_by_name:f.deleted_by_name,period:f.period,
-        label:`${monthLabel(f.period)} fuel report`,sub:''}))
+        component:j.component,description:j.description,total_cost:j.total_cost})),
+      ...reports.map(f=>({type:'fuel_reports',id:f.id,deleted_at:f.deleted_at,deleted_by_name:f.deleted_by_name,period:f.period}))
     ].sort((a,b)=>new Date(b.deleted_at)-new Date(a.deleted_at));
     renderRdList();
   }catch(err){
@@ -8823,8 +8820,9 @@ async function renderRecentlyDeleted(){
 
 // Tidy-up B1: History › Deleted — the dropdown (All types / Readings / Jobs / Reports) picks the type; the newest three of
 // it, then "Show all (N)" (Q6 = A; a new pick starts at three again). One calm row each: "Reading · 106 (FN33KVGP)",
-// "Job · 108 (HT62LMGP) · Brakes", "Report · July 2026" · grey "28 Nov · <who>" (the year only when it is not this
-// year) · a quiet Restore link (owner + manager; the same restoreDeleted call as before).
+// "Job · 108 (HT62LMGP) · Brakes", "Report · July 2026" · a grey line (Cleanup C1: "130,500 km · <driver> · deleted
+// 28 Nov by <who>" — the year only when it is not this year) · a quiet Restore link (owner + manager; the same
+// restoreDeleted call as before).
 let _rdAll=false;
 function rdSetFilter(f){rdFilter=f;_rdAll=false;renderRdList();}
 function rdShowAll(){_rdAll=true;renderRdList();}
@@ -8840,9 +8838,15 @@ function renderRdList(){
   }
   const veh=p=>p?vehicleLabel(p):'—'; // vehicleLabel: the vehicle list already in memory (archived too); an unknown plate stays the plate
   list.innerHTML=(_rdAll?rows:rows.slice(0,3)).map(r=>{
-    const who=(typeof r.deleted_by_name==='string'&&r.deleted_by_name.trim())||'Unknown';
+    const who=typeof r.deleted_by_name==='string'?r.deleted_by_name.trim():''; // Cleanup C1 (Q4 = A): "by <name>" only when there is a name — never "Unknown"
     const what=r.type==='odometer_readings'?veh(r.plate):r.type==='maintenance_jobs'?`${veh(r.plate)} · ${(MAINT_CATEGORIES[r.category]||MAINT_CATEGORIES.other).label}`:monthLabel(r.period);
-    return`<div class="hi-row"><span class="hi-main">${escapeHtml(RD_TYPES[r.type].label+' · '+what)}</span><span class="hi-sub">${escapeHtml([fmtSADayMonY(r.deleted_at),who].filter(Boolean).join(' · '))}</span><span class="hi-act"><button type="button" class="set-link" data-role="write" onclick="restoreDeleted('${r.type}',${escapeHtml(JSON.stringify(r.id))})">Restore</button></span></div>`;
+    // Cleanup C1 (Q1 = A): the grey line tells two rows of one vehicle apart — a reading: km · driver; a job: the component
+    // (else the description), cut to 40 characters · the cost (fmtRand: plain text — fmtTotalR returns markup); a report:
+    // nothing — then always "deleted <date>" (+ " by <name>")
+    const tx=x=>x==null?'':String(x).trim(),cut=s=>s.length>40?s.slice(0,40)+'…':s,day=fmtSADayMonY(r.deleted_at);
+    const detail=r.type==='odometer_readings'?[Number(r.odometer)>0?Number(r.odometer).toLocaleString('en-US')+' km':'',tx(r.driver_name)]:r.type==='maintenance_jobs'?[cut(tx(r.component)||tx(r.description)),Number(r.total_cost)>0?fmtRand(r.total_cost):'']:[];
+    const sub=[...detail,'deleted'+(day?' '+day:'')+(who?' by '+who:'')].filter(Boolean).join(' · ');
+    return`<div class="hi-row"><span class="hi-main">${escapeHtml(RD_TYPES[r.type].label+' · '+what)}</span><span class="hi-sub">${escapeHtml(sub)}</span><span class="hi-act"><button type="button" class="set-link" data-role="write" onclick="restoreDeleted('${r.type}',${escapeHtml(JSON.stringify(r.id))})">Restore</button></span></div>`;
   }).join('')+(!_rdAll&&rows.length>3?`<button type="button" class="rep-made-more" onclick="rdShowAll()">Show all (${rows.length})</button>`:'');
 }
 
@@ -8906,8 +8910,8 @@ async function restoreFuelMonth(id){
     const out=await res.json().catch(()=>null);
     if(out?.ok!==true){
       const why=out?.reason;
-      if(why==='live_exists'){alert(`${out.period?monthLabel(out.period):'This month'} already has a report. Delete that one first if you want this copy back. Nothing was restored.`);return;}
-      if(why==='ids_in_use'){alert('Some fills of this copy are now saved in another month. Nothing was restored.');return;}
+      if(why==='live_exists'){appNote('Not restored',`${out.period?monthLabel(out.period):'This month'} already has a report. Delete that one first if you want this copy back. Nothing was restored.`);return;}
+      if(why==='ids_in_use'){appNote('Not restored','Some fills of this copy are now saved in another month. Nothing was restored.');return;}
       if(why==='not_found'){
         console.error('[FleetDesk] Restore matched no row:','fuel_reports',id);
         alert('Restore didn\'t save — it may already have been restored. Refreshing the list.');
@@ -15081,6 +15085,17 @@ function maintAsk(title,text,keep,go){
     box.innerHTML=`<div class="up-leave-card"><div class="up-leave-t" id="mjAskT">${e(title)}</div><div class="up-leave-s" id="mjAskS">${e(text)}</div><div class="up-leave-b"><button type="button" class="up-btn up-cancel" data-ask="keep">${e(keep)}</button><button type="button" class="up-btn up-save" data-ask="go">${e(go)}</button></div></div>`;
     box.addEventListener('click',ev=>{const b=ev.target?.closest?.('[data-ask]');if(!b)return;box.remove();res(b.dataset.ask==='go');});
     document.body.appendChild(box);box.querySelector('[data-ask="keep"]').focus();
+  });
+}
+// Cleanup C1 (Q3 = A): a note in the same in-page box as maintAsk, with ONE button — a solid blue "OK", focused on open;
+// OK closes it (resolves). Nothing is sent. Used where a Restore is refused ("Not restored").
+function appNote(title,text){
+  return new Promise(res=>{
+    document.querySelector('.app-note')?.remove();
+    const e=escapeHtml,box=document.createElement('div');box.className='up-leave app-note';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','appNoteT');box.setAttribute('aria-describedby','appNoteS');
+    box.innerHTML=`<div class="up-leave-card"><div class="up-leave-t" id="appNoteT">${e(title)}</div><div class="up-leave-s" id="appNoteS">${e(text)}</div><div class="up-leave-b"><button type="button" class="up-btn up-save" data-note="ok">OK</button></div></div>`;
+    box.addEventListener('click',ev=>{const b=ev.target?.closest?.('[data-note]');if(!b)return;box.remove();res();});
+    document.body.appendChild(box);box.querySelector('[data-note="ok"]').focus();
   });
 }
 function maintDeleteAsk(job){
