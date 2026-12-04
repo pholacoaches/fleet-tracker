@@ -11788,8 +11788,9 @@ async function fetchSubmissions(){
     // its own — one failing never stops the other (allSettled). The RPC keeps the order it has always given (plate, then
     // newest first — its own ORDER BY), with id last so the pages never overlap: addSubmissionTx keeps the FIRST of two
     // readings with the same odometer, and a readings-only block takes its plate spelling from the first reading.
+    // DrvCodes K2: every readings column except driver_code (a driver's login code — never in a reply, the DB locks it after v105)
     const[pend,appr]=await Promise.allSettled([
-      fetchAllPages('odometer_readings?select=*&or=(status.is.null,status.eq.pending)&deleted_at=is.null&order=created_at.desc,id.desc'),
+      fetchAllPages('odometer_readings?select=id,plate,created_at,odometer,photo_url,notes,status,ai_odometer,tenant_id,driver_name,photo_path,photo_verified,history_flag,deleted_at,deleted_by,deleted_by_name,history_cleared_at,history_cleared_by&or=(status.is.null,status.eq.pending)&deleted_at=is.null&order=created_at.desc,id.desc'),
       fetchAllPages('rpc/approved_readings_per_vehicle?order=plate,created_at.desc,id',{method:'POST',body:JSON.stringify({p_limit:10})})
     ]);
     const pendOk=pend.status==='fulfilled',apprOk=appr.status==='fulfilled';
@@ -12063,8 +12064,9 @@ async function pollForNewSubmissions(){
     // B7 (7-4b2): changes to readings this tab already holds (approved /
     // flagged / deleted / cleared elsewhere) — only the flagged ones are asked for.
     await syncFlaggedReadings().catch(err=>{if(!(err&&err.name==='AbortError'))console.error('[FleetDesk] Flagged-readings sync error:',err);});
+    // DrvCodes K2: every readings column except driver_code (a driver's login code — never in a reply, the DB locks it after v105)
     const res=await fetchAllWithTimeout(
-      `${SUPABASE_URL}/rest/v1/odometer_readings?select=*&created_at=gt.${encodeURIComponent(pollTimestamp)}&deleted_at=is.null&order=created_at.asc`,
+      `${SUPABASE_URL}/rest/v1/odometer_readings?select=id,plate,created_at,odometer,photo_url,notes,status,ai_odometer,tenant_id,driver_name,photo_path,photo_verified,history_flag,deleted_at,deleted_by,deleted_by_name,history_cleared_at,history_cleared_by&created_at=gt.${encodeURIComponent(pollTimestamp)}&deleted_at=is.null&order=created_at.asc`,
       {headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}}
     );
     if(!res.ok)return;
@@ -15678,11 +15680,12 @@ async function renderDriverWatchdog(){
   const wd=document.getElementById('driverWatchdog');
   if(!wd)return;
   try{
-    // SB-6c: the week's readings in pages (100 vehicles × 7 days can pass the 1,000-row limit); a failed page throws →
-    // the catch below empties the band, as a failed read did
-    const rows=await fetchAllPages(`odometer_readings?select=driver_code&deleted_at=is.null&created_at=gte.${encodeURIComponent(weekStartISO())}&order=id`);
-    const submitted=new Set(rows.map(r=>r.driver_code).filter(Boolean));
-    const missing=driversData.filter(d=>d.active&&!submitted.has(d.personal_code));
+    // DrvCodes K2: from driver ids, no code read — driver_last_reading() gives (driver_id, last_at) for every driver of the
+    // company: the newest reading not deleted, any status, on the driver's current code (the rows this read counted before).
+    // Sent this week = last_at on / after Monday 00:00 local. In pages; a failed page throws → the catch below empties the band
+    const rows=await fetchAllPages('rpc/driver_last_reading?order=driver_id',{method:'POST',body:'{}'});
+    const since=new Date(weekStartISO()),submitted=new Set(rows.filter(r=>r&&r.last_at&&new Date(r.last_at)>=since).map(r=>r.driver_id));
+    const missing=driversData.filter(d=>d.active&&!submitted.has(d.id));
     // D-9a (board TabDrv2): the sheet's to-do band — the count chip, "Out of <N> active drivers", [Show them] = the
     // table filtered to these drivers (no name / phone list of its own); all sent = the green line
     _drv.missing=new Set(missing.map(d=>d.id));
@@ -15697,12 +15700,12 @@ async function renderDriverWatchdog(){
 
 // ── PER-DRIVER SUBMISSION HISTORY (paged, DB only — never localStorage) ──────
 const DRIVER_HISTORY_PAGE=20;
-let _dhCode=null,_dhRows=[],_dhBusy=false,_dhHasMore=false;
+let _dhId=null,_dhRows=[],_dhBusy=false,_dhHasMore=false; // DrvCodes K2: the driver's id (was _dhCode, the code)
 
 async function openDriverHistory(id){
   const d=driversData.find(x=>x.id===id);
   if(!d)return;
-  _dhCode=d.personal_code;
+  _dhId=d.id;
   _dhRows=[];
   document.getElementById('dhTitle').innerHTML=`${svgIcon('book','icon-lead')}${escapeHtml(d.name)}${isOwner()?' — '+escapeHtml(d.personal_code):''}`; // D-9a (Q5 A): the code for the owner only (was owner + manager)
   document.getElementById('dhList').innerHTML='<div class="notif-empty">Loading history…</div>';
@@ -15713,17 +15716,16 @@ async function openDriverHistory(id){
 }
 
 async function loadDriverHistoryPage(){
-  if(_dhBusy||!_dhCode)return;
+  if(_dhBusy||!_dhId)return;
   _dhBusy=true;
   const btn=document.getElementById('dhMoreBtn');
   btn.disabled=true;btn.textContent='Loading…';
   try{
-    const res=await fetch(
-      `${SUPABASE_URL}/rest/v1/odometer_readings?select=id,plate,odometer,status,created_at,photo_verified,photo_path,photo_url&driver_code=eq.${encodeURIComponent(_dhCode)}&deleted_at=is.null&order=created_at.desc&limit=${DRIVER_HISTORY_PAGE}&offset=${_dhRows.length}`,
-      {headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}}
-    );
+    // DrvCodes K2: driver_history() — that driver's readings not deleted, newest first (created_at, then id), own company only;
+    // the same 8 columns as before. The driver's id goes in the POST body: no code is ever put in a URL
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/driver_history`,{method:'POST',headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json'},body:JSON.stringify({p_driver_id:_dhId,p_limit:DRIVER_HISTORY_PAGE,p_offset:_dhRows.length})});
     if(!res.ok){
-      console.error('[FleetDesk] Driver history fetch failed:',res.status,await res.text().catch(()=>''));
+      console.error('[FleetDesk] Driver history fetch failed:',res.status); // DrvCodes K2: status only (the reply body is not logged)
       document.getElementById('dhList').innerHTML='<div class="notif-empty">Could not load history. Please check your connection and try again.</div>';
       return;
     }
@@ -15777,7 +15779,7 @@ function renderDriverHistoryList(hasMore){
 
 function closeDriverHistory(){
   document.getElementById('driverHistoryModal').style.display='none';
-  _dhCode=null;_dhRows=[];
+  _dhId=null;_dhRows=[];
 }
 
 function driverLink(code){
@@ -16904,7 +16906,7 @@ async function deleteReading(id){
     if(state.reports.length===0)renderDashboard();
     else filterVehicles();
     refreshDriverChecks(); // B7 (7-4b2)
-    if(_dhCode){
+    if(_dhId){ // DrvCodes K2: the history pop-up is open (was _dhCode)
       _dhRows=_dhRows.filter(r=>r.id!==id);
       renderDriverHistoryList(_dhHasMore);
     }
