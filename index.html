@@ -4025,7 +4025,7 @@ async function drvOffRead(v){
   const gen=++_drvOffGen,q=String(v).trim().toLowerCase();
   try{
     const rows=await fetchAllPages('drivers?select=id,name&active=eq.false&order=id'); // BSav-1 P2: in pages; a refused / failed page throws (silent below, as before)
-    if(gen!==_drvOffGen||document.getElementById('searchInput')?.value!==v||!Array.isArray(rows))return;
+    if(gen!==_drvOffGen||document.getElementById('searchInput')?.value!==v)return;
     if(rows.some(d=>String(d.name||'').toLowerCase().includes(q)))drvOpenSearch(String(v).trim(),'off');
   }catch{}
 }
@@ -8134,7 +8134,7 @@ function ovComingUpHtml(){
 }
 // D-9b (Q1 A): the Overview's narrow driver list — active drivers' id, name and the two dates; never a code or a phone,
 // never select=*. Asked when the Overview opens (with driver_counts); a failed read = no driver rows in Coming up and a
-// quiet console.warn (status only). Then Coming up and the menu are redrawn.
+// quiet console.warn (status / message only). Then Coming up and the menu are redrawn.
 let _ovDrv={state:'',rows:[]},_ovDrvGen=0;
 async function ovDrvLoad(){
   const gen=++_ovDrvGen;
@@ -8861,7 +8861,7 @@ async function restoreDeleted(table,id){
     });
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] Restore failed:',table,res.status,await res.text().catch(()=>''));
+      console.error('[FleetDesk] Restore failed:',table,res.status); // DrvCodes K3: status only (the reply body can quote row values)
       appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
       return;
     }
@@ -15496,7 +15496,7 @@ async function fetchDrivers(){
     if(keys&&isOwner()){const byId=new Map(keys.map(k=>[k&&k.id,k]));rows.forEach(d=>{const k=byId.get(d.id);if(k){d.phone=k.phone;d.personal_code=k.personal_code;}});}
     driversData=rows;
     return true;
-  }catch(err){console.error('[FleetDesk] fetchDrivers failed:',err&&err.message);return false;} // status only — drivers rows hold personal codes
+  }catch(err){console.error('[FleetDesk] fetchDrivers failed:',err&&err.message);return false;} // status / message only — drivers rows hold personal codes
 }
 
 // D-9a (board TabDrv2, Greg 31 Oct Q5 A): the Drivers page — the sheet's to-do band (renderDriverWatchdog), the
@@ -15522,7 +15522,7 @@ async function renderDriversTab(){
 }
 // D-9b (Q7 A): "Last reading sent" — driver_last_reading() (Greg's SQL): one row per driver of the caller's company,
 // (driver_id, last_at), no codes / phones; last_at null = never (readings sent under an older code don't count).
-// One call each time the Drivers page opens. A failed read shows "—"; only the status is warned (no alert).
+// One call each time the Drivers page opens. A failed read shows "—"; only the status / message is warned (no alert).
 let _drvLast={state:'',map:new Map()},_drvLastGen=0;
 async function drvLastLoad(){
   const gen=++_drvLastGen;
@@ -16882,7 +16882,7 @@ async function deleteReading(id){
     });
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] Reading delete failed:',res.status,await res.text().catch(()=>''));
+      console.error('[FleetDesk] Reading delete failed:',res.status); // DrvCodes K3: status only (the reply body can quote row values)
       alert(failMsg('Could not delete the reading. Please check your connection and try again.'));
       return;
     }
