@@ -4024,9 +4024,7 @@ function drvOffLookup(v){
 async function drvOffRead(v){
   const gen=++_drvOffGen,q=String(v).trim().toLowerCase();
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=id,name&active=eq.false`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
-    if(!res.ok)return;
-    const rows=await res.json().catch(()=>null);
+    const rows=await fetchAllPages('drivers?select=id,name&active=eq.false&order=id'); // BSav-1 P2: in pages; a refused / failed page throws (silent below, as before)
     if(gen!==_drvOffGen||document.getElementById('searchInput')?.value!==v||!Array.isArray(rows))return;
     if(rows.some(d=>String(d.name||'').toLowerCase().includes(q)))drvOpenSearch(String(v).trim(),'off');
   }catch{}
@@ -4309,11 +4307,8 @@ async function migrateLocalServiceOnce(){
   // Only rows that pass the DB checks (both values > 0) are uploaded
   const plates=Object.keys(local||{}).filter(p=>local[p]&&local[p].lastServiceOdo>0&&local[p].interval>0);
   if(plates.length){
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicle_service?select=plate`,{
-      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()}
-    });
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    const existing=new Set((await res.json()).map(r=>r.plate));
+    const rows=await fetchAllPages('vehicle_service?select=id,plate&order=id'); // BSav-1 P2: in pages (one reply stops at 1,000 rows); a failed page throws, as before
+    const existing=new Set(rows.map(r=>r.plate));
     const missing=plates.filter(p=>!existing.has(p));
     if(missing.length){
       const ins=await fetch(`${SUPABASE_URL}/rest/v1/vehicle_service?on_conflict=tenant_id,plate`,{
@@ -4329,12 +4324,9 @@ async function migrateLocalServiceOnce(){
 }
 
 async function fetchVehicleServiceFromDb(){
-  const res=await fetch(`${SUPABASE_URL}/rest/v1/vehicle_service?select=plate,last_service_odo,service_interval`,{
-    headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()}
-  });
-  if(!res.ok)throw new Error('HTTP '+res.status);
+  const rows=await fetchAllPages('vehicle_service?select=id,plate,last_service_odo,service_interval&order=id'); // BSav-1 P2: in pages (one reply stops at 1,000 rows); a failed page throws, as before
   const map={};
-  (await res.json()).forEach(r=>{map[r.plate]={lastServiceOdo:r.last_service_odo,interval:r.service_interval};});
+  rows.forEach(r=>{map[r.plate]={lastServiceOdo:r.last_service_odo,interval:r.service_interval};});
   return map;
 }
 
@@ -8148,15 +8140,11 @@ async function ovDrvLoad(){
   const gen=++_ovDrvGen;
   const failed=why=>{console.warn('[FleetDesk] Coming up drivers not loaded:',why);_ovDrv={state:'failed',rows:[]};renderOvComingUp();};
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=id,name,licence_expiry,prdp_expiry&active=eq.true`,{headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}});
+    const rows=await fetchAllPages('drivers?select=id,name,licence_expiry,prdp_expiry&active=eq.true&order=id'); // BSav-1 P2: in pages; a refused / failed page throws → failed() below
     if(gen!==_ovDrvGen)return;
-    if(!res.ok)return failed(res.status);
-    const rows=await res.json().catch(()=>null);
-    if(gen!==_ovDrvGen)return;
-    if(!Array.isArray(rows))return failed('unexpected answer');
     _ovDrv={state:'ok',rows};
     renderOvComingUp();renderMenu();
-  }catch(err){if(gen===_ovDrvGen)failed(err&&err.name||'network error');}
+  }catch(err){if(gen===_ovDrvGen)failed(err&&err.message||'network error');}
 }
 // Coming up's driver items: a licence / PrDP expired or within the drivers' 60 days (drvDue = the Drivers page's red / orange tests),
 // by days (most overdue first), then name, licence before PrDP
@@ -15496,13 +15484,9 @@ let driverFormMode=null; // null = closed, 'add' = new driver, otherwise the id 
 
 async function fetchDrivers(){
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=*&order=name.asc`,{
-      headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`}
-    });
-    if(!res.ok){console.error('[FleetDesk] fetchDrivers failed:',res.status);return false;} // status only — drivers rows hold personal codes
-    driversData=await res.json();
+    driversData=await fetchAllPages('drivers?select=*&order=name.asc,id.asc'); // BSav-1 P2: in pages; id breaks a tie on name, so no row is skipped or repeated between pages
     return true;
-  }catch(err){console.error('[FleetDesk] fetchDrivers failed:',err);return false;}
+  }catch(err){console.error('[FleetDesk] fetchDrivers failed:',err&&err.message);return false;} // status only — drivers rows hold personal codes
 }
 
 // D-9a (board TabDrv2, Greg 31 Oct Q5 A): the Drivers page — the sheet's to-do band (renderDriverWatchdog), the
@@ -15535,15 +15519,11 @@ async function drvLastLoad(){
   _drvLast={state:'',map:new Map()};
   const failed=why=>{console.warn('[FleetDesk] last readings not loaded:',why);_drvLast={state:'failed',map:new Map()};drvDraw();};
   try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/driver_last_reading`,{method:'POST',headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json'},body:'{}'});
+    const rows=await fetchAllPages('rpc/driver_last_reading?order=driver_id',{method:'POST',body:'{}'}); // BSav-1 P2: in pages (the SB-6a RPC form); a refused / failed page throws → failed() below
     if(gen!==_drvLastGen)return;
-    if(!res.ok)return failed(res.status);
-    const rows=await res.json().catch(()=>null);
-    if(gen!==_drvLastGen)return;
-    if(!Array.isArray(rows))return failed('unexpected answer');
     _drvLast={state:'ok',map:new Map(rows.map(r=>[r&&r.driver_id,r&&r.last_at||null]))};
     drvDraw();
-  }catch(err){if(gen===_drvLastGen)failed(err&&err.name||'network error');}
+  }catch(err){if(gen===_drvLastGen)failed(err&&err.message||'network error');}
 }
 // The cell: Today · Yesterday · N days ago · Never (calendar days, this browser's dates); orange bold for a driver in
 // the watchdog's "no reading this week" set (the colour always agrees with the to-do band); deactivated = grey
