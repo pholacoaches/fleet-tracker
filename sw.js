@@ -1,4 +1,4 @@
-const CACHE = 'fleetdesk-v104';
+const CACHE = 'fleetdesk-v105';
 const PRECACHE = [
   '/fleet-tracker/',
   '/fleet-tracker/index.html',
