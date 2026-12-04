@@ -8874,14 +8874,14 @@ async function restoreDeleted(table,id){
     if(!res.ok){
       markDenied(res.status);
       console.error('[FleetDesk] Restore failed:',table,res.status,await res.text().catch(()=>''));
-      alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+      appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
       return;
     }
     const rows=await res.json();
     if(!Array.isArray(rows)||rows.length===0){
       noteDenied();
       console.error('[FleetDesk] Restore matched no row:',table,id);
-      alert('Restore didn\'t save — it may already have been restored. Refreshing the list.');
+      appNote('Not restored','Restore didn\'t save — it may already have been restored. Refreshing the list.');
       renderRecentlyDeleted();
       return;
     }
@@ -8890,7 +8890,7 @@ async function restoreDeleted(table,id){
     renderRecentlyDeleted();
   }catch(err){
     console.error('[FleetDesk] Restore error:',err);
-    alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+    appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
   }
 }
 // SB-9b (Greg Q2 = A): a deleted fuel report comes back through the
@@ -8908,7 +8908,7 @@ async function restoreFuelMonth(id){
     if(!res.ok){
       markDenied(res.status);
       console.error('[FleetDesk] Restore failed:','fuel_reports',res.status,await res.text().catch(()=>''));
-      alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+      appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
       return;
     }
     // {ok:true,id,period,ids_back} | {ok:false,reason:'live_exists',period} | {ok:false,reason:'ids_in_use',count} | {ok:false,reason:'denied'|'not_found'}
@@ -8919,13 +8919,13 @@ async function restoreFuelMonth(id){
       if(why==='ids_in_use'){appNote('Not restored','Some fills of this copy are now saved in another month. Nothing was restored.');return;}
       if(why==='not_found'){
         console.error('[FleetDesk] Restore matched no row:','fuel_reports',id);
-        alert('Restore didn\'t save — it may already have been restored. Refreshing the list.');
+        appNote('Not restored','Restore didn\'t save — it may already have been restored. Refreshing the list.');
         renderRecentlyDeleted();
         return;
       }
       if(why==='denied')noteDenied();
       console.error('[FleetDesk] Restore refused:','fuel_reports',why||'no answer');
-      alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+      appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
       return;
     }
     state.reports=await fetchFuelReportsFromDb();
@@ -8936,7 +8936,7 @@ async function restoreFuelMonth(id){
     renderRecentlyDeleted();
   }catch(err){
     console.error('[FleetDesk] Restore error:',err);
-    alert(failMsg('Could not restore the item. Please check your connection and try again.'));
+    appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
   }
 }
 
