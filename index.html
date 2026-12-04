@@ -15482,9 +15482,17 @@ async function deleteMaintJob(id){
 let driversData=[];
 let driverFormMode=null; // null = closed, 'add' = new driver, otherwise the id of the driver being edited
 
+// DrvCodes K1: the list never asks for a driver's phone or login code (the columns the DB locks after v105). The Owner's
+// phone + code come from owner_driver_keys() (owner only; anyone else gets 403) and are merged onto the rows by id; for
+// everyone else the rows have no phone / personal_code keys at all. The role is awaited first (an Owner's Drivers page can
+// open before the profile arrives). Either read failing → false, driversData untouched (nothing half-merged).
 async function fetchDrivers(){
   try{
-    driversData=await fetchAllPages('drivers?select=*&order=name.asc,id.asc'); // BSav-1 P2: in pages; id breaks a tie on name, so no row is skipped or repeated between pages
+    const rows=await fetchAllPages('drivers?select=id,name,licence_expiry,prdp_expiry,active,created_at&order=name.asc,id.asc'); // BSav-1 P2: in pages; id breaks a tie on name, so no row is skipped or repeated between pages
+    if(!PROFILE.loaded){try{await profileReady;}catch{}}
+    const keys=isOwner()?await fetchAllPages('rpc/owner_driver_keys?order=id',{method:'POST',body:'{}'}):null;
+    if(keys&&isOwner()){const byId=new Map(keys.map(k=>[k&&k.id,k]));rows.forEach(d=>{const k=byId.get(d.id);if(k){d.phone=k.phone;d.personal_code=k.personal_code;}});}
+    driversData=rows;
     return true;
   }catch(err){console.error('[FleetDesk] fetchDrivers failed:',err&&err.message);return false;} // status only — drivers rows hold personal codes
 }
@@ -15772,32 +15780,12 @@ function closeDriverHistory(){
   _dhCode=null;_dhRows=[];
 }
 
-// personal_code = first 3 letters of the name (A–Z only, padded with X) + 8 random
-// chars from the Worker's 32-char no-lookalike alphabet (A–Z minus I/O, plus 2–9 —
-// must match worker.js DRIVER_CODE_RE exactly). 32⁸ ≈ 1.1 trillion, so the code is
-// unguessable; uniqueness is checked against the fetched list with the DB unique
-// constraint as backstop. Legacy AAA-0000 codes stay valid until regenerated.
-function generateDriverCode(name){
-  const letters=String(name||'').toUpperCase().replace(/[^A-Z]/g,'');
-  const prefix=(letters+'XXX').slice(0,3);
-  const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const existing=new Set(driversData.map(d=>d.personal_code));
-  for(let i=0;i<100;i++){
-    const bytes=crypto.getRandomValues(new Uint8Array(8));
-    let suffix='';
-    for(const b of bytes)suffix+=ALPHABET[b&31]; // 256/32 = 8 exactly → no modulo bias
-    const code=prefix+'-'+suffix;
-    if(!existing.has(code))return code;
-  }
-  return null;
-}
-
 function driverLink(code){
   return new URL('driver.html?d='+encodeURIComponent(code),window.location.href).href;
 }
 
 async function copyDriverLink(code,btn){
-  if(!guardWrite())return;
+  if(!guardOwner())return; // DrvCodes K1: owner only here too (its wrapper drvCopyLink already was)
   const link=driverLink(code);
   try{
     await navigator.clipboard.writeText(link);
@@ -15864,15 +15852,10 @@ async function submitDriver(){
         prdp_expiry:document.getElementById('df-prdp').value||null};
       res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?id=eq.${driverFormMode}&select=id`,{method:'PATCH',headers,body:JSON.stringify(body)});
     }else{
-      // Refresh the list first so the uniqueness check sees codes added from other devices
-      await fetchDrivers();
-      // On a 409 the random digits collided with a code created since the fetch — regenerate and retry
-      for(let attempt=0;attempt<3;attempt++){
-        const code=generateDriverCode(name);
-        if(!code)break;
-        res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=id`,{method:'POST',headers,body:JSON.stringify({name,phone:phone||null,personal_code:code})});
-        if(res.status!==409)break;
-      }
+      // DrvCodes K1: the database makes the code (BEFORE INSERT trigger aa_drivers_make_code: the same rule, it retries a
+      // clash itself and ignores any code sent), so the browser sends the name + phone only — ONE POST; no code is made or
+      // seen here. The refresh after the save (renderDriversTab) brings the new code to the Owner.
+      res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?select=id`,{method:'POST',headers,body:JSON.stringify({name,phone:phone||null})});
     }
     if(!res||!res.ok){
       if(res)markDenied(res.status);
@@ -15909,8 +15892,8 @@ async function submitDriver(){
 // production URL (not location.href — the dashboard may be opened from localhost)
 const DRIVER_LINK_BASE='https://pholacoaches.github.io/fleet-tracker/driver.html?d=';
 async function copyLaunchList(btn){
-  if(!guardWrite())return;
-  await fetchDrivers();
+  if(!guardOwner())return; // DrvCodes K1: owner only here too (its wrapper drvSendLinks already was)
+  if(!await fetchDrivers()){alert(failMsg('Could not load the drivers. Please check your connection and try again.'));return;} // DrvCodes K1: a failed read never copies a stale or empty list
   const active=driversData.filter(d=>d.active);
   if(active.length===0){alert('No active drivers to copy yet. Add drivers first.');return;}
   const text=active.map(d=>`${d.name}: ${DRIVER_LINK_BASE}${encodeURIComponent(d.personal_code)}`).join('\n');
