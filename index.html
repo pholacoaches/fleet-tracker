@@ -1106,6 +1106,54 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .set-row-v { font-size:14px; font-weight:600; color:var(--text3); }
 .set-note { margin:2px 0 12px; } /* the Clear data card's one grey line */
 .set-card .login-err:empty { margin-top:0; min-height:0; } /* the Users action line takes no room until it has words */
+/* TrueCPK T2 (5 Dec 2026): Settings › Cost per km — the big figure, the four groups (› turns when open), the plain line
+   rows, the cost box (the Account box look) with its switches, and the two vehicle tables (a list of vehicles on a phone) */
+.tc-big { font-size:26px; font-weight:800; color:var(--text); padding:14px 0 2px; font-variant-numeric:tabular-nums; }
+.tc-sub { font-size:13px; font-weight:600; color:var(--text3); padding-bottom:10px; }
+.tc-car { display:inline-block; width:14px; color:var(--text3); transition:transform 0.15s; }
+.tc-grp[aria-expanded="true"] .tc-car { transform:rotate(90deg); }
+.tc-lines { padding:0 0 8px 24px; }
+.tc-line { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:8px 0; border:none; border-top:1px solid var(--border); background:none; font-family:var(--font); font-size:14px; font-weight:600; color:var(--text); text-align:left; }
+button.tc-line { cursor:pointer; }
+button.tc-line:hover .tc-line-l { color:var(--accent); }
+.tc-line-l { flex:1; min-width:0; }
+.tc-line-v { font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.tc-grey { color:var(--text3); font-weight:600; }
+.tc-line.tc-off, .tc-line.tc-off .tc-line-v { color:var(--text3); }
+.tc-panel { max-height:calc(100vh - 40px); overflow-y:auto; }
+.tc-panel.tc-panel-wide { max-width:860px; }
+.tc-now { font-size:13px; font-weight:600; color:var(--text3); margin:-10px 0 16px; }
+.tc-amt { display:flex; gap:8px; }
+.tc-amt .login-input { flex:1; min-width:0; }
+.tc-amt .tc-per { flex:0 0 auto; width:auto; }
+.tc-hint { font-size:12px; color:var(--text3); margin:-8px 0 12px; }
+.tc-vlink { display:block; margin:0 0 14px; }
+.tc-src { margin:0 0 12px; }
+.tc-radio { display:flex; align-items:center; gap:8px; padding:6px 0; font-size:14px; font-weight:600; color:var(--text); cursor:pointer; }
+.tc-switch { display:flex; align-items:center; gap:10px; padding:8px 0; font-size:14px; font-weight:700; color:var(--text); cursor:pointer; }
+.tc-switch input { appearance:none; -webkit-appearance:none; width:38px; height:22px; margin:0; border-radius:11px; background:var(--border2); position:relative; cursor:pointer; flex-shrink:0; transition:background 0.15s; }
+.tc-switch input::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; transition:left 0.15s; }
+.tc-switch input:checked { background:var(--accent); }
+.tc-switch input:checked::after { left:19px; }
+.tc-vt { margin:0 0 6px; }
+.tc-vr { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr)) minmax(0,0.6fr) minmax(0,1fr) minmax(0,0.8fr); gap:8px; align-items:center; padding:6px 0; border-top:1px solid var(--border); }
+.tc-vr.tc-fr { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,0.6fr); }
+.tc-vhead { border-top:none; font-size:12px; font-weight:700; color:var(--text3); }
+.tc-vr-v { border:none; background:none; padding:0; font-family:var(--font); font-size:13px; font-weight:700; color:var(--text); text-align:left; cursor:default; overflow-wrap:anywhere; }
+.tc-vr .login-input { margin-bottom:0; padding:7px 10px; }
+.tc-vr-lab { display:none; }
+.tc-vr-m { font-size:13px; font-weight:800; color:var(--text); text-align:right; font-variant-numeric:tabular-nums; }
+.tc-vfoot { font-size:13px; font-weight:800; color:var(--text); text-align:right; padding:8px 0 10px; border-top:1px solid var(--border); }
+.tc-vnote { margin:0 0 12px; }
+@media (max-width:600px) {
+  .tc-vhead { display:none; }
+  .tc-vr, .tc-vr.tc-fr { grid-template-columns:minmax(0,1fr) auto; }
+  .tc-vr-v { cursor:pointer; min-height:36px; }
+  .tc-vr-m { grid-row:1; grid-column:2; }
+  .tc-vr-c { grid-column:1 / -1; display:none; }
+  .tc-vr.open .tc-vr-c { display:block; }
+  .tc-vr-lab { display:block; font-size:12px; font-weight:700; color:var(--text2); margin:2px 0 4px; }
+}
 /* Invite form + link (gap A 4b block 2) */
 .us-invite { margin:8px 0 6px; padding:12px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface2); max-width:520px; } /* Tidy-up B4: no wider than the empty-state cards (520 px); full width at ≤ 600 px below */
 .us-inv-title { font-size:13px; font-weight:700; color:var(--text); margin-bottom:10px; }
@@ -2342,6 +2390,10 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div class="set-group">
         <button type="button" class="set-row" onclick="switchDashTab('users')"><span class="set-row-l">Users</span><span class="set-row-v" id="setUsersCount"></span><span class="fc-chev" aria-hidden="true">›</span></button>
       </div>
+      <!-- TrueCPK T2: Cost per km — the fleet all-in figure for the month shown ("—" until it can be worked out) -->
+      <div class="set-group">
+        <button type="button" class="set-row" onclick="switchDashTab('costs')"><span class="set-row-l">Cost per km</span><span class="set-row-v" id="setCostsFig">—</span><span class="fc-chev" aria-hidden="true">›</span></button>
+      </div>
       <div class="set-group">
         <button type="button" class="set-row" onclick="openBusList()"><span class="set-row-l">Load vehicle list</span><span class="fc-chev" aria-hidden="true">›</span></button>
         <button type="button" class="set-row" onclick="openPlateAliases()"><span class="set-row-l">Plate aliases</span><span class="fc-chev" aria-hidden="true">›</span></button>
@@ -2372,6 +2424,10 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div class="fc-note set-note">Backs up, then clears every fuel statement. You type DELETE first.</div>
       <button type="button" class="btn btn-red" onclick="dataClear()">Clear data</button>
     </section>
+  </div>
+  <!-- TrueCPK T2: Settings › Cost per km (#costs, owner only) — ONE card drawn by tcSettingsDraw -->
+  <div class="tab-panel set-page" id="tab-costs" data-role="owner">
+    <section class="fc-panel set-card tc-card" id="tcSetCard"></section>
   </div>
 </main>
   </div><!-- /.frame-main -->
@@ -2587,6 +2643,7 @@ function closeRoleForms(lostOwner,lostWrite){
     fxReset();_fx.notice='';_fx.noticeId=''; // a fill's ⋯ menu, its questions and the Add reading box
     _drv.shown.clear();_drvPeek=null; // drivers' phones and codes kept shown
     vehFleetClose(); // SB-7c: the fleet no box (Owner only, D3)
+    tcBoxClose(); // TrueCPK T2: the cost box (Owner only) — what was typed goes with it
   }
   closeDriverForm(); // Add / Edit driver (it shows the code and phone)
   // the upload's Check page holds owner-only parts too (New vehicle, Remember plate): any drop = today's Cancel (not
@@ -2621,6 +2678,7 @@ function applyRoleUI(){
   // SB-5a-3a: a role that dropped closes what was drawn for the old one (the first call only records the role)
   const prev=_roleUIPrev,now={write:canWrite(),owner:isOwner()};_roleUIPrev=now;
   if(prev&&((prev.owner&&!now.owner)||(prev.write&&!now.write)))closeRoleForms(prev.owner&&!now.owner,prev.write&&!now.write);
+  if(prev&&(prev.owner!==now.owner||prev.write!==now.write))tcLoad().then(()=>tcRedraw()); // TrueCPK T2: a new role reads the costs again — which driver pay rows come back depends on the role (RLS), and the figures must match their label
   if(prev&&!prev.owner&&now.owner&&currentDashTab==='drivers')renderDriversTab(); // CleanupD D1: a rise to Owner on the Drivers page reads the drivers again (each row gets the Owner's phone + code keys)
   // The Backups list skips its fetch until the role is known — load it now if
   // the Data page is already open (Tidy-up A3: was the Reports tab). Tidy-up B4:
@@ -3722,13 +3780,13 @@ let currentDashTab='overview';
 // Cost per km lit, the address carries #fuelchecks (reload, Back, bookmark).
 // D-6a: 'vehicle' (one vehicle's page) is a page under Vehicles the same way.
 // Tidy-up A1: 'users' and 'data' are pages under Settings the same way (Settings lit in the menu foot).
-function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab==='vehicle'?'vehicles':tab==='users'||tab==='data'?'settings':tab;}
+function menuTabOf(tab){return tab==='fuelchecks'?'cpk':tab==='vehicle'?'vehicles':tab==='users'||tab==='data'||tab==='costs'?'settings':tab;} // TrueCPK T2: + Settings › Cost per km ('costs')
 // Tidy-up A1 (2 Dec 2026): the owner's Settings page and its Users / Data pages. Anyone else (and anyone whose role is
 // not known yet) asking for one lands on Overview. Users and Data have an address (#users / #data, Q3 = A); Settings has
 // none (like Reports).
-const SET_TABS=['settings','users','data'];
-function setAddrOf(tab){return tab==='users'?'#users':tab==='data'?'#data':'';}
-function setAddrTab(){return location.hash==='#users'?'users':location.hash==='#data'?'data':'';}
+const SET_TABS=['settings','users','data','costs']; // TrueCPK T2: + Cost per km (#costs), owner only like Users / Data
+function setAddrOf(tab){return tab==='users'?'#users':tab==='data'?'#data':tab==='costs'?'#costs':'';}
+function setAddrTab(){return location.hash==='#users'?'users':location.hash==='#data'?'data':location.hash==='#costs'?'costs':'';}
 function switchDashTab(tab){
   if(!upGate(()=>switchDashTab(tab)))return; // D-7c: a check open → "Leave without saving?" first (no check open: carries straight on)
   if(SET_TABS.includes(tab)&&!isOwner())tab='overview'; // Tidy-up A1: Settings / Users / Data are the owner's
@@ -3751,7 +3809,8 @@ function switchDashTab(tab){
   if(tab==='maint')renderMaintTab();
   if(tab==='reports'){renderReportsTab();} // Tidy-up B1: the deleted items moved to History; B2: currentRepSub (never read) gone
   if(tab==='history'){_hiAll=false;_rdAll=false;renderHistory();renderRecentlyDeleted();} // Tidy-up B1: Uploads from the months in memory, Deleted read on each open; each list starts at its newest three
-  if(tab==='settings'){const n=document.getElementById('setUsersCount');if(n)n.textContent='';loadCompanyUsers();} // Tidy-up A3 (Q12 = A): the Users count, read on each open (no number until it is in)
+  if(tab==='settings'){const n=document.getElementById('setUsersCount');if(n)n.textContent='';loadCompanyUsers();tcSetRowFig();} // Tidy-up A3 (Q12 = A): the Users count, read on each open (no number until it is in); TrueCPK T2: the Cost per km row's figure
+  if(tab==='costs'){_tcSetOpen.clear();tcSettingsDraw();} // TrueCPK T2: Settings › Cost per km — every group closed when the page opens
   if(tab==='users')loadCompanyUsers(); // Tidy-up A3: the list, read on each open (as the Account panel did)
   if(tab==='data')renderBackupsList(); // Tidy-up A3: the Backups list, read on each open
 }
@@ -3812,7 +3871,7 @@ function switchVehSub(sub,force){
 //   Maintenance = red flags, known once the Maintenance page has loaded them.
 //   Drivers ("no reading this week") needs a query of its own → not shown.
 const MENU_ITEMS=[['overview','Overview'],['cpk','Cost per km'],['performance','Fuel spend'],['vehicles','Vehicles'],['drivers','Drivers'],['maint','Maintenance'],['reports','Reports'],['history','History']]; // Tidy-up B1: + History (every role, no count)
-const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Fuel spend',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports',fuelchecks:'Fuel checks',settings:'Settings',users:'Users',data:'Data',history:'History'}; // Tidy-up A1: + Settings · Users · Data; B1: + History
+const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Fuel spend',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports',fuelchecks:'Fuel checks',settings:'Settings',users:'Users',data:'Data',history:'History',costs:'Cost per km'}; // Tidy-up A1: + Settings · Users · Data; B1: + History; TrueCPK T2: + Settings › Cost per km
 let _bandLine=''; // the Overview quiet line (the old strip's figures), set by renderDashboard
 function menuCounts(){
   const c={};
@@ -3870,7 +3929,7 @@ function renderBand(){
   set('bandTitle',t==='vehicle'?vpTitle():BAND_TITLE[t]||''); // D-6a: the vehicle page = "<name> (<plate>)"
   // D-2: the Fuel checks page shows "← Cost per km" in the company slot (board Review2)
   const co=document.getElementById('bandCompany');
-  if(co){if(t==='fuelchecks')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'cpk\')">← Cost per km</button>';else if(t==='vehicle')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'vehicles\')">← All vehicles</button>';else if(t==='users'||t==='data')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'settings\')">← Settings</button>';else co.textContent=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'';} // Tidy-up A1: Users / Data show "← Settings"
+  if(co){if(t==='fuelchecks')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'cpk\')">← Cost per km</button>';else if(t==='vehicle')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'vehicles\')">← All vehicles</button>';else if(t==='users'||t==='data'||t==='costs')co.innerHTML='<button type="button" class="band-back" onclick="menuGo(\'settings\')">← Settings</button>';else co.textContent=(typeof TENANT!=='undefined'&&TENANT?.display_name)||'';} // Tidy-up A1: Users / Data show "← Settings"; TrueCPK T2: + Cost per km
   let period='';
   if(t!=='reports'&&!SET_TABS.includes(t)&&t!=='history'){ // Reports: the period is picked in Set up (decided); Tidy-up A1: Settings / Users / Data have no period; B1: nor History
     if(t==='cpk'&&cpkScope==='overall'&&hasRep)period='All time';
@@ -9146,8 +9205,9 @@ const TC_NAMES={fuel:'Fuel',tyres:'Tyres',maintenance:'Maintenance',tolls:'Tolls
 let _tc={state:'',settings:null,entries:[],values:[]},_tcGen=0,_tcP=null; // state '' = not read yet · 'ok' · 'failed'
 // Latest wins (as fetchMaintData): only the newest read replaces _tc; an older read that lands late is dropped and its
 // caller gets the newest read's answer — true (a good read) / false (a failed one).
+function tcRoleKey(){return PROFILE.loaded?PROFILE.role:'';}
 async function tcLoad(){
-  const gen=++_tcGen;
+  const gen=++_tcGen,role=tcRoleKey(); // the role the rows are read for (RLS decides which driver pay rows come back)
   const mine=(async()=>{
   try{
     const[s,e,v,t]=await Promise.all([
@@ -9157,7 +9217,7 @@ async function tcLoad(){
       fetchAllPages('tyres?select=id,plate,cost,date_fitted&order=id')
     ]);
     if(gen!==_tcGen)return null; // a newer read was started — this one is dropped
-    _tc={state:'ok',settings:s[0]||null,entries:e,values:v};cpkTyres=t;
+    _tc={state:'ok',settings:s[0]||null,entries:e,values:v,readFor:role};cpkTyres=t;
     return true;
   }catch(err){if(gen!==_tcGen)return null;_tc={state:'failed',settings:null,entries:[],values:[]};console.warn('[FleetDesk] cost per km costs not read:',err&&err.message||'network error');return false;} // status only (fetchAllPages throws 'HTTP nnn'), never a row
   })();
@@ -9168,8 +9228,13 @@ async function tcLoad(){
 }
 // showDashboard: after the role is known (the labels depend on it), then every all-in figure is drawn again
 function tcStartRead(){return Promise.resolve(profileReady).catch(()=>{}).then(()=>tcLoad()).then(()=>tcRedraw());}
-// Every all-in figure on the page shown is drawn again (TrueCPK T2–T5 fill this in). Never throws.
-function tcRedraw(){}
+// Every all-in figure on the page shown is drawn again (after a cost read, a save, the jobs landing). Never throws.
+function tcRedraw(){
+  try{
+    tcSetRowFig(); // TrueCPK T2: the Settings row
+    if(currentDashTab==='costs')tcSettingsDraw(); // T2: Settings › Cost per km
+  }catch(err){console.warn('[FleetDesk] cost per km redraw failed:',err&&err.message);}
+}
 function tcIso(period){const[m,y]=String(period||'').split('.');return m&&y?`${y}-${m}-01`:'';}
 function tcMonthNo(iso){const x=/^(\d{4})-(\d{2})/.exec(String(iso||''));return x?(+x[1])*12+(+x[2]-1):null;}
 function tcKey(plate){return plate?plateKey(canonPlate(plate)):'';}
@@ -9180,7 +9245,7 @@ function tcSeesDriverPay(){return isOwner()||(PROFILE.loaded&&PROFILE.role==='ma
 // '' when the all-in figure can be worked out; else why not ('wait' = not read yet, 'failed' = a read failed) → "—"
 function tcWhyNot(){
   if(_tc.state==='failed')return'failed';
-  if(_tc.state!=='ok'||!PROFILE.loaded)return'wait';
+  if(_tc.state!=='ok'||!PROFILE.loaded||_tc.readFor!==tcRoleKey())return'wait'; // read for another role → wait for the new read
   if(tcSource('maintenance')==='page'&&!_maintJobsReady)return'jobs';
   return'';
 }
@@ -9280,6 +9345,247 @@ function tcVs(v,f){
   if(v==null||f==null||!(f>0))return null;
   const pct=(v-f)/f*100,r=Math.round(pct);
   return{pct,cls:pct>=25?'red':pct>=10?'orange':'',text:`${r>0?'+':''}${r}%`};
+}
+// ── TRUE CPK — Settings › Cost per km (TrueCPK T2, Owner only) ───────────────
+// One card: the fleet all-in figure for the month shown, then Running / Fixed / Overheads / Subcontractor transport
+// (all closed when the page opens). A line opens the cost box; value loss and finance open a table of every live vehicle.
+// Every save: insert, or PATCH the live row for the same (line, plate, effective_from) — return=representation, 0 rows
+// back = not saved; then the costs are read again and every all-in figure is drawn again.
+let _tcSetOpen=new Set(),_tcBox=null;
+function tcShownPeriod(){const r=state.reports[activeReportIndex];return state.reports.length&&r?reportPeriod(r):'';}
+function tcThisIso(){const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;}
+function tcPeriodOf(iso){return`${String(iso).slice(5,7)}.${String(iso).slice(0,4)}`;}
+function tcPerKm(x){return x==null||!isFinite(x)?'—':'R'+x.toFixed(2);}
+function tcRand(x){return'R'+Math.round(Number(x)||0).toLocaleString('en-US');}
+function tcLow(l){return TC_NAMES[l].toLowerCase();}
+// The grey line under a big figure: "<Month YYYY> · left out: insurance · tolls not entered" (the per-km lines only)
+function tcNoteLine(a,period){
+  const parts=[period?monthLabel(period):''];
+  if(a&&a.ok){
+    const left=a.leftOut.filter(l=>l!=='subcontractor'),none=a.nothingEntered.filter(l=>l!=='subcontractor');
+    if(left.length)parts.push('left out: '+left.map(tcLow).join(', '));
+    if(none.length)parts.push(none.map(tcLow).join(', ')+' not entered');
+  }
+  return parts.filter(Boolean).join(' · ');
+}
+// The typed amount a month in force in a month for a line: the fleet row + every vehicle's own row. null = none.
+function tcEntered(line,iso){
+  let s=0,any=false;
+  new Set(_tc.entries.filter(r=>r.line===line).map(r=>tcKey(r.plate))).forEach(k=>{const r=tcRowInForce(line,iso,k);if(r){s+=tcMonthly(r);any=true;}});
+  return any?s:null;
+}
+function tcPageSum(line,period){
+  if(line==='maintenance'&&!_maintJobsReady)return null;
+  return(line==='tyres'?(cpkTyres||[]).map(t=>[t.cost,t.date_fitted]):(maintJobs||[]).map(j=>[j.total_cost,j.date_in])).reduce((s,[c,d])=>s+(c&&isoMonthKey(d)===period?Number(c):0),0);
+}
+// The fleet all-in figure for the month shown (Settings row, Settings › Cost per km): {a, period}
+function tcSetFigure(){const period=tcShownPeriod();return{period,a:period?tcAllIn([period]):null};}
+function tcSetRowFig(){
+  const el=document.getElementById('setCostsFig');if(!el)return;
+  const{a}=tcSetFigure();el.textContent=a&&a.ok&&a.fleet.perKm!=null?`${tcPerKm(a.fleet.perKm)} per km`:'—';
+}
+function tcLineRow(l,iso,a){
+  const e=escapeHtml,period=tcPeriodOf(iso),page=(l==='tyres'||l==='maintenance')&&tcSource(l)==='page';
+  const grey=l==='fuel'?' · automatic':page?(l==='tyres'?' · from the Tyres page':' · from the Maintenance page'):l==='driver_pay'&&!(_tc.settings&&_tc.settings.driver_pay_managers)?' · hidden from managers':'';
+  const name=`<span class="tc-line-l">${e(TC_NAMES[l])}${grey?`<span class="tc-grey">${e(grey)}</span>`:''}</span>`;
+  if(l==='fuel')return`<div class="tc-line">${name}<span class="tc-line-v">${a&&a.ok?e(tcRand(a.fleet.raw.fuel)+' a month'):'—'}</span></div>`;
+  let v;
+  if(!tcIncluded(l))v='<span class="tc-line-v">Left out</span>';
+  else{
+    const amt=page?tcPageSum(l,period):l==='value_loss'?(_tc.values.length?_tc.values.reduce((s,x)=>s+tcValueLoss(x,iso),0):null):tcEntered(l,iso);
+    v=amt==null?(page?'<span class="tc-line-v">—</span>':'<span class="tc-line-v tc-grey">Nothing entered</span>'):`<span class="tc-line-v">${e(tcRand(amt)+' a month')}</span>`;
+  }
+  return`<button type="button" class="tc-line${tcIncluded(l)?'':' tc-off'}" onclick="tcBoxOpen('${l}')">${name}${v}<span class="fc-chev" aria-hidden="true">›</span></button>`;
+}
+function tcSettingsHtml(){
+  const e=escapeHtml;
+  if(_tc.state==='failed')return'<div class="vc-note note-warn veh-err"><span>Couldn’t load costs</span><button type="button" class="pa-btn" onclick="tcRetry()">Try again</button></div>';
+  const{period,a}=tcSetFigure(),ok=a&&a.ok&&a.fleet.perKm!=null,iso=period?tcIso(period):tcThisIso();
+  const per=g=>ok?tcPerKm(a.fleet.groups[g]/a.fleet.km):'—';
+  let h=`<div class="tc-big">${ok?e(tcPerKm(a.fleet.perKm)):'—'} per km, all-in</div><div class="tc-sub">${e(period?tcNoteLine(a,period):'No fuel statement loaded yet')}</div>`;
+  TC_GROUPS.forEach(([g,label,lines])=>{
+    const open=_tcSetOpen.has(g);
+    h+=`<div class="set-group"><button type="button" class="set-row tc-grp" aria-expanded="${open}" onclick="tcSetToggle('${g}')"><span class="tc-car" aria-hidden="true">›</span><span class="set-row-l">${e(label)}</span><span class="set-row-v">${e(per(g))}</span></button>`;
+    if(open)h+=`<div class="tc-lines">${lines.map(l=>tcLineRow(l,iso,a)).join('')}</div>`;
+    h+='</div>';
+  });
+  h+=`<div class="set-group"><button type="button" class="set-row" onclick="tcBoxOpen('subcontractor')"><span class="tc-car" aria-hidden="true">›</span><span class="set-row-l">${e(TC_NAMES.subcontractor)}</span><span class="set-row-v">no km</span></button></div>`;
+  return h;
+}
+function tcSettingsDraw(){const c=document.getElementById('tcSetCard');if(c)c.innerHTML=tcSettingsHtml();}
+function tcSetToggle(g){if(_tcSetOpen.has(g))_tcSetOpen.delete(g);else _tcSetOpen.add(g);tcSettingsDraw();}
+function tcRetry(){const c=document.getElementById('tcSetCard');if(c)c.innerHTML='<div class="fc-note tc-sub">Loading…</div>';tcLoad().then(()=>tcRedraw());}
+// ── the cost box ──
+function tcNum(s){const t=String(s??'').replace(/[R\s, ]/g,'');if(t==='')return null;return/^\d+(\.\d+)?$/.test(t)?Math.round(Number(t)*100)/100:NaN;}
+function tcVehicles(){ // every live vehicle (active on the vehicle list) + any plate with a live value or finance row
+  const out=new Map(),add=(plate,no)=>{const k=tcKey(plate);if(k&&!out.has(k))out.set(k,{key:k,plate:String(plate),no:no||''});};
+  (fleetVehicles||[]).filter(v=>v.active).forEach(v=>add(v.plate,v.fleet_no));
+  _tc.values.forEach(x=>add(x.plate));
+  _tc.entries.filter(r=>r.line==='finance'&&r.plate).forEach(r=>add(r.plate));
+  const n=v=>{const x=parseFloat(v.no);return isNaN(x)?Infinity:x;};
+  return[...out.values()].sort((a,b)=>n(a)-n(b)||a.plate.localeCompare(b.plate));
+}
+function tcBoxShow(html,wide){
+  const o=document.getElementById('tcBox'),p=document.getElementById('tcBoxPanel'),b=document.getElementById('tcBoxBody');if(!o||!b)return;
+  b.innerHTML=html;p.classList.toggle('tc-panel-wide',!!wide);o.style.display='flex';
+}
+function tcBoxClose(){const o=document.getElementById('tcBox');if(o){o.style.display='none';document.getElementById('tcBoxBody').innerHTML='';}_tcBox=null;}
+function tcSwitch(id,label,on){return`<label class="tc-switch"><input type="checkbox" id="${id}"${on?' checked':''}><span>${escapeHtml(label)}</span></label>`;}
+function tcBoxBtns(){return'<div class="login-err" id="tcBoxErr" role="alert"></div><div class="acc-pw-btns"><button type="button" class="set-link" onclick="tcBoxClose()">Cancel</button><button type="button" class="login-btn" id="tcSaveBtn" onclick="tcBoxSave()">Save</button></div>';}
+function tcBoxOpen(line){
+  if(!guardOwner())return;
+  if(_tc.state!=='ok'){alert('The costs are not loaded yet. Please try again in a moment.');return;}
+  _tcBox={line};
+  if(line==='value_loss')return tcBoxShow(tcVlHtml(),true);
+  if(line==='finance')return tcBoxShow(tcFinHtml(),true);
+  const e=escapeHtml,a=escAttr,now=tcThisIso(),r=tcRowInForce(line,now,''),own=new Set(_tc.entries.filter(x=>x.line===line&&x.plate&&tcRowInForce(line,now,tcKey(x.plate))).map(x=>tcKey(x.plate))).size;
+  const amt=r?`${tcRand(r.amount)} a ${r.per==='year'?'year':'month'}`:'';
+  const nowLine=r?`Now ${amt}, since ${monthLabel(tcPeriodOf(r.effective_from))}`:own?`Now only for ${own} vehicle${own===1?'':'s'}`:'Nothing entered yet';
+  const src=line==='tyres'||line==='maintenance',typed=src&&(_tc.settings||{})[line==='tyres'?'tyres_source':'maint_source']==='typed'; // the saved choice
+  const perSel=id=>`<select class="login-input tc-per" id="${id}"><option value="month"${r&&r.per==='year'?'':' selected'}>a month</option><option value="year"${r&&r.per==='year'?' selected':''}>a year</option></select>`;
+  let h=`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES[line])}</span></div><div class="tc-now">${e(nowLine)}</div>`;
+  if(src)h+=`<div class="tc-src"><label class="tc-radio"><input type="radio" name="tcSrc" value="page"${typed?'':' checked'} onchange="tcSrcPick()">${e(line==='tyres'?'From the Tyres page':'From the Maintenance page')}</label><label class="tc-radio"><input type="radio" name="tcSrc" value="typed"${typed?' checked':''} onchange="tcSrcPick()">An amount I type in</label></div>`;
+  h+=`<div id="tcAmtWrap"${src&&!typed?' class="hidden"':''}><label class="login-label" for="tcAmount">Amount for the whole fleet</label><div class="tc-amt"><input class="login-input" id="tcAmount" inputmode="decimal" autocomplete="off" placeholder="${a(r?Math.round(r.amount).toLocaleString('en-US'):'0')}">${perSel('tcPer')}</div>`;
+  h+=`<label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" id="tcFrom" value="${now.slice(0,7)}">`;
+  if(r)h+=`<div class="tc-hint">Earlier months keep ${e(amt.replace(' a month',''))}.</div>`;
+  if(line!=='subcontractor'){
+    h+=`<button type="button" class="set-link tc-vlink" onclick="this.classList.add('hidden');document.getElementById('tcVehWrap').classList.remove('hidden')">A different amount for one vehicle</button><div id="tcVehWrap" class="hidden"><label class="login-label" for="tcVehPick">Vehicle</label><select class="login-input" id="tcVehPick"><option value="">Pick a vehicle</option>${tcVehicles().map(v=>`<option value="${a(v.plate)}">${e(vehicleLabel(v.plate))}</option>`).join('')}</select><label class="login-label" for="tcVehAmount">Amount for this vehicle</label><div class="tc-amt"><input class="login-input" id="tcVehAmount" inputmode="decimal" autocomplete="off" placeholder="0">${perSel('tcVehPer')}</div><div class="tc-hint">From the same month.</div></div>`;
+  }
+  h+='</div>';
+  if(line==='driver_pay')h+=tcSwitch('tcMgrs','Let managers see driver pay',!!(_tc.settings&&_tc.settings.driver_pay_managers));
+  h+=tcSwitch('tcInc','Include in cost per km',tcIncluded(line))+tcBoxBtns();
+  tcBoxShow(h,false);
+}
+function tcSrcPick(){const t=document.querySelector('input[name="tcSrc"]:checked')?.value==='typed';document.getElementById('tcAmtWrap')?.classList.toggle('hidden',!t);}
+// ── the two tables (value loss · finance): one markup — a table on a computer, a list of vehicles on a phone ──
+function tcVlRowAmt(p,rv,y){return p!=null&&rv!=null&&y!=null&&!isNaN(p)&&!isNaN(rv)&&!isNaN(y)&&y>0&&rv<=p?(p-rv)/(y*12):null;}
+function tcVlHtml(){
+  const e=escapeHtml,a=escAttr,by=new Map(_tc.values.map(x=>[tcKey(x.plate),x])),vs=tcVehicles();
+  const cell=(i,f,lab,val,type)=>`<label class="tc-vr-c"><span class="tc-vr-lab">${e(lab)}</span><input class="login-input" ${type==='month'?'type="month"':'inputmode="decimal"'} autocomplete="off" data-f="${f}" value="${a(val??'')}" oninput="tcVlCalc(${i})"></label>`;
+  const rows=vs.map((v,i)=>{const x=by.get(v.key),m=x?tcVlRowAmt(Number(x.purchase_price),Number(x.resale_value),Number(x.years)):null;
+    return`<div class="tc-vr" id="tcVr${i}" data-k="${a(v.key)}" data-plate="${a(v.plate)}"><button type="button" class="tc-vr-v" onclick="this.parentNode.classList.toggle('open')">${e(vehicleLabel(v.plate))}</button>${cell(i,'p','Price paid',x?x.purchase_price:'')}${cell(i,'r','Resale value',x?x.resale_value:'')}${cell(i,'y','Years',x?x.years:'')}${cell(i,'s','Bought',x&&x.start_month?String(x.start_month).slice(0,7):'','month')}<span class="tc-vr-m">${m==null?'—':e(tcRand(m))}</span></div>`;}).join('');
+  return`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES.value_loss)}</span></div><div class="tc-vt"><div class="tc-vr tc-vhead"><span>Vehicle</span><span>Price paid</span><span>Resale value</span><span>Years</span><span>Bought</span><span>A month</span></div>${rows||'<div class="tc-hint">No vehicles on the vehicle list.</div>'}</div><div class="tc-vfoot" id="tcVlFoot"></div><div class="tc-hint tc-vnote">What each vehicle loses in value every month: price paid, less resale value, spread over the years you keep it.</div>${tcSwitch('tcInc','Include in cost per km',tcIncluded('value_loss'))}${tcBoxBtns()}`;
+}
+function tcVrVals(row){const g=f=>row.querySelector(`[data-f="${f}"]`)?.value??'';return{p:tcNum(g('p')),r:tcNum(g('r')),y:tcNum(g('y')),s:g('s').trim(),yRaw:g('y').trim()};}
+function tcVlCalc(i){
+  const row=document.getElementById('tcVr'+i);
+  if(row){const v=tcVrVals(row),m=tcVlRowAmt(v.p,v.r,v.y);row.querySelector('.tc-vr-m').textContent=m==null?'—':tcRand(m);}
+  tcVlFoot();
+}
+function tcVlFoot(){
+  const f=document.getElementById('tcVlFoot');if(!f)return;
+  let n=0,s=0;document.querySelectorAll('#tcBox .tc-vr[data-k]').forEach(row=>{const v=tcVrVals(row),m=tcVlRowAmt(v.p,v.r,v.y);if(m!=null){n++;s+=m;}});
+  f.textContent=`${n} vehicle${n===1?'':'s'} · ${tcRand(s)} a month`;
+}
+function tcFinHtml(){
+  const e=escapeHtml,a=escAttr,now=tcThisIso(),vs=tcVehicles();
+  const rows=vs.map((v,i)=>{const r=tcRowInForce('finance',now,v.key),val=r?tcMonthly(r):null;
+    return`<div class="tc-vr tc-fr" id="tcVr${i}" data-k="${a(v.key)}" data-plate="${a(v.plate)}"><button type="button" class="tc-vr-v" onclick="this.parentNode.classList.toggle('open')">${e(vehicleLabel(v.plate))}</button><label class="tc-vr-c"><span class="tc-vr-lab">Loan interest a month</span><input class="login-input" inputmode="decimal" autocomplete="off" data-f="f" value="${a(val==null?'':Math.round(val*100)/100)}" oninput="tcFinFoot()"></label><span class="tc-vr-m">${val==null?'—':e(tcRand(val))}</span></div>`;}).join('');
+  return`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES.finance)}</span></div><div class="tc-vt"><div class="tc-vr tc-fr tc-vhead"><span>Vehicle</span><span>Loan interest a month</span><span></span></div>${rows||'<div class="tc-hint">No vehicles on the vehicle list.</div>'}</div><div class="tc-vfoot" id="tcVlFoot"></div><div class="tc-hint tc-vnote">The interest on each vehicle's loan, not the full instalment.</div><label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" id="tcFrom" value="${now.slice(0,7)}">${tcSwitch('tcInc','Include in cost per km',tcIncluded('finance'))}${tcBoxBtns()}`;
+}
+function tcFinFoot(){
+  const f=document.getElementById('tcVlFoot');if(!f)return;
+  let n=0,s=0;document.querySelectorAll('#tcBox .tc-vr[data-k]').forEach(row=>{const x=tcNum(row.querySelector('[data-f="f"]')?.value);row.querySelector('.tc-vr-m').textContent=x==null||isNaN(x)?'—':tcRand(x);if(x!=null&&!isNaN(x)){n++;s+=x;}});
+  f.textContent=`${n} vehicle${n===1?'':'s'} · ${tcRand(s)} a month`;
+}
+// ── the writes ──
+const TC_SAVE_MSG='Could not save. Please check your connection and try again.';
+async function tcWrite(path,method,body){
+  const res=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,{method,headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'return=representation'},body:JSON.stringify(body)});
+  if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status);}
+  const rows=await res.json().catch(()=>null);
+  if(!Array.isArray(rows)||!rows.length){noteDenied();throw new Error('not saved');} // return=representation: 0 rows back = nothing was written (204 lies)
+}
+// One typed amount: PATCH the live row for the same (line, plate, effective_from), else insert.
+async function tcEntrySave(w){
+  const k=tcKey(w.plate),same=_tc.entries.find(r=>r.line===w.line&&tcKey(r.plate)===k&&String(r.effective_from).slice(0,10)===w.effective_from);
+  if(same)return tcWrite(`cost_entries?id=eq.${encodeURIComponent(same.id)}&deleted_at=is.null&select=id`,'PATCH',{amount:w.amount,per:w.per});
+  return tcWrite('cost_entries?select=id','POST',{line:w.line,plate:w.plate||null,amount:w.amount,per:w.per,effective_from:w.effective_from,created_by:getAuthUserId()||null});
+}
+// cost_settings: PATCH the company's row, or insert it (no row = all defaults)
+async function tcSettingsSave(patch){
+  const s=_tc.settings;
+  if(s&&s.tenant_id)return tcWrite(`cost_settings?tenant_id=eq.${encodeURIComponent(s.tenant_id)}&select=tenant_id`,'PATCH',{...patch,updated_at:new Date().toISOString()});
+  return tcWrite('cost_settings?select=tenant_id','POST',{included:{},tyres_source:'page',maint_source:'page',driver_pay_managers:false,...patch});
+}
+function tcIncPatch(line,on){
+  const inc={...((_tc.settings&&typeof _tc.settings.included==='object'&&_tc.settings.included)||{})};
+  if(on)delete inc[line];else inc[line]=false;
+  return inc;
+}
+// What the open box asks for: {writes:[...], settings:{...}|null} or {err:'words'}
+function tcBoxPlan(){
+  const L=_tcBox&&_tcBox.line;if(!L)return{err:''};
+  const val=id=>document.getElementById(id)?.value??'',on=id=>!!document.getElementById(id)?.checked;
+  const writes=[],vals=[],settings={},fromOf=()=>{const f=val('tcFrom');return/^\d{4}-\d{2}$/.test(f)?f+'-01':null;};
+  const inc=on('tcInc');if(inc!==tcIncluded(L))settings.included=tcIncPatch(L,inc);
+  if(L==='value_loss'){
+    for(const row of document.querySelectorAll('#tcBox .tc-vr[data-k]')){
+      const v=tcVrVals(row),plate=row.dataset.plate,name=vehicleLabel(plate),x=_tc.values.find(y=>tcKey(y.plate)===row.dataset.k);
+      const empty=v.p==null&&v.r==null&&v.y==null&&!v.s;
+      if(empty){if(x)vals.push({del:x.id});continue;}
+      if(v.p==null||v.r==null||v.y==null||!v.s)return{err:`${name}: fill in all four, or clear the row.`};
+      if(isNaN(v.p)||isNaN(v.r)||isNaN(v.y))return{err:`${name}: use numbers only.`};
+      if(v.r>v.p)return{err:`${name}: the resale value can’t be more than the price paid.`};
+      if(!(v.y>0&&v.y<=50)||!/^\d+(\.\d)?$/.test(v.yRaw.replace(/\s/g,'')))return{err:`${name}: years must be more than 0 and at most 50 (one decimal).`};
+      if(!/^\d{4}-\d{2}$/.test(v.s))return{err:`${name}: pick the month it was bought.`};
+      const body={purchase_price:v.p,resale_value:v.r,years:v.y,start_month:v.s+'-01'};
+      if(x){if(Number(x.purchase_price)!==v.p||Number(x.resale_value)!==v.r||Number(x.years)!==v.y||String(x.start_month).slice(0,10)!==body.start_month)vals.push({id:x.id,body});}
+      else vals.push({body:{plate,...body}});
+    }
+  }else if(L==='finance'){
+    const from=fromOf();
+    for(const row of document.querySelectorAll('#tcBox .tc-vr[data-k]')){
+      const x=tcNum(row.querySelector('[data-f="f"]')?.value),name=vehicleLabel(row.dataset.plate);
+      if(x==null)continue; // empty = no change (0 = paid off)
+      if(isNaN(x))return{err:`${name}: use numbers only.`};
+      if(!from)return{err:'Pick the month the amounts start.'};
+      const r=tcRowInForce('finance',from,row.dataset.k);
+      if(r&&r.per!=='year'&&Number(r.amount)===x)continue;
+      writes.push({line:'finance',plate:row.dataset.plate,amount:x,per:'month',effective_from:from});
+    }
+  }else{
+    const src=L==='tyres'||L==='maintenance'?document.querySelector('input[name="tcSrc"]:checked')?.value:null;
+    if(src){const key=L==='tyres'?'tyres_source':'maint_source',cur=(_tc.settings&&_tc.settings[key])==='typed'?'typed':'page';if(src!==cur)settings[key]=src;}
+    if(!src||src==='typed'){
+      const from=fromOf(),f=tcNum(val('tcAmount')),vp=val('tcVehPick'),va=tcNum(val('tcVehAmount'));
+      if(f!=null){if(isNaN(f))return{err:'Amount for the whole fleet: use numbers only.'};if(!from)return{err:'Pick the month the amount starts.'};writes.push({line:L,plate:null,amount:f,per:val('tcPer')==='year'?'year':'month',effective_from:from});}
+      if(va!=null||vp){
+        if(!vp)return{err:'Pick the vehicle for the different amount.'};
+        if(va==null||isNaN(va))return{err:'Amount for this vehicle: use numbers only.'};
+        if(!from)return{err:'Pick the month the amount starts.'};
+        writes.push({line:L,plate:vp,amount:va,per:val('tcVehPer')==='year'?'year':'month',effective_from:from});
+      }
+    }
+    if(L==='driver_pay'){const m=on('tcMgrs');if(m!==!!(_tc.settings&&_tc.settings.driver_pay_managers))settings.driver_pay_managers=m;}
+  }
+  return{writes,vals,settings:Object.keys(settings).length?settings:null};
+}
+async function tcBoxSave(){
+  if(!guardOwner())return;
+  const err=document.getElementById('tcBoxErr'),btn=document.getElementById('tcSaveBtn'),plan=tcBoxPlan();
+  if(plan.err!=null){if(err)err.textContent=plan.err;return;}
+  if(!plan.writes.length&&!plan.vals.length&&!plan.settings){tcBoxClose();return;}
+  if(btn)btn.disabled=true;if(err)err.textContent='';
+  let done=0;
+  try{
+    for(const w of plan.writes){await tcEntrySave(w);done++;}
+    for(const v of plan.vals){
+      if(v.del)await tcWrite(`vehicle_values?id=eq.${encodeURIComponent(v.del)}&deleted_at=is.null&select=id`,'PATCH',{deleted_at:new Date().toISOString()}); // an emptied row → soft delete
+      else if(v.id)await tcWrite(`vehicle_values?id=eq.${encodeURIComponent(v.id)}&deleted_at=is.null&select=id`,'PATCH',{...v.body,updated_at:new Date().toISOString()});
+      else await tcWrite('vehicle_values?select=id','POST',v.body);
+      done++;
+    }
+    if(plan.settings){await tcSettingsSave(plan.settings);done++;}
+  }catch(e){
+    console.warn('[FleetDesk] cost per km save failed:',e&&e.message); // status only, never the amount
+    if(err)err.textContent=failMsg(TC_SAVE_MSG);
+    if(btn)btn.disabled=false;
+    if(done){await tcLoad();tcRedraw();} // part was saved — the figures show what is in the database now (the box stays open)
+    return;
+  }
+  tcBoxClose();
+  await tcLoad();tcRedraw();
 }
 // D-3b: fc = renderDashboard's own fcCounts() of this same draw (nothing between
 // can change the data, the month or the scope). On Month + Fuel only it holds
@@ -16628,6 +16934,10 @@ initApp();
 <!-- ACCOUNT BOX — Tidy-up A2 (2 Dec 2026): opened by the initials (top right), the same box for owner, manager and
      viewer: who you are · Password (Change opens today's three fields in place) · Log out everywhere. The company's
      things (users, backups, Clear data, change log, plate aliases, vehicle list) go to the owner's Settings page (A3). -->
+<!-- TrueCPK T2: the cost box (Settings › Cost per km) — the Account box look; the body is drawn by tcBoxOpen -->
+<div class="account-overlay" id="tcBox" onclick="if(event.target===this)tcBoxClose()">
+  <div class="account-panel tc-panel" id="tcBoxPanel" role="dialog" aria-modal="true" aria-labelledby="tcBoxTitle"><div id="tcBoxBody"></div></div>
+</div>
 <div class="account-overlay" id="accountModal" onclick="if(event.target===this)closeAccountPanel()">
   <div class="account-panel">
     <div class="account-panel-header">
