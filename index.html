@@ -3263,7 +3263,8 @@ async function loadCompanyUsers(keepMsg){
     if(gen!==_usersGen)return;
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] get_company_users failed:',res.status,await res.text().catch(()=>''));
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] get_company_users failed:',res.status,typeof pgCode==='string'?pgCode:'');
       try{FleetDesk.reportError('get_company_users failed',{endpoint:'/rest/v1/rpc/get_company_users',status:res.status});}catch{}
       usersError(failMsg("Couldn't load users."));
       return;
@@ -4126,7 +4127,7 @@ async function flushDirtyFuelReports(){
       if(!w.ok){
         let t='';try{t=await w.text();}catch{}
         if(insertExists(w.status,t))throw new Error('month exists after all'); // SB-9a: someone else was first — the mark stays, no banner; the next load decides again
-        markDenied(w.status);throw new Error('HTTP '+w.status+' — '+t);
+        markDenied(w.status);let pgCode;try{pgCode=JSON.parse(t)?.code;}catch{}throw new Error('HTTP '+w.status+' — '+(typeof pgCode==='string'?pgCode:'')); // CleanupD D3: status + PostgREST code only (t is read above for insertExists)
       }
       // return=representation: 0 rows back = nothing was written — never a success (204 lies). The mark stays.
       const back=await w.json().catch(()=>null);
@@ -4284,7 +4285,7 @@ async function upsertVehicleServiceToDb(plate,rec){
     // updated_at sent explicitly — vehicle_service has no touch trigger
     body:JSON.stringify({plate,last_service_odo:rec.lastServiceOdo,service_interval:rec.interval,updated_at:new Date().toISOString()})
   });
-  if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status+' — '+await res.text().catch(()=>''));}
+  if(!res.ok){markDenied(res.status);const pgCode=(await res.json().catch(()=>null))?.code;throw new Error('HTTP '+res.status+' — '+(typeof pgCode==='string'?pgCode:''));} // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
   // return=representation: 0 rows back = the DB saved nothing (RLS block) —
   // that is a failure, never a success (204 lies).
   const rows=await res.json();
@@ -4542,7 +4543,7 @@ async function appendUploadIdsToDb(idsBySource){
     headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'resolution=ignore-duplicates,return=representation'},
     body:JSON.stringify(rows)
   });
-  if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status+' — '+await res.text().catch(()=>''));}
+  if(!res.ok){markDenied(res.status);const pgCode=(await res.json().catch(()=>null))?.code;throw new Error('HTTP '+res.status+' — '+(typeof pgCode==='string'?pgCode:''));} // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
   const saved=await res.json();
   if(!Array.isArray(saved)||saved.length===0){noteDenied();throw new Error('no rows returned');}
 }
@@ -8903,7 +8904,8 @@ async function restoreFuelMonth(id){
     });
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] Restore failed:','fuel_reports',res.status,await res.text().catch(()=>''));
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] Restore failed:','fuel_reports',res.status,typeof pgCode==='string'?pgCode:'');
       appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
       return;
     }
@@ -9974,7 +9976,8 @@ async function fetchManagerActivity(){
     });
     if(gen!==_maGen)return;
     if(!res.ok){
-      console.error('[FleetDesk] Manager activity fetch failed:',res.status,await res.text().catch(()=>''));
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] Manager activity fetch failed:',res.status,typeof pgCode==='string'?pgCode:'');
       try{FleetDesk.reportError('get_manager_activity failed',{endpoint:'/rest/v1/rpc/get_manager_activity',status:res.status});}catch{}
       hideManagerActivity();return;
     }
@@ -10042,7 +10045,8 @@ async function markManagerActivitySeen(){
     });
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] mark_activity_seen failed:',res.status,await res.text().catch(()=>''));
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] mark_activity_seen failed:',res.status,typeof pgCode==='string'?pgCode:'');
       try{FleetDesk.reportError('mark_activity_seen failed',{endpoint:'/rest/v1/rpc/mark_activity_seen',status:res.status});}catch{}
       say(failMsg('Could not mark as seen. Please check your connection and try again.'));
       if(btn)btn.disabled=false;
@@ -11360,7 +11364,8 @@ async function clLoadFiltered(gen){
       );
       if(gen!==_clGen)return;
       if(!res.ok){
-        console.error('[FleetDesk] Change log filtered fetch failed:',res.status,await res.text().catch(()=>''));
+        const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+        console.error('[FleetDesk] Change log filtered fetch failed:',res.status,typeof pgCode==='string'?pgCode:'');
         list.innerHTML='<div class="notif-empty">Could not load the change log. Please check your connection and try again.</div>';
         return;
       }
@@ -11421,7 +11426,8 @@ async function loadChangeLogPage(reset){
     );
     if(gen!==_clGen)return;
     if(!res.ok){
-      console.error('[FleetDesk] Change log fetch failed:',res.status,await res.text().catch(()=>''));
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] Change log fetch failed:',res.status,typeof pgCode==='string'?pgCode:'');
       if(_clRows.length===0)list.innerHTML='<div class="notif-empty">Could not load the change log. Please check your connection and try again.</div>';
       else alert('Could not load more changes. Please try again.');
       return;
@@ -11772,8 +11778,8 @@ async function uploadInvoiceFile(file,prefix,plate){
   });
   if(!res.ok){
     markDenied(res.status);
-    const body=await res.text().catch(()=>'');
-    console.error('[FleetDesk] Invoice upload failed:',res.status,body);
+    const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + error code only (the reply text can quote the file path)
+    console.error('[FleetDesk] Invoice upload failed:',res.status,typeof pgCode==='string'?pgCode:'');
     throw new Error('Invoice upload failed: '+res.status);
   }
   return`odometer-photos/${filename}`;
@@ -12425,7 +12431,7 @@ async function upsertCompliance(rows){
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=representation'},
       body:JSON.stringify(rows)
     });
-    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] Compliance save failed:',res.status,await res.text());return false;}
+    if(!res.ok){markDenied(res.status);const pgCode=(await res.json().catch(()=>null))?.code;console.error('[FleetDesk] Compliance save failed:',res.status,typeof pgCode==='string'?pgCode:'');return false;} // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
     // return=representation: 0 rows back = the DB saved nothing (204 lies)
     const saved=await res.json().catch(()=>null);
     if(!Array.isArray(saved)||saved.length===0){noteDenied();console.error('[FleetDesk] Compliance save returned no row');return false;}
@@ -12450,7 +12456,7 @@ async function patchVehicleActive(plate,active){
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'},
       body:JSON.stringify({active})
     });
-    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] vehicles.active update failed:',res.status,await res.text());return false;}
+    if(!res.ok){markDenied(res.status);const pgCode=(await res.json().catch(()=>null))?.code;console.error('[FleetDesk] vehicles.active update failed:',res.status,typeof pgCode==='string'?pgCode:'');return false;} // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
     const rows=await res.json();
     if(!Array.isArray(rows)||rows.length===0){
       noteDenied();
@@ -13835,7 +13841,7 @@ async function saveRenewal(plate,key){
       headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=minimal'},
       body:JSON.stringify({plate,item:key,old_expiry:cur,new_expiry:newIso,cost,notes:notes||null})
     });
-    if(!res.ok){markDenied(res.status);console.error('[FleetDesk] History save failed:',res.status,await res.text());}
+    if(!res.ok){markDenied(res.status);const pgCode=(await res.json().catch(()=>null))?.code;console.error('[FleetDesk] History save failed:',res.status,typeof pgCode==='string'?pgCode:'');} // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
   }catch(err){console.error('[FleetDesk] History save failed:',err);}
   renderDiscView();updateDiscTabBadge();renderAlertBanner();
 }
@@ -14666,8 +14672,8 @@ async function submitTyre(){
     });
     if(!res.ok){
       markDenied(res.status);
-      const errText=await res.text();
-      console.error('[FleetDesk] Tyre save failed:',res.status,errText);
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] Tyre save failed:',res.status,typeof pgCode==='string'?pgCode:'');
       errEl.textContent='Could not save tyre. Please try again.';
       errEl.classList.add('show');
       btn.disabled=false;
@@ -15377,7 +15383,8 @@ async function submitMaintJob(){
     });
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] Job save failed:',res.status,await res.text());
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] Job save failed:',res.status,typeof pgCode==='string'?pgCode:'');
       errEl.textContent='Could not save the job. Please try again.';
       errEl.classList.add('show');
       btn.disabled=false;btn.innerHTML=svgIcon('device-floppy')+'Save job';
@@ -15416,7 +15423,7 @@ async function saveMaintParts(jobId,parts){
       body:JSON.stringify(parts.map(p=>({...p,job_id:jobId})))
     });
     if(pRes.ok)return true;
-    markDenied(pRes.status);console.error('[FleetDesk] Parts save failed:',pRes.status,await pRes.text());
+    markDenied(pRes.status);const pgCode=(await pRes.json().catch(()=>null))?.code;console.error('[FleetDesk] Parts save failed:',pRes.status,typeof pgCode==='string'?pgCode:''); // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
   }catch(err){console.error('[FleetDesk] Parts save error:',err);}
   document.getElementById('maintAddForm').dataset.savedJob=jobId;
   const errEl=document.getElementById('maintFormErr'),btn=document.getElementById('mfSaveBtn');
@@ -15474,7 +15481,8 @@ async function deleteMaintJob(id){
     });
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] Job delete failed:',res.status,await res.text().catch(()=>''));
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] Job delete failed:',res.status,typeof pgCode==='string'?pgCode:'');
       alert(failMsg('Could not delete the job. Please check your connection and try again.'));
       return;
     }
@@ -16838,7 +16846,8 @@ async function updateSubmissionStatus(id,status){
     });
     if(!res.ok){
       markDenied(res.status);
-      console.error('[FleetDesk] Status update failed:',res.status,await res.text());
+      const pgCode=(await res.json().catch(()=>null))?.code; // CleanupD D3: status + PostgREST code only (the reply text can quote row values)
+      console.error('[FleetDesk] Status update failed:',res.status,typeof pgCode==='string'?pgCode:'');
       alert(failMsg('Could not save the status update. Please check your connection and try again.'));
       return false;
     }
