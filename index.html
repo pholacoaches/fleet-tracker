@@ -14893,6 +14893,7 @@ function renderMaintTiles(){
 }
 // The Red flags panel: one to-do row per flag — "!" chip (red / orange), a short title by type, the flag's own
 // sentence without its leading bold label as the grey line, "View" = that vehicle in the plate strip + its panel.
+// V107 E2: the rows sit in two groups — "Red flags" (red) and "Also check" (orange) — see renderMaintFlags.
 const MAINT_FLAG_TITLE={warranty:'Repair inside warranty: check before paying',repeat:'Same part replaced too soon',cluster:'Possible bad parts batch',service:'Service overdue',stuck:'Still in workshop',cost:'High maintenance cost',fuel:'Fuel use got worse'};
 function maintFlagTitle(f){return f.type==='cof'?(f.severity==='red'?'COF overdue':'COF due soon'):MAINT_FLAG_TITLE[f.type]||f.type;}
 // The grey line: the flag's html (built with escapeHtml) minus its first <strong>…</strong> label, as plain text
@@ -14904,13 +14905,18 @@ function maintFlagLine(f){return stripTags(maintFlagScreen(f).replace(/^<strong>
 function renderMaintFlags(){
   const list=document.getElementById('maintFlagsList'),note=document.getElementById('maintFlagsNote');if(!list)return;
   const flags=maintFlags||[],e=escapeHtml;
-  if(note)note.textContent=flags.length?`${flags.length} to check`:'';
-  if(!flags.length){list.innerHTML='<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>None</div>';return;}
-  list.innerHTML=flags.map(f=>{
+  // V107 E2 (Greg's decision 5 Dec 2026, Red flags = C): ONE panel, two groups, each with its heading and count on the
+  // right — "Red flags" = the red "!" rows (the tile's and the menu's count; none → a green "✓ None" in place of the
+  // number), then "Also check" = the orange rows (left out when there are none). Rows, their order inside each group
+  // and which flag is red / orange are unchanged (computeMaintFlags).
+  const red=flags.filter(f=>f.severity==='red'),orange=flags.filter(f=>f.severity!=='red');
+  if(note){note.textContent=red.length?String(red.length):'✓ None';note.classList.toggle('scan-status-ok',!red.length);}
+  const row=f=>{
     const chip=`<span class="fc-chip${f.severity==='red'?' fc-red':''}">!</span>`,text=`<span class="na-text"><span class="pa-main">${e(maintFlagTitle(f))}</span><span class="pa-sub">${e(maintFlagLine(f))}</span></span>`;
     return f.plate?`<button type="button" class="pa-row fc-row na-row" onclick="maintFlagView(${escAttr(JSON.stringify(f.plate))})">${chip}${text}<span class="pa-btn">View</span><span class="fc-chev" aria-hidden="true">›</span></button>`
       :`<div class="pa-row fc-row na-row mf-nolink">${chip}${text}</div>`;
-  }).join('');
+  };
+  list.innerHTML=red.map(row).join('')+(orange.length?`<div class="fc-head"><span class="fc-title">Also check</span><span class="fc-note">${orange.length}</span></div>`+orange.map(row).join(''):'');
 }
 function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
 // D-10c (Greg A): the vehicles maintServicesDue counts, one row each — the same live rows, service set-up, odometer and
