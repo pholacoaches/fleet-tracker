@@ -2026,7 +2026,7 @@ const handler = {
 
     // /ai/* read the caller's role with the secret key (job 2) — no anon
     // fallback, so they refuse to run without it.
-    if (!env.ANTHROPIC_API_KEY || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || (aiLike && !env.SUPABASE_SECRET_KEY)) {
+    if ((!env.ANTHROPIC_API_KEY && path !== '/driver/init' && path !== '/driver/submit') || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || (aiLike && !env.SUPABASE_SECRET_KEY)) { // V107 E4: /driver/init + /driver/submit never call Anthropic, so they run without its key; /ai/* + /driver/photo still need it
       return jsonError(cors, 500, 'api_error', 'Proxy is not configured.');
     }
 
