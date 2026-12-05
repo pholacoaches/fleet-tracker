@@ -2519,7 +2519,7 @@ async function loadMyProfile(refresh){
         else console.warn('[FleetDesk] profile has unknown role',r.role,'— role defaults to viewer');
         next.full_name=typeof r.full_name==='string'?r.full_name.trim():'';
       }else{
-        console.warn(refresh?'[FleetDesk] profile fetch returned no row — keeping the current role':'[FleetDesk] profile fetch returned no row — role defaults to viewer'); // V107 E3.8 (v106 review FIX LATER #1): a refresh says so; the first load keeps its words
+        console.warn(refresh?(answered?'[FleetDesk] profile fetch returned no row — role becomes viewer':'[FleetDesk] profile fetch returned no row — keeping the current role'):'[FleetDesk] profile fetch returned no row — role defaults to viewer'); // V107 E3.8 (v106 review FIX LATER #1): a refresh says so; the first load keeps its words. V107 E5 (planning chat 5 Dec 2026): split by answered — an empty reply on a refresh drops the role to Viewer below, a failed one keeps it (the return below)
       }
     }
   }catch(err){console.warn(refresh?'[FleetDesk] profile fetch failed — keeping the current role':'[FleetDesk] profile fetch failed — role defaults to viewer',err&&err.message);} // CleanupD D4: the message only; D6: a refresh keeps the role, so its words say so
