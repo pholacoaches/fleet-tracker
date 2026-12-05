@@ -1176,6 +1176,17 @@ button.tc-line:hover .tc-line-l { color:var(--accent); }
 .tc-strip-l { flex:1; min-width:0; }
 .tc-more #cpkListsLink { margin-top:6px; }
 .tc-fwk .tc-fwk-v { padding:6px 0; font-size:12px; color:var(--text2); }
+.tc-dp { margin:8px 0 0; font-size:13px; font-weight:600; color:var(--text3); }
+/* TrueCPK T4 (6 Dec 2026): the vehicle page's Cost breakdown — group rows (closed; a click opens the lines), the All-in row */
+.tc-vpt th:not(:first-child), .tc-vpt td.cpk-num { text-align:right; }
+.tc-vpt tr.tc-vg { cursor:pointer; }
+.tc-vg-b { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 8px; padding:0; border:none; background:none; font-family:var(--font); font-size:14px; color:var(--text); text-align:left; cursor:pointer; }
+.tc-vg.open .tc-car { transform:rotate(90deg); }
+.tc-vg-s { font-size:12px; font-weight:600; }
+.tc-vpt tr.tc-vl td { background:var(--surface2); }
+.tc-vpt tr.tc-vl td:first-child { padding-left:40px; }
+.tc-vl-n { display:block; font-weight:600; color:var(--text); }
+.tc-vl-f { display:block; font-size:12px; }
 @media (max-width:600px) {
   .tc-vhead { display:none; }
   .tc-vr, .tc-vr.tc-fr { grid-template-columns:minmax(0,1fr) auto; }
@@ -1841,6 +1852,19 @@ input[type=file] { display: none; }
   .tc-wg-l { display:none; }
   .tc-wg.open .tc-wg-l { display:block; }
   .tc-inc, #cpkKey { display:none; }
+  /* TrueCPK T4: the Cost breakdown on a phone — each group row on two lines (name + per km coloured / "R… this month ·
+     fleet R…"); a tap opens its lines; the rand and fleet columns move into the second line */
+  .tc-vpt, .tc-vpt tbody { display:block; width:100%; }
+  .tc-vpt thead { display:none; }
+  .tc-vpt tr { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:10px; padding:10px 12px; border-bottom:1px solid var(--border); }
+  .tc-vpt td { display:block; padding:0; border:none; min-width:0; }
+  .tc-vpt td:nth-child(2), .tc-vpt td:nth-child(4) { display:none; }
+  .tc-vpt td:nth-child(3) { text-align:right; font-weight:800; }
+  .tc-vpt .tc-vg-s { display:none; }
+  .tc-vpt .tc-vg-m { display:block; width:100%; font-size:12px; font-weight:600; color:var(--text3); }
+  .tc-vpt tr.tc-vl { background:var(--surface2); }
+  .tc-vpt tr.tc-vl td:first-child { padding-left:22px; }
+  #vpCostKey { display:none; }
 
   /* Toolbar rows: .section-actions had no flex-wrap, so the Vehicle Blocks
      (580px) and Disc Renewal (689px) toolbars widened the page. Wrap them. */
@@ -2312,6 +2336,11 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <div id="vpWarn"></div><!-- D-6b: the worst document's to-do warning -->
       <div id="vpActNote"></div><!-- SB-1c: the archive / restore message on the vehicle page (was a pop-up) -->
       <div class="tyre-add-form" data-role="owner" id="vpFleetForm"></div><!-- SB-7c: the owner's fleet no box (Edit vehicle ⌄ → Fleet no) -->
+      <!-- TrueCPK T4: the month's cost breakdown — Running / Fixed / Overheads (closed; a click opens the lines) + All-in -->
+      <section class="fc-panel hidden" id="vpCost">
+        <div class="fc-head"><span class="fc-title">Cost breakdown</span><span class="fc-note tc-key" id="vpCostKey"></span></div>
+        <div id="vpCostBody"></div>
+      </section>
       <section class="fc-panel" id="vpFillsPanel">
         <div class="fc-head"><span class="fc-title" id="vpFillsTitle">Fuel fills</span><span class="vp-head-r"><span class="fc-note cpk-num" id="vpFillsTotal"></span><span class="vp-acts" id="vpFillsActs"></span></span></div>
         <div id="vpBadges"></div>
@@ -9270,6 +9299,7 @@ function tcRedraw(){
     tcSetRowFig(); // TrueCPK T2: the Settings row
     if(currentDashTab==='costs')tcSettingsDraw(); // T2: Settings › Cost per km
     if(currentDashTab==='cpk'){renderCpkTab();renderBand();} // T3: the Cost per km page + its band line (without driver pay or not)
+    if(currentDashTab==='vehicle')tcVpRefresh(); // T4: the vehicle page's boxes + Cost breakdown
   }catch(err){console.warn('[FleetDesk] cost per km redraw failed:',err&&err.message);}
 }
 function tcIso(period){const[m,y]=String(period||'').split('.');return m&&y?`${y}-${m}-01`:'';}
@@ -9746,8 +9776,9 @@ function tcWhereHtml(a){
   const groups=TC_GROUPS.map(([g,label,lines])=>{const open=_cpkWhereOpen.has(g);
     return`<div class="tc-wg${open?' open':''}"><button type="button" class="tc-wg-h" aria-expanded="${open}" onclick="cpkWhereToggle('${g}')"><i class="tc-sq" style="background:${TC_COLOURS[g]}"></i><span class="tc-wg-n">${e(label)}</span><span class="tc-wg-v">${e(per(pk(f.groups[g])))}</span><span class="fc-chev" aria-hidden="true">›</span></button><div class="tc-wg-l">${lines.map(lineHtml).join('')}</div></div>`;}).join('');
   const left=a.leftOut.filter(l=>l!=='subcontractor');
-  const say='Includes every cost ticked in Settings.'+(left.length?` Left out: ${left.map(l=>TC_NAMES[l].toLowerCase()).join(', ')}.`:'')+(wdp?' Driver pay is not in these figures. Only the owner sees it.':'');
-  return`${bar}<div class="tc-wgs">${groups}</div><div class="tc-inc"><span>${e(say)}</span>${isOwner()?' <button type="button" class="cpk-why" onclick="menuGo(\'costs\')">Change what is included</button>':''}</div>`;
+  const say='Includes every cost ticked in Settings.'+(left.length?` Left out: ${left.map(l=>TC_NAMES[l].toLowerCase()).join(', ')}.`:'');
+  return`${bar}<div class="tc-wgs">${groups}</div><div class="tc-inc"><span>${e(say)}</span>${isOwner()?' <button type="button" class="cpk-why" onclick="menuGo(\'costs\')">Change what is included</button>':''}</div>`+
+    (wdp?'<p class="fc-note tc-dp">Driver pay is not in these figures. Only the owner sees it.</p>':''); // on the phone too (the Includes sentence is not)
 }
 // The all-in figures cannot be worked out yet ("—"): why, in plain words, with Try again
 function tcNotYetHtml(why){
@@ -13909,6 +13940,82 @@ function vpCloseLic(){document.querySelectorAll('#vpLic .vp-lic-act .fc-menu.ope
 // The warning's Mark renewed: today's renew form, in the Licences panel, brought into view.
 function vpRenew(plate,key){openRenewForm(plate,key);document.getElementById('crf-'+plateDomId(plate))?.scrollIntoView({behavior:'smooth',block:'nearest'});}
 function vpWhyToggle(b){_vp.why=!_vp.why;const box=document.getElementById('vpWhy');if(box)box.classList.toggle('hidden',!_vp.why);b.setAttribute('aria-expanded',_vp.why?'true':'false');}
+// ── TRUE CPK — the vehicle page (TrueCPK T4): four boxes + Cost breakdown ─────
+// The month shown (vpMonth); the vehicle's all-in figures from tcAllIn. vpFigures (the fuel figures) is unchanged: its
+// first box becomes "Fuel per km", its Km counted box stays. The breakdown's groups are ALL CLOSED when a page opens.
+function tcVpOpen(){if(!(_vp.costOpen instanceof Set))_vp.costOpen=new Set();return _vp.costOpen;} // on _vp: a new _vp each time a page opens → all closed
+function tcVpFrom(v,l,st){
+  if(st==='left')return'Left out';
+  const n=v?v.n:{fills:0,jobs:0,tyres:0},f=v?v.from[l]:'',many=(k,one,more)=>`${k} ${k===1?one:more}`;
+  if(l==='fuel')return n.fills?`${many(n.fills,'fill','fills')} on your fuel statements`:'No counted fills on your fuel statements';
+  if((l==='maintenance'||l==='tyres')&&st==='page')return l==='maintenance'?(n.jobs?`${many(n.jobs,'job','jobs')} on the Maintenance page`:'No jobs on the Maintenance page'):(n.tyres?`${many(n.tyres,'tyre','tyres')} fitted, on the Tyres page`:'No tyres fitted, on the Tyres page');
+  if(f==='share')return'Share of the fleet amount, by km';
+  if(f==='value')return'This vehicle: price, resale value and years';
+  if(f==='own')return l==='finance'?'This vehicle: interest on its loan':'This vehicle: its own amount';
+  if(st==='none'||l==='value_loss'||l==='finance')return'Nothing entered';
+  return'No km counted, so no share'; // a fleet amount, shared only among the vehicles with km
+}
+function tcVpPer(x,fl){ // a per-km cell, coloured against the fleet's (T1.7)
+  if(x==null||!isFinite(x))return'—';
+  const vs=tcVs(x,fl),t=escapeHtml('R'+x.toFixed(2));
+  return vs&&vs.cls?`<span class="tc-vs tc-${vs.cls}">${t}</span>`:t;
+}
+function tcVpData(r){
+  const period=vpMonth(),cache=new Map(),a=tcAllIn(period?[period]:[],cache),k=tcKey(r&&r.plate);
+  const v=a.ok?a.vehicles.find(x=>x.key===k)||null:null;
+  return{period,cache,a,k,v,f:a.ok?a.fleet:null,wdp:!tcSeesDriverPay()};
+}
+function tcVpTiles(r,fig,d){
+  const e=escapeHtml,{period,cache,a,k,v,f,wdp}=d,per=x=>x==null||!isFinite(x)?'—':'R'+x.toFixed(2);
+  let v1='—',s1=[!period?'No fuel statement yet':a.why==='failed'?'Couldn’t load costs':a.why==='jobs'?'Waiting for the maintenance jobs':'Working out the costs…'];
+  if(a.ok){
+    if(v&&v.perKm!=null){
+      const vs=tcVs(v.perKm,f.perKm),cmp=monthCompareRows(period,v.perKm,p=>{const x=tcAllIn([p],cache),o=x.ok?x.vehicles.find(y=>y.key===k):null;return o?o.perKm:null;})[0];
+      v1=e(per(v.perKm))+'/km';s1=[`vs fleet average ${vs?`<span class="tc-vs${vs.cls?' tc-'+vs.cls:''}">${e(vs.text)}</span>`:'—'}`,e(cmp)];
+    }else{v1='No rate';s1=['No km counted'];}
+  }
+  const tot=a.ok?(v?v.total:0):null,g=x=>e(tcRand(x));
+  return[
+    ['Cost per km (all-in)',v1,s1,wdp?'<span class="tc-pill">Without driver pay</span>':'',' tc-main'],
+    ['Fuel per km',fig.tiles[0][1],fig.tiles[0][2]],
+    fig.tiles[1],
+    ['Total cost',tot==null?'—':g(tot),tot==null?['Running —','Fixed and overheads —']:[`Running ${g(v?v.groups.running:0)}`,`Fixed and overheads ${g(v?v.groups.fixed+v.groups.overheads:0)}`]]];
+}
+function tcVpCostHtml(d){
+  const e=escapeHtml,{period,a,v,f,wdp}=d;
+  if(!period)return'<p class="fc-note">Upload a fuel report to see the cost breakdown.</p>';
+  if(!a.ok)return tcNotYetHtml(a.why);
+  const km=v?v.km:0,pv=x=>km>0?x/km:null,pf=x=>f.km>0?x/f.km:null,rnd=x=>e(tcRand(x)),lines=l=>l.filter(x=>!(x==='driver_pay'&&wdp));
+  const rows=TC_GROUPS.map(([g,label,ls])=>{
+    const open=tcVpOpen().has(g),amt=v?v.groups[g]:0,big=lines(ls).filter(l=>v&&v.lines[l]>0).sort((x,y)=>v.lines[y]-v.lines[x]).slice(0,3).map(l=>TC_NAMES[l]);
+    const head=`<tr class="tc-vg${open?' open':''}" onclick="vpCostToggle('${g}')"><td><button type="button" class="tc-vg-b" aria-expanded="${open}"><span class="tc-car" aria-hidden="true">›</span><strong>${e(label)}</strong><span class="tc-grey tc-vg-s">${e(big.length?big.join(' · '):'Nothing entered')}</span><span class="sv-phone tc-vg-m">${rnd(amt)} this month · fleet ${e(pf(f.groups[g])==null?'—':'R'+pf(f.groups[g]).toFixed(2))}</span></button></td><td class="cpk-num">${rnd(amt)}</td><td class="cpk-num tc-vpk">${tcVpPer(pv(amt),pf(f.groups[g]))}</td><td class="cpk-num">${e(pf(f.groups[g])==null?'—':'R'+pf(f.groups[g]).toFixed(2))}</td></tr>`;
+    const body=open?lines(ls).map(l=>{const st=a.state[l],x=v?v.lines[l]:0;
+      return`<tr class="tc-vl"><td><span class="tc-vl-n">${e(TC_NAMES[l])}</span><span class="tc-grey tc-vl-f">${e(tcVpFrom(v,l,st))}</span></td><td class="cpk-num">${st==='left'?'<span class="tc-grey">Left out</span>':rnd(x)}</td><td class="cpk-num tc-vpk">${st==='left'?'—':tcVpPer(pv(x),pf(f.lines[l]))}</td><td class="cpk-num">${st==='left'?'—':e(pf(f.lines[l])==null?'—':'R'+pf(f.lines[l]).toFixed(2))}</td></tr>`;}).join(''):'';
+    return head+body;
+  }).join('');
+  const chip=wdp?' <span class="tc-pill">Without driver pay</span>':'';
+  const tot=`<tr class="tc-total"><td><strong>All-in</strong>${chip}<span class="sv-phone tc-vg-m">${rnd(v?v.total:0)} this month · fleet ${e(f.perKm==null?'—':'R'+f.perKm.toFixed(2))}</span></td><td class="cpk-num">${rnd(v?v.total:0)}</td><td class="cpk-num tc-vpk">${km>0?tcVpPer(v.perKm,f.perKm):'No rate'}</td><td class="cpk-num">${e(f.perKm==null?'—':'R'+f.perKm.toFixed(2))}</td></tr>`;
+  return`<table class="vehicles-table tc-vpt"><thead><tr><th>Cost</th><th>This month</th><th>Per km</th><th>Fleet per km</th></tr></thead><tbody>${rows}${tot}</tbody></table>`+(wdp?'<p class="fc-note tc-dp">Driver pay is not in these figures. Only the owner sees it.</p>':'');
+}
+function tcVpTilesHtml(r,fig,d){
+  const e=escapeHtml;
+  return tcVpTiles(r,fig,d).map(([l,val,subs,chip='',cls=''])=>`<div class="fc-tile cpk-tile vp-tile${cls}"><span class="fc-tile-l">${e(l)}</span>${chip}<span class="fc-tile-v cpk-num">${val}</span>${subs.map(s=>`<span class="fc-tile-s">${s}</span>`).join('')}</div>`).join('');
+}
+// tcRedraw (the costs / the jobs landed): only the boxes and the breakdown — the fills table (an open ⋯ menu, a typed reading) is left alone
+function tcVpRefresh(){
+  const tiles=document.getElementById('vpTiles');if(!tiles||!_vp.key)return;
+  const r=vpRow(),fig=vpFigures(r),d=tcVpData(r);
+  tiles.innerHTML=tcVpTilesHtml(r,fig,d);tcVpCostDraw(d);
+}
+function vpCostToggle(g){const o=tcVpOpen();if(o.has(g))o.delete(g);else o.add(g);tcVpCostDraw();}
+function tcVpCostDraw(d){
+  const box=document.getElementById('vpCost'),body=document.getElementById('vpCostBody');if(!box||!body||!_vp.key)return;
+  d=d||tcVpData(vpRow());
+  box.classList.remove('hidden');
+  const key=document.getElementById('vpCostKey');
+  if(key)key.innerHTML='<i class="tc-k tc-k-orange"></i>10% or more above the fleet<i class="tc-k tc-k-red"></i>25% or more above';
+  body.innerHTML=tcVpCostHtml(d);
+}
 function renderVehiclePage(){
   const tiles=document.getElementById('vpTiles'),fills=document.getElementById('vpFills');
   if(!tiles||!fills||!_vp.key)return;
@@ -13916,7 +14023,10 @@ function renderVehiclePage(){
   fig.noRate=v?cpkNoRateByPlate(vehiclesWithDriverSubmissions()).get(v.plate):undefined; // the card's "Fuel missing?"
   if(_vp.hist&&_vp.hist!==(period||'all'))_vp.hist=false; // D-6c: the month picker returns to the month view
   renderBand();
-  tiles.innerHTML=fig.tiles.map(([l,val,subs])=>`<div class="fc-tile cpk-tile vp-tile"><span class="fc-tile-l">${e(l)}</span><span class="fc-tile-v cpk-num">${val}</span>${subs.map(s=>`<span class="fc-tile-s">${s}</span>`).join('')}</div>`).join('');
+  // TrueCPK T4: Cost per km (all-in) · Fuel per km · Km counted · Total cost (was fig.tiles: Cost per km (fuel) · Km counted · Fuel spend · Last odometer)
+  const tcd=tcVpData(r);
+  tiles.innerHTML=tcVpTilesHtml(r,fig,tcd);
+  tcVpCostDraw(tcd);
   const mon=period?monthLabel(period):'this month',hist=_vp.hist?vpHistoryHtml(r):null;
   document.getElementById('vpFillsTitle').textContent=hist?'Fuel fills · Full history':`Fuel fills · ${mon}`;
   // D-6c: the header buttons (board): Download (Excel) · Full history; in Full history "← Back to <month>"
