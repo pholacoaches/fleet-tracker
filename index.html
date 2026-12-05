@@ -2864,6 +2864,7 @@ async function showDashboard(){
   const fuelSync=syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
   maintJobsStartRead();       // V107 E3.2: the maintenance jobs (the service rule needs them) — not awaited; service figures show "—" until a good read
+  tcStartRead();              // TrueCPK T1: the cost per km costs (+ every tyre) once the role is known — not awaited; the all-in figures show "—" until a good read
   fetchSubmissions().then(()=>startRealtimeListener());
   const compRead=vehReadCompliance().then(()=>{_ovVehReady=true;updateDiscTabBadge();renderAlertBanner();renderBand();}); // D-4b: the Vehicles tile counts from now on; D-5a: a failed read is remembered (_compFailed)
   vpAddrStart(Promise.all([fuelSync,compRead])); // D-6d: reload / bookmark / pasted #vehicle=<plate> — the page opens once the first data load is in
@@ -9126,6 +9127,160 @@ function monthCompareRows(period,cur,valueOf){
   };
   return[row(prev,m===1?short(prev):monthLabel(prev).split(' ')[0]),row(lastYear,short(lastYear))];
 }
+// ── TRUE CPK — the all-in cost per km (TrueCPK T1, brief 5 Dec 2026) ─────────
+// Three company tables (RLS: everyone in the company reads, only the owner writes, nobody deletes; driver_pay rows only
+// for the owner, or for managers when cost_settings.driver_pay_managers) + every tyre (any status — the old All costs read)
+// are read once after login (tcStartRead, not awaited) and again after a save (tcLoad). Per vehicle and month M:
+//   km    = today's counted km (cpkRows: the rows with a rate, as cpkTileFigures); fuel = that row's counted money (costBase)
+//           — fuel without km stays out, as today, so the fuel part IS today's fuel cost per km
+//   tyres / maintenance = the Tyres page (tyres.cost, whole cost in the month date_fitted) / the Maintenance page (live
+//           jobs' total_cost by date_in), or a typed amount (cost_settings tyres_source / maint_source)
+//   typed = the live row in force (latest effective_from ≤ M): the vehicle's own row (its amount, whatever its km), else
+//           the fleet row shared by km among the vehicles with NO own row for that line (0 km = no share); 'year' = ÷ 12
+//   value_loss = (price − resale) ÷ (years × 12) a month, from start_month for floor(years × 12) months
+//   subcontractor = fleet only, never in an R/km; a line with included[line] === false counts R0 ("Left out")
+// A period = its months worked out one by one, then costs and km summed. Nothing here writes.
+const TC_GROUPS=[['running','Running costs',['fuel','tyres','maintenance','tolls','other_running']],['fixed','Fixed costs',['value_loss','insurance','licences','tracking','driver_pay','other_fixed']],['overheads','Overheads',['office_admin','finance']]];
+const TC_TYPED=['tyres','maintenance','tolls','other_running','insurance','licences','tracking','driver_pay','other_fixed','office_admin','finance']; // cost_entries.line (+ subcontractor, fleet only)
+const TC_NAMES={fuel:'Fuel',tyres:'Tyres',maintenance:'Maintenance',tolls:'Tolls',other_running:'Other running',value_loss:'Vehicle value loss',insurance:'Insurance',licences:'Licences',tracking:'Tracking',driver_pay:'Driver pay',other_fixed:'Other fixed',office_admin:'Office and admin',finance:'Finance charges',subcontractor:'Subcontractor transport'};
+let _tc={state:'',settings:null,entries:[],values:[]},_tcGen=0,_tcP=null; // state '' = not read yet · 'ok' · 'failed'
+// Latest wins (as fetchMaintData): only the newest read replaces _tc; an older read that lands late is dropped and its
+// caller gets the newest read's answer — true (a good read) / false (a failed one).
+async function tcLoad(){
+  const gen=++_tcGen;
+  const mine=(async()=>{
+  try{
+    const[s,e,v,t]=await Promise.all([
+      fetchAllPages('cost_settings?select=tenant_id,included,tyres_source,maint_source,driver_pay_managers&order=tenant_id'),
+      fetchAllPages('cost_entries?select=id,line,plate,amount,per,effective_from&deleted_at=is.null&order=id'),
+      fetchAllPages('vehicle_values?select=id,plate,purchase_price,resale_value,years,start_month&deleted_at=is.null&order=id'),
+      fetchAllPages('tyres?select=id,plate,cost,date_fitted&order=id')
+    ]);
+    if(gen!==_tcGen)return null; // a newer read was started — this one is dropped
+    _tc={state:'ok',settings:s[0]||null,entries:e,values:v};cpkTyres=t;
+    return true;
+  }catch(err){if(gen!==_tcGen)return null;_tc={state:'failed',settings:null,entries:[],values:[]};console.warn('[FleetDesk] cost per km costs not read:',err&&err.message||'network error');return false;} // status only (fetchAllPages throws 'HTTP nnn'), never a row
+  })();
+  _tcP=mine;
+  let ok=await mine;
+  while(ok===null)ok=await _tcP;
+  return ok;
+}
+// showDashboard: after the role is known (the labels depend on it), then every all-in figure is drawn again
+function tcStartRead(){return Promise.resolve(profileReady).catch(()=>{}).then(()=>tcLoad()).then(()=>tcRedraw());}
+// Every all-in figure on the page shown is drawn again (TrueCPK T2–T5 fill this in). Never throws.
+function tcRedraw(){}
+function tcIso(period){const[m,y]=String(period||'').split('.');return m&&y?`${y}-${m}-01`:'';}
+function tcMonthNo(iso){const x=/^(\d{4})-(\d{2})/.exec(String(iso||''));return x?(+x[1])*12+(+x[2]-1):null;}
+function tcKey(plate){return plate?plateKey(canonPlate(plate)):'';}
+function tcNoTyped(){return!_tc.entries.length&&!_tc.values.length;} // TrueCPK T5: nothing typed yet → fuel + tyres + maintenance from the pages
+function tcIncluded(line){const inc=_tc.settings&&_tc.settings.included;return line==='fuel'||!(inc&&typeof inc==='object'&&inc[line]===false);}
+function tcSource(line){if(line!=='tyres'&&line!=='maintenance')return'typed';const s=_tc.settings||{},k=line==='tyres'?s.tyres_source:s.maint_source;return k==='typed'&&!tcNoTyped()?'typed':'page';} // 'page' (the default) or 'typed'; nothing typed yet → the pages (T5)
+function tcSeesDriverPay(){return isOwner()||(PROFILE.loaded&&PROFILE.role==='manager'&&!!(_tc.settings&&_tc.settings.driver_pay_managers));}
+// '' when the all-in figure can be worked out; else why not ('wait' = not read yet, 'failed' = a read failed) → "—"
+function tcWhyNot(){
+  if(_tc.state==='failed')return'failed';
+  if(_tc.state!=='ok'||!PROFILE.loaded)return'wait';
+  if(tcSource('maintenance')==='page'&&!_maintJobsReady)return'jobs';
+  return'';
+}
+// The live row in force for a line in a month: plate key k ('' = the fleet row), the latest effective_from ≤ the month.
+function tcRowInForce(line,iso,k){
+  let best=null;
+  for(const r of _tc.entries){
+    const f=String(r.effective_from||'').slice(0,10);
+    if(r.line!==line||!f||f>iso||tcKey(r.plate)!==k)continue;
+    if(!best||f>=String(best.effective_from).slice(0,10))best=r;
+  }
+  return best;
+}
+function tcMonthly(r){if(!r)return 0;const a=Number(r.amount)||0;return r.per==='year'?a/12:a;}
+function tcValueLoss(row,iso){
+  if(!row)return 0;
+  const p=Number(row.purchase_price),rv=Number(row.resale_value),y=Number(row.years),s=tcMonthNo(row.start_month),m=tcMonthNo(iso);
+  if(!(y>0)||s==null||m==null||!(p>=rv))return 0;
+  return m>=s&&m<s+Math.floor(y*12+1e-9)?(p-rv)/(y*12):0; // years with a decimal: the month count rounded down
+}
+// One month (period 'MM.YYYY'); rows = that month's cpkRows when the caller has them (they are the same as vpCpkRows').
+function tcMonth(period,rows){
+  const iso=tcIso(period),sees=tcSeesDriverPay(),veh=new Map();
+  rows=rows||vpCpkRows(state.reports.findIndex(r=>reportPeriod(r)===period));
+  const get=plate=>{const k=tcKey(plate);if(!k)return null;let v=veh.get(k);if(!v){v={key:k,plate:canonPlate(plate),km:0,row:null,raw:{},from:{},n:{fills:0,jobs:0,tyres:0},fwk:0,fwkN:0};veh.set(k,v);}return v;};
+  rows.forEach(r=>{const v=get(r.plate);if(!v)return;v.row=r;const w=fuelWithoutKm(r);v.fwk=w.amount;v.fwkN=w.n;if(r.rkm!=null){v.km=r.km;v.raw.fuel=r.costBase;v.from.fuel='fills';v.n.fills=r.calc.counted.size;}});
+  if(tcSource('tyres')==='page')(cpkTyres||[]).forEach(t=>{if(t.cost&&isoMonthKey(t.date_fitted)===period){const v=get(t.plate);if(v){v.raw.tyres=(v.raw.tyres||0)+Number(t.cost);v.from.tyres='page';v.n.tyres++;}}});
+  if(tcSource('maintenance')==='page')(maintJobs||[]).forEach(j=>{if(j.total_cost&&isoMonthKey(j.date_in)===period){const v=get(j.plate);if(v){v.raw.maintenance=(v.raw.maintenance||0)+Number(j.total_cost);v.from.maintenance='page';v.n.jobs++;}}});
+  (_tc.values||[]).forEach(x=>{const a=tcValueLoss(x,iso);if(a>0){const v=get(x.plate);if(v){v.raw.value_loss=a;v.from.value_loss='value';}}});
+  const entered=new Set(),fleetRaw={};
+  TC_TYPED.forEach(line=>{
+    if((line==='tyres'||line==='maintenance')&&tcSource(line)==='page')return;
+    if(line==='driver_pay'&&!sees)return; // never in the figures of someone who may not see driver pay
+    const own=new Set();
+    new Set(_tc.entries.filter(r=>r.line===line&&r.plate).map(r=>tcKey(r.plate))).forEach(k=>{
+      const r=tcRowInForce(line,iso,k);if(!r)return;
+      const v=get(r.plate);if(!v)return;own.add(v.key);entered.add(line);
+      v.raw[line]=tcMonthly(r);v.from[line]='own';
+    });
+    const fr=tcRowInForce(line,iso,'');if(!fr)return;
+    entered.add(line);fleetRaw[line]=tcMonthly(fr);
+    const share=[...veh.values()].filter(v=>!own.has(v.key)&&v.km>0),km=share.reduce((s,v)=>s+v.km,0);
+    if(km>0)share.forEach(v=>{v.raw[line]=fleetRaw[line]*v.km/km;v.from[line]='share';});
+  });
+  const sub=tcRowInForce('subcontractor',iso,'');if(sub)entered.add('subcontractor');
+  return{period,iso,vehicles:[...veh.values()],entered,fleetRaw,subRaw:sub?tcMonthly(sub):0};
+}
+function tcMonthCached(period,cache,rows){
+  if(!cache)return tcMonth(period,rows);
+  const k='tc:'+period;if(!cache.has(k))cache.set(k,tcMonth(period,rows));
+  return cache.get(k);
+}
+const TC_LINES=TC_GROUPS.flatMap(g=>g[2]);
+// A period (a list of months): {why, ok, periods, sees, vehicles, fleet, state, nothingEntered, leftOut}. Per vehicle and
+// for the fleet: km, total, perKm, lines {line: rand}, groups {running|fixed|overheads: rand}; fleet.sub = subcontractor.
+// rowsOf(period) → that month's cpkRows when the caller has them (else worked out); cache = a per-draw Map ('tc:' keys).
+function tcAllIn(periods,cache,rowsOf){
+  const why=tcWhyNot(),sees=tcSeesDriverPay();
+  const out={why,ok:!why&&periods.length>0,periods:periods.slice(),sees,withoutDriverPay:!sees,vehicles:[],fleet:null,state:{},nothingEntered:[],leftOut:[]};
+  if(!out.ok)return out;
+  const byKey=new Map(),fleet={km:0,total:0,lines:{},groups:{},raw:{},sub:0,subRaw:0,fwk:0,fwkN:0},entered=new Set();
+  TC_LINES.forEach(l=>{fleet.lines[l]=0;fleet.raw[l]=0;});
+  periods.forEach(p=>{
+    const m=tcMonthCached(p,cache,rowsOf?rowsOf(p):null);
+    m.entered.forEach(l=>entered.add(l));
+    if(tcIncluded('subcontractor'))fleet.sub+=m.subRaw;
+    fleet.subRaw+=m.subRaw;
+    m.vehicles.forEach(mv=>{
+      let v=byKey.get(mv.key);
+      if(!v){v={key:mv.key,plate:mv.plate,km:0,total:0,lines:{},raw:{},groups:{},from:{},n:{fills:0,jobs:0,tyres:0},fwk:0,fwkN:0,row:mv.row,months:0};TC_LINES.forEach(l=>{v.lines[l]=0;v.raw[l]=0;});byKey.set(mv.key,v);}
+      v.km+=mv.km;v.fwk+=mv.fwk;v.fwkN+=mv.fwkN;v.months++;if(periods.length===1)v.row=mv.row;
+      ['fills','jobs','tyres'].forEach(k=>{v.n[k]+=mv.n[k];});
+      TC_LINES.forEach(l=>{const a=mv.raw[l]||0;v.raw[l]+=a;if(tcIncluded(l))v.lines[l]+=a;if(mv.from[l]&&!v.from[l])v.from[l]=mv.from[l];});
+    });
+  });
+  const per=(a,km)=>km>0?a/km:null;
+  byKey.forEach(v=>{
+    TC_GROUPS.forEach(([g,,ls])=>{v.groups[g]=ls.reduce((s,l)=>s+v.lines[l],0);});
+    v.total=v.groups.running+v.groups.fixed+v.groups.overheads;v.perKm=per(v.total,v.km);
+    fleet.km+=v.km;fleet.total+=v.total;fleet.fwk+=v.fwk;fleet.fwkN+=v.fwkN;
+    TC_LINES.forEach(l=>{fleet.lines[l]+=v.lines[l];fleet.raw[l]+=v.raw[l];});
+    out.vehicles.push(v);
+  });
+  TC_GROUPS.forEach(([g,,ls])=>{fleet.groups[g]=ls.reduce((s,l)=>s+fleet.lines[l],0);});
+  fleet.perKm=per(fleet.total,fleet.km);
+  out.fleet=fleet;
+  // each line's state: auto (fuel) · page (from the Tyres / Maintenance page) · entered · none (Nothing entered) ·
+  // left (Left out) · hidden (driver pay, for someone who may not see it)
+  [...TC_LINES,'subcontractor'].forEach(l=>{
+    const st=l==='fuel'?'auto':l==='driver_pay'&&!sees?'hidden':(l==='tyres'||l==='maintenance')&&tcSource(l)==='page'?(tcIncluded(l)?'page':'left'):!tcIncluded(l)?'left':(l==='value_loss'?out.vehicles.some(v=>v.raw.value_loss>0):entered.has(l))?'entered':'none';
+    out.state[l]=st;if(st==='none')out.nothingEntered.push(l);if(st==='left')out.leftOut.push(l);
+  });
+  return out;
+}
+// vs the fleet (TrueCPK T1.7): orange from 10 % above, red from 25 % above, on the UNROUNDED %; below 10 % plain (no green).
+function tcVs(v,f){
+  if(v==null||f==null||!(f>0))return null;
+  const pct=(v-f)/f*100,r=Math.round(pct);
+  return{pct,cls:pct>=25?'red':pct>=10?'orange':'',text:`${r>0?'+':''}${r}%`};
+}
 // D-3b: fc = renderDashboard's own fcCounts() of this same draw (nothing between
 // can change the data, the month or the scope). On Month + Fuel only it holds
 // exactly this page's rows and lists, so they are reused instead of computed a
@@ -14645,6 +14800,7 @@ function maintJobsStartRead(){
     if(!_maintJobsReady)return;
     if(currentDashTab==='overview')renderOvComingUp();
     if(currentDashTab==='vehicle'&&_vp.key&&document.getElementById('vpSvcBox')?.innerHTML)vpDrawTyreSvc(vpRow());
+    if(typeof tcRedraw==='function')tcRedraw(); // TrueCPK T1: the all-in figures wait for the jobs (maintenance from the page)
   });
 }
 
