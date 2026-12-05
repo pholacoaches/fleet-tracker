@@ -2532,7 +2532,7 @@ async function loadMyProfile(refresh){
   const uid=getAuthUserId();
   try{
     if(uid){
-      const res=await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=role,full_name&id=eq.${encodeURIComponent(uid)}`,{
+      const res=await fetchWithTimeout(`${SUPABASE_URL}/rest/v1/profiles?select=role,full_name&id=eq.${encodeURIComponent(uid)}`,{ // CleanupD D4: the 15-s limit (a reply that never comes → the catch below)
         headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken()}
       });
       const rows=res.ok?await res.json():null;
@@ -2546,7 +2546,7 @@ async function loadMyProfile(refresh){
         console.warn('[FleetDesk] profile fetch returned no row — role defaults to viewer');
       }
     }
-  }catch(err){console.warn('[FleetDesk] profile fetch failed — role defaults to viewer',err);}
+  }catch(err){console.warn('[FleetDesk] profile fetch failed — role defaults to viewer',err&&err.message);} // CleanupD D4: the message only
   if(refresh&&!answered){console.warn('[FleetDesk] role refresh failed — keeping the current role');return;}
   next.loaded=true;
   PROFILE=next;
