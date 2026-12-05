@@ -2645,6 +2645,7 @@ function applyRoleUI(){
   // SB-5a-3a: a role that dropped closes what was drawn for the old one (the first call only records the role)
   const prev=_roleUIPrev,now={write:canWrite(),owner:isOwner()};_roleUIPrev=now;
   if(prev&&((prev.owner&&!now.owner)||(prev.write&&!now.write)))closeRoleForms(prev.owner&&!now.owner,prev.write&&!now.write);
+  if(prev&&!prev.owner&&now.owner&&currentDashTab==='drivers')renderDriversTab(); // CleanupD D1: a rise to Owner on the Drivers page reads the drivers again (each row gets the Owner's phone + code keys)
   // The Backups list skips its fetch until the role is known — load it now if
   // the Data page is already open (Tidy-up A3: was the Reports tab). Tidy-up B4:
   // only when the owner role FIRST becomes known (no earlier owner state), not
@@ -15707,7 +15708,7 @@ async function openDriverHistory(id){
   if(!d)return;
   _dhId=d.id;
   _dhRows=[];
-  document.getElementById('dhTitle').innerHTML=`${svgIcon('book','icon-lead')}${escapeHtml(d.name)}${isOwner()?' — '+escapeHtml(d.personal_code):''}`; // D-9a (Q5 A): the code for the owner only (was owner + manager)
+  document.getElementById('dhTitle').innerHTML=`${svgIcon('book','icon-lead')}${escapeHtml(d.name)}${isOwner()&&d.personal_code?' — '+escapeHtml(d.personal_code):''}`; // D-9a (Q5 A): the code for the owner only (was owner + manager); CleanupD D1: only when the row has one
   document.getElementById('dhList').innerHTML='<div class="notif-empty">Loading history…</div>';
   document.getElementById('dhMoreBtn').style.display='none';
   document.getElementById('dhFootNote').textContent='';
@@ -15788,6 +15789,7 @@ function driverLink(code){
 
 async function copyDriverLink(code,btn){
   if(!guardOwner())return; // DrvCodes K1: owner only here too (its wrapper drvCopyLink already was)
+  if(!code){alert(failMsg('Could not load the drivers. Please check your connection and try again.'));return;} // CleanupD D1: no code = no "?d=undefined" link (Copy link comes here too)
   const link=driverLink(code);
   try{
     await navigator.clipboard.writeText(link);
@@ -15808,7 +15810,7 @@ function openDriverForm(mode){
   const d=editing?driversData.find(x=>x.id===mode):null;
   if(editing&&!d){driverFormMode=null;return;}
   form.innerHTML=`
-    <div class="tyre-form-title">${/* D-9b (Q5 / Edit form A): the code in the title for the owner only */editing?svgIcon('pencil')+'Edit driver'+(isOwner()?' — '+escapeHtml(d.personal_code):''):svgIcon('plus')+'Add driver'}</div>
+    <div class="tyre-form-title">${/* D-9b (Q5 / Edit form A): the code in the title for the owner only (CleanupD D1: when the row has one) */editing?svgIcon('pencil')+'Edit driver'+(isOwner()&&d.personal_code?' — '+escapeHtml(d.personal_code):''):svgIcon('plus')+'Add driver'}</div>
     <div class="tyre-form-err" id="driverFormErr"></div>
     <div class="tf-grid">
       <div class="tf-field"><label>Name *</label><input type="text" id="df-name" value="${editing?escapeHtml(d.name):''}" placeholder="e.g. Thabo Nkosi"></div>
@@ -15849,7 +15851,9 @@ async function submitDriver(){
     const headers={'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json','Prefer':'return=representation'};
     let res;
     if(editing){
-      const body={name,...(phoneEl?{phone:phone||null}:{}), // D-9b: no field = no phone key in the PATCH (a stored phone is never blanked)
+      // CleanupD D1: the phone key only when the field is there AND its value changed — phoneEl.defaultValue is the value the
+      // form opened with (the stored phone, '' when the row has none); cleared on purpose → null, untouched → no key
+      const body={name,...(phoneEl&&phone!==phoneEl.defaultValue?{phone:phone||null}:{}), // D-9b: no field = no phone key in the PATCH (a stored phone is never blanked)
         licence_expiry:document.getElementById('df-licence').value||null,
         prdp_expiry:document.getElementById('df-prdp').value||null};
       res=await fetch(`${SUPABASE_URL}/rest/v1/drivers?id=eq.${driverFormMode}&select=id`,{method:'PATCH',headers,body:JSON.stringify(body)});
@@ -15896,7 +15900,9 @@ const DRIVER_LINK_BASE='https://pholacoaches.github.io/fleet-tracker/driver.html
 async function copyLaunchList(btn){
   if(!guardOwner())return; // DrvCodes K1: owner only here too (its wrapper drvSendLinks already was)
   if(!await fetchDrivers()){alert(failMsg('Could not load the drivers. Please check your connection and try again.'));return;} // DrvCodes K1: a failed read never copies a stale or empty list
+  if(!guardOwner())return; // CleanupD D1: the role again after the read (it can drop while the drivers load)
   const active=driversData.filter(d=>d.active);
+  if(active.some(d=>!d.personal_code)){alert(failMsg('Could not load the drivers. Please check your connection and try again.'));return;} // CleanupD D1: a row with no code never copies a "?d=undefined" line
   if(active.length===0){alert('No active drivers to copy yet. Add drivers first.');return;}
   const text=active.map(d=>`${d.name}: ${DRIVER_LINK_BASE}${encodeURIComponent(d.personal_code)}`).join('\n');
   try{
