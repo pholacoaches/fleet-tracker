@@ -8874,9 +8874,16 @@ async function restoreDeleted(table,id){
       renderRecentlyDeleted();
       return;
     }
-    if(table==='odometer_readings')await fetchSubmissions();
-    if(table==='maintenance_jobs')await renderMaintTab();
-    renderRecentlyDeleted();
+    // CleanupD D2: the database saved the restore — a refresh that fails after it never says "Not restored": one console
+    // line (the message only), and Recently deleted is still drawn again
+    try{
+      if(table==='odometer_readings')await fetchSubmissions();
+      if(table==='maintenance_jobs')await renderMaintTab();
+      renderRecentlyDeleted();
+    }catch(err){
+      console.error('[FleetDesk] Refresh after restore failed:',err&&err.message);
+      try{renderRecentlyDeleted();}catch{}
+    }
   }catch(err){
     console.error('[FleetDesk] Restore error:',err);
     appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
@@ -8917,12 +8924,18 @@ async function restoreFuelMonth(id){
       appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
       return;
     }
-    state.reports=await fetchFuelReportsFromDb();
-    const restored=state.reports.findIndex(r=>reportPeriod(r)===out.period); // B-72: show the month just restored (the period the RPC returns)
-    activeReportIndex=restored>=0?restored:state.reports.length-1;
-    currentReport=null;
-    renderDashboard();
-    renderRecentlyDeleted();
+    // CleanupD D2: (as restoreDeleted) the restore is saved — a refresh that fails after it never says "Not restored"
+    try{
+      state.reports=await fetchFuelReportsFromDb();
+      const restored=state.reports.findIndex(r=>reportPeriod(r)===out.period); // B-72: show the month just restored (the period the RPC returns)
+      activeReportIndex=restored>=0?restored:state.reports.length-1;
+      currentReport=null;
+      renderDashboard();
+      renderRecentlyDeleted();
+    }catch(err){
+      console.error('[FleetDesk] Refresh after restore failed:',err&&err.message);
+      try{renderRecentlyDeleted();}catch{}
+    }
   }catch(err){
     console.error('[FleetDesk] Restore error:',err);
     appNote('Not restored',failMsg('Could not restore the item. Please check your connection and try again.'));
