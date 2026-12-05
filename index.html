@@ -8106,7 +8106,7 @@ function ovComingUpHtml(){
   // days — documents first on a tie, so the documents keep their own order; a driver row opens Drivers with its name
   const dv=ovDrvItems(),V=v=>({v}),mg=(a,b)=>{const o=[];let i=0,j=0;while(i<a.length||j<b.length){if(j>=b.length||(i<a.length&&a[i].x.days<=b[j].v.days))o.push(a[i++]);else o.push(b[j++]);}return o;};
   const rows=[...mg(items.filter(x=>x.status==='overdue').map(D),dv.filter(v=>v.overdue).map(V)),...sv.filter(s=>s.overdue).map(S),...mg(items.filter(x=>x.status!=='overdue').map(D),dv.filter(v=>!v.overdue).map(V)),...sv.filter(s=>!s.overdue).map(S)];
-  if(!rows.length)return'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due soon.</div>'; // D-13b (A11): the list mixes 45-day documents and 60-day driver items
+  if(!rows.length)return _maintJobsReady?'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due soon.</div>':'<div class="fc-tile-v">—</div>'; // D-13b (A11): the list mixes 45-day documents and 60-day driver items; TrueCPK T0.2 (v107 review #2): never "✓ Nothing due soon." while the jobs (services) are loading or failed — the "—" placeholder
   return rows.slice(0,5).map(({x,s,v})=>v?`<button type="button" class="pa-row fc-row na-row" onclick="drvOpenSearch(${escAttr(JSON.stringify(v.name))})"><span class="na-text"><span class="pa-main">${e(v.word)}</span><span class="pa-sub">${e(v.name)}</span></span><span class="ov-cu-d ${v.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(fmtDaysLeft(v.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`:x?`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`
     :`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(s.plate))})"><span class="na-text"><span class="pa-main">Service</span><span class="pa-sub">${e(s.label)}</span></span><span class="ov-cu-d ${s.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(maintSvcLine(s))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
     `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('vehicles')">See all on Vehicles →</button></div>`;
@@ -14602,7 +14602,13 @@ function fmtRand(x){return x!=null&&x!==''?'R'+Number(x).toLocaleString('en-US',
 function monthsBetween(a,b){return(new Date(b)-new Date(a))/(1000*60*60*24*30.44);}
 function daysSince(d){return Math.floor((Date.now()-new Date(d))/(1000*60*60*24));}
 
+// TrueCPK T0.3 (v107 review FIX LATER #3): latest wins, as ovDrvLoad — every read gets a number; only the NEWEST read may
+// replace maintJobs / maintPartsByJob or touch _maintJobsReady. An older read that lands late is dropped, and its caller
+// waits for the newest one instead. fetchMaintData now answers true (a good read) / false (a failed one) — the newest read's.
+let _maintGen=0,_maintP=null;
 async function fetchMaintData(){
+  const gen=++_maintGen;
+  const mine=(async()=>{
   try{
     // SB-6d: both lists in pages (Supabase cuts a reply at 1,000 rows), and replaced only when BOTH reads succeed — a failed
     // read keeps both old lists (before, a failed parts read emptied the parts and showed every job with none)
@@ -14610,6 +14616,7 @@ async function fetchMaintData(){
       fetchAllPages('maintenance_jobs?select=*&deleted_at=is.null&order=date_in.desc,created_at.desc,id.desc'),
       fetchAllPages('maintenance_parts?select=*&order=id')
     ]);
+    if(gen!==_maintGen)return null; // TrueCPK T0.3: a newer read was started — this one is dropped
     const byJob={};
     parts.forEach(p=>{
       (byJob[p.job_id]=byJob[p.job_id]||[]).push(p);
@@ -14622,7 +14629,13 @@ async function fetchMaintData(){
     maintJobs=jobs;
     maintPartsByJob=byJob;
     _maintJobsReady=true; // V107 E3.2
-  }catch(err){_maintJobsReady=false;console.error('[FleetDesk] fetchMaintData failed:',err);} // V107 E3.2: a failed read clears it
+    return true;
+  }catch(err){if(gen!==_maintGen)return null;_maintJobsReady=false;console.error('[FleetDesk] fetchMaintData failed:',err);return false;} // V107 E3.2: a failed read clears it; TrueCPK T0.3: only the newest read's failure
+  })();
+  _maintP=mine;
+  let ok=await mine;
+  while(ok===null)ok=await _maintP; // TrueCPK T0.3: dropped → the newest read's answer (a newer read always sets _maintP first)
+  return ok;
 }
 // V107 E3.2 / E3.4: the jobs read at start-up (showDashboard starts it with the other first reads; nothing waits for it).
 // After a GOOD read only two things are redrawn: Overview Coming up (when the Overview is showing) and the vehicle page's
@@ -14853,6 +14866,9 @@ function renderMaintFlags(){
   // right — "Red flags" = the red "!" rows (the tile's and the menu's count; none → a green "✓ None" in place of the
   // number), then "Also check" = the orange rows (left out when there are none). Rows, their order inside each group
   // and which flag is red / orange are unchanged (computeMaintFlags).
+  // TrueCPK T0.2 (v107 review #2): a failed jobs read → the failure line ("Couldn’t load documents" markup) and Try again
+  // (renderMaintTab reads again), never a green "✓ None"
+  if(!_maintJobsReady){if(note){note.textContent='';note.classList.remove('scan-status-ok');}list.innerHTML='<div class="vc-note note-warn veh-err"><span>Couldn’t load maintenance</span><button type="button" class="pa-btn" onclick="renderMaintTab()">Try again</button></div>';return;}
   const red=flags.filter(f=>f.severity==='red'),orange=flags.filter(f=>f.severity!=='red');
   if(note){note.textContent=red.length?String(red.length):'✓ None';note.classList.toggle('scan-status-ok',!red.length);}
   const row=f=>{
@@ -16126,7 +16142,9 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // Fetch only what the selected sections need
   if(sections.includes('compliance'))await fetchCompliance();
   if(sections.includes('tyres'))await fetchTyres();
-  if(sections.includes('maint')||sections.includes('flags'))await fetchMaintData();
+  // TrueCPK T0.1 (v107 review FIX LATER #1): a failed jobs read → no report (the pop-up closes, the usual failure words) —
+  // never "No red flags detected. ✓" or a red-flag count without the service flags
+  if((sections.includes('maint')||sections.includes('flags'))&&!(await fetchMaintData())){try{win.close();}catch{}alert(failMsg('Could not load the maintenance jobs. Please check your connection and try again.'));return;}
 
   let body=[];
 
