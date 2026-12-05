@@ -930,10 +930,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
 .perf-b.perf-b-on { background:var(--accent); }
 .perf-bm { padding-top:6px; text-align:center; font-size:12px; font-weight:600; color:var(--text2); }
 .perf-bm-ns { display:block; color:var(--text3); }
-.perf-cmp th.vtd-num { text-align:right; } /* the month headings over their right-aligned figures */
-.perf-lines { padding-top:12px; font-size:13px; font-weight:600; color:var(--text2); overflow-wrap:break-word; }
-.perf-lines p { margin:0 0 4px; }
-.perf-lines:empty { display:none; }
 .na-row.mf-nolink { cursor:default; } /* D-10a: a Red flags row with no vehicle to open (bad parts batch) */
 /* D-10b (board TabMaint2): Red flags (1) | Jobs (1.6), same height, stacked on narrower screens; the job list rows,
    the job card opened under its row (today's card markup, new-look styling only), the vehicle picker, the Add form host */
@@ -985,22 +981,6 @@ optgroup.up-off { color:var(--text3); font-style:normal; }
   #maintJobsBody tr.mj-card-row, #maintJobsBody tr.mj-card-row > td { display:block; width:100%; }
   #maintJobsBody tr.mj-card-row > td { padding:8px 0 12px; }
   .mj-card-row .maint-job-body { overflow-x:auto; }
-}
-/* D-8b the comparison as a two-line list per row (the row + this month, then the two changes) where the six-column
-   table does not fit: phones and up to 860 px (measured: the table fits from 850 px; 861 = the vehicle page's table width) */
-@media (max-width:860px) {
-  #compareContent .vehicles-table-wrap { overflow-x:visible; }
-  #compareContent table { border:none; box-shadow:none; background:none; }
-  #compareContent table, #compareContent tbody { display:block; width:100%; }
-  #compareContent thead { display:none; }
-  #compareContent tr { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"lab cur" "pc lc"; column-gap:10px; row-gap:4px; padding:10px 0; border-bottom:1px solid #EEF2F7; }
-  #compareContent td { display:block; padding:0; border:none; min-width:min-content; overflow-wrap:break-word; }
-  #compareContent td:nth-child(1) { grid-area:lab; }
-  #compareContent td:nth-child(2) { grid-area:cur; font-weight:700; }
-  #compareContent td:nth-child(3), #compareContent td:nth-child(4) { display:none; }
-  #compareContent td:nth-child(5) { grid-area:pc; text-align:left; }
-  #compareContent td:nth-child(6) { grid-area:lc; }
-  #compareContent td[data-label]::before { content:attr(data-label) " "; color:var(--text3); font-weight:600; }
 }
 .fc-panel { background:#fff; border-radius:var(--radius); box-shadow:var(--shadow); padding:0 22px 14px; margin-bottom:18px; }
 .fc-head { display:flex; align-items:baseline; justify-content:space-between; gap:20px; padding:18px 0 6px; flex-wrap:wrap; }
@@ -2173,8 +2153,8 @@ body.role-write [data-role="readonly"] { display: none !important; }
     </div>
 
     <!-- TAB: PERFORMANCE (design build D-8a / D-8b, board TabPerf2): four tiles;
-         Highest spend (top 6) beside Fuel spend · last 12 months; Period comparison
-         — white panels; renderPerformance + renderComparison draw them. -->
+         Highest spend (top 6) beside Fuel spend · last 12 months — white panels; renderPerformance draws them.
+         V107 E1: people see this page as "Fuel spend" (the key / ids stay "performance"); the Period comparison panel is gone. -->
     <div class="tab-panel" id="tab-performance">
       <div class="fc-tiles" id="perfTiles"></div>
       <div class="ov-row perf-row">
@@ -2187,10 +2167,6 @@ body.role-write [data-role="readonly"] { display: none !important; }
           <div id="perfChart"></div>
         </section>
       </div>
-      <section class="fc-panel" id="compareSection">
-        <div class="fc-head"><span class="fc-title">Period comparison</span></div>
-        <div id="compareContent"></div>
-      </section>
     </div>
 
     <!-- TAB 3: VEHICLES (design build D-5a): ONE list of vehicles in a white sheet; renderDiscView
@@ -3833,8 +3809,8 @@ function switchVehSub(sub,force){
 //                 shown); Vehicles = documents overdue or to book (≤ 30 days);
 //   Maintenance = red flags, known once the Maintenance page has loaded them.
 //   Drivers ("no reading this week") needs a query of its own → not shown.
-const MENU_ITEMS=[['overview','Overview'],['cpk','Cost per km'],['performance','Performance'],['vehicles','Vehicles'],['drivers','Drivers'],['maint','Maintenance'],['reports','Reports'],['history','History']]; // Tidy-up B1: + History (every role, no count)
-const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Performance',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports',fuelchecks:'Fuel checks',settings:'Settings',users:'Users',data:'Data',history:'History'}; // Tidy-up A1: + Settings · Users · Data; B1: + History
+const MENU_ITEMS=[['overview','Overview'],['cpk','Cost per km'],['performance','Fuel spend'],['vehicles','Vehicles'],['drivers','Drivers'],['maint','Maintenance'],['reports','Reports'],['history','History']]; // Tidy-up B1: + History (every role, no count)
+const BAND_TITLE={overview:'Overview',cpk:'Cost per km',performance:'Fuel spend',vehicles:'Vehicles',drivers:'Drivers',maint:'Maintenance',reports:'Reports',fuelchecks:'Fuel checks',settings:'Settings',users:'Users',data:'Data',history:'History'}; // Tidy-up A1: + Settings · Users · Data; B1: + History
 let _bandLine=''; // the Overview quiet line (the old strip's figures), set by renderDashboard
 function menuCounts(){
   const c={};
@@ -8050,12 +8026,12 @@ function renderOvTiles(fc,figs,readingsOnly){
   let cpk,spend;
   if(!rep||!fc||!fc.lists||!Array.isArray(fc.lists.rows)){
     cpk=ovTile('ovTileCpk','Cost per km (fuel)','—',[],null,'cpk','Cost per km');
-    spend=ovTile('ovTileSpend','Fuel spend','—',[],null,'performance','Performance');
+    spend=ovTile('ovTileSpend','Fuel spend','—',[],null,'performance','Fuel spend'); // V107 E1: the link says "Open Fuel spend" (the page key stays 'performance')
   }else{
     const{fleetAvg}=cpkTileFigures(fc.lists.rows);
     const total=currentReport.vehicles.reduce((s,v)=>s+v.totalAmount,0);
     cpk=ovTile('ovTileCpk','Cost per km (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'—',cpkCompareRows(month,fleetAvg,f=>f.fleetAvg,figs),null,'cpk','Cost per km');
-    spend=ovTile('ovTileSpend','Fuel spend',fmtTotalR(total),monthCompareRows(month,total,monthFuelSpend),null,'performance','Performance');
+    spend=ovTile('ovTileSpend','Fuel spend',fmtTotalR(total),monthCompareRows(month,total,monthFuelSpend),null,'performance','Fuel spend'); // V107 E1: "Open Fuel spend"
   }
   el.innerHTML=cpk+spend+ovVehiclesTile()+ovDriversTile();
 }
@@ -8273,11 +8249,10 @@ function renderDashboard(o){ // F5b (B-44): o.sameData = a month switch with not
   const _figs=new Map();
   if(currentDashTab==='overview')renderOverview(_fc,_figs,readingsOnlyMode);
 
-  renderPerformance(r); // D-8a: the Performance page (tiles, Highest spend, last 12 months; Period comparison below)
+  renderPerformance(r); // D-8a: the Performance page (tiles, Highest spend, last 12 months); V107 E1: shown as "Fuel spend", no Period comparison
 
   filterVehicles(); // D-5a: the old "N vehicles" count went with the Vehicle Blocks header
   renderHistory();
-  renderComparison();
   // cpk-tab: lazy tab, but it must track period switches while it is open
   if(currentDashTab==='cpk')renderCpkTab(_fc,_figs); // D-3b: the counts computed above — one list pass shared; D-4b: + the months the Overview tile borrowed
   if(currentDashTab==='maint')renderMaintTiles(); // D-10a: a month change redraws the Maintenance tiles from the jobs already read (no fetch)
@@ -8944,43 +8919,7 @@ async function restoreFuelMonth(id){
   }
 }
 
-function renderComparison(){
-  const el=document.getElementById('compareContent');
-  if(!el)return; // D-8a: one comparison table (D-14, G2: comment reworded) — it replaced the two old cards (litres\u00A0L · vehicles, then ▲/▼ vs the previous UPLOAD with no\u00A0guard against R0).
-  // D-8b (board TabPerf2): one table — the month shown · the calendar previous month · the same month a year
-  // earlier · vs each of those two (by period, never the previous upload). A change = monthCompareRows' rule: "—"
-  // when that month is not loaded or either value is missing / 0. Under it, ONLY when a vehicle came or went vs
-  // the previous calendar month (display copies, one vehicle across a plate change): "New this month: …" /
-  // "Not seen this month: …"; that month not loaded → "<Month Year> not uploaded". All time: nothing to compare.
-  const rep=state.reports.length?state.reports[activeReportIndex]:null;
-  if(!rep||!currentReport||currentReport.virtual){el.innerHTML='<p class="fc-note">No fuel statements yet.</p>';return;}
-  if(perfScope==='all'){el.innerHTML='<p class="fc-note">Pick a month to compare.</p>';return;}
-  const month=reportPeriod(rep),o=perfOtherMonths(month),e=escapeHtml;
-  if(!o){el.innerHTML='<p class="fc-note">This statement has no month, so it cannot be compared.</p>';return;}
-  const found=p=>state.reports.find(x=>reportPeriod(x)===p)||null,fig=p=>monthFuelFigures(p);
-  const short=p=>{const[m,y]=p.split('.');return`${MONTHS_SHORT[+m-1]} ${y}`;},H=[month,o.prev,o.lastYear].map(short);
-  const rows=[
-    ['Fuel spend',monthFuelSpend,x=>fmtTotalR(x)],
-    ['Litres',p=>fig(p)?.litres,x=>ovLitres(x)],
-    ['Fills',p=>fig(p)?.fills,x=>String(x)],
-    ['Average litres per fill',p=>{const f=fig(p);return f&&f.fills>0?f.litres/f.fills:null;},x=>Math.round(x)+' L'],
-    ['Average price per litre',p=>fig(p)?.ppl,x=>'R'+x.toFixed(2)]];
-  const chg=(c,v)=>{if(!(c>0)||!(v>0))return'—';const pct=(c-v)/v*100,t=Math.abs(pct).toFixed(1);return t==='0.0'?'no change':`${pct>0?'↑':'↓'} ${t}%`;};
-  const body=rows.map(([label,valueOf,fmt])=>{
-    const[c,pv,lv]=[month,o.prev,o.lastYear].map(valueOf),cell=v=>v==null?'—':fmt(v);
-    return`<tr><td><strong>${e(label)}</strong></td><td class="vtd-num">${cell(c)}</td><td class="vtd-num">${cell(pv)}</td><td class="vtd-num">${cell(lv)}</td><td class="vtd-num" data-label="${escAttr('vs '+H[1])}">${chg(c,pv)}</td><td class="vtd-num" data-label="${escAttr('vs '+H[2])}">${chg(c,lv)}</td></tr>`;
-  }).join('');
-  const prevRep=found(o.prev);
-  let lines='';
-  if(!prevRep)lines=`<p class="fc-note">${e(monthLabel(o.prev))} not uploaded</p>`;
-  else{
-    const key=p=>plateKey(canonPlate(p)),now=new Map(currentReport.vehicles.map(v=>[key(v.plate),v.plate])),before=new Map((reportView(prevRep).vehicles||[]).map(v=>[key(v.plate),v.plate]));
-    const names=(a,b)=>[...a].filter(([k])=>!b.has(k)).map(([,p])=>vehicleLabel(p)).sort((x,y)=>x.localeCompare(y));
-    const added=names(now,before),gone=names(before,now);
-    lines=(added.length?`<p>New this month: ${e(added.join(', '))}</p>`:'')+(gone.length?`<p>Not seen this month: ${e(gone.join(', '))}</p>`:'');
-  }
-  el.innerHTML=`<div class="vehicles-table-wrap"><table class="vehicles-table perf-cmp"><thead><tr><th></th>${H.map(h=>`<th class="vtd-num">${e(h)}</th>`).join('')}<th class="vtd-num">vs ${e(H[1])}</th><th class="vtd-num">vs ${e(H[2])}</th></tr></thead><tbody>${body}</tbody></table></div><div class="perf-lines">${lines}</div>`;
-}
+// (V107 E1: renderComparison — the Period comparison panel — removed; Greg's decision 5 Dec 2026, Fuel spend = A. Its D-8a note: the table had replaced the two old cards (litres\u00A0L · vehicles, then ▲/▼ vs the previous UPLOAD with no\u00A0guard against R0).
 // D-8a PERFORMANCE (board TabPerf2, Greg 31 Oct). The month shown = reportPeriod(state.reports[activeReportIndex]);
 // every other month is found by PERIOD — the calendar previous month and the same month a year earlier, never
 // the previous upload (as D-3d). Display only: nothing here changes data.
@@ -8993,17 +8932,11 @@ function monthFuelFigures(period){
   (reportView(r).vehicles||[]).forEach(v=>(v.transactions||[]).forEach(t=>{if(!t||t.driverSubmission)return;fills++;litres+=Number(t.litres)||0;amount+=Number(t.amount)||0;}));
   return{litres,fills,ppl:litres>0?amount/litres:null};
 }
-// The calendar previous month and the same month a year earlier ('MM.YYYY'), as monthCompareRows finds them.
-function perfOtherMonths(period){
-  const[m,y]=String(period||'').split('.').map(Number);if(!m||!y)return null;
-  const pad=n=>String(n).padStart(2,'0');
-  return{prev:m===1?`12.${y-1}`:`${pad(m-1)}.${y}`,lastYear:`${pad(m)}.${y-1}`};
-}
 // D-8b: the Performance page's own period — 'month' (the month picker) | 'all' (every loaded month). Kept while
 // switching pages and months, back to Month on a reload — as Cost per km's cpkScope (never shared with it).
 let perfScope='month';
 let maintScope='month'; // D-10a: the Maintenance page's own period, as perfScope (setMaintScope with the Maintenance tiles)
-function setPerfScope(s){perfScope=s;renderPerformance(currentReport);renderComparison();renderBand();}
+function setPerfScope(s){perfScope=s;renderPerformance(currentReport);renderBand();} // V107 E1: renderComparison removed with its panel
 // A tile in the Overview tile's markup (label · number · grey rows; the first row = the one a phone shows, .ov-one).
 // Only Fuel spend is a button — "See fills →" opens the Vehicles list; the other three are plain tiles.
 // value is markup (fmtTotalR / ovLitres); the rest escaped.
