@@ -16838,6 +16838,13 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // TrueCPK T0.1 (v107 review FIX LATER #1): a failed jobs read → no report (the pop-up closes, the usual failure words) —
   // never "No red flags detected. ✓" or a red-flag count without the service flags
   if((sections.includes('maint')||sections.includes('flags'))&&!(await fetchMaintData())){try{win.close();}catch{}alert(failMsg('Could not load the maintenance jobs. Please check your connection and try again.'));return;}
+  // TrueCPK T6: the all-in table needs the costs (and the jobs, when maintenance comes from the page) — read now when they are
+  // not in for this role; still not there → no report, as a failed jobs read (T0.1): never fuel-only printed as all-in
+  if(sections.includes('cpk')){
+    if(_tc.state!=='ok'||_tc.readFor!==tcRoleKey())await tcLoad();
+    if(_tc.state==='ok'&&tcSource('maintenance')==='page'&&!_maintJobsReady)await fetchMaintData();
+    if(tcWhyNot()){try{win.close();}catch{}alert(failMsg('Could not load the costs for cost per km. Please check your connection and try again.'));return;}
+  }
 
   let body=[];
 
@@ -16949,26 +16956,24 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   }
 
   // ── Cost per km per vehicle ──
+  // TrueCPK T6 (6 Dec 2026): the Cost per km page's all-in table (Vehicle · Km · Fuel · Other running · Fixed · Overheads ·
+  // All-in per km · vs fleet, highest first, the no-km vehicles after, the Whole fleet row) for the months selected (each
+  // month worked out on its own, then summed — T1.6), with the Includes sentence. Without driver pay the all-in heading
+  // reads "All-in per km (without driver pay)". The report's own table (repTable), no new layout. Was: one fuel-only cpkCalc
+  // per plate over the whole selection — Vehicle · Cost / km · Efficiency, in two columns past 6 rows.
   if(sections.includes('cpk')){
-    // The per-plate cpkCalc runs from repCpk (fuel only), vehicle filter applied
-    const plates=new Set(),also={};
-    reports.forEach(({r})=>filterVeh(r.vehicles).forEach(v=>{plates.add(v.plate);(v.alsoPrinted||[]).forEach(p=>(also[v.plate]||(also[v.plate]=new Set())).add(p));}));
-    const rows=[...plates].map(plate=>{
-      const c=repCpk[plate];
-      // B6 6-11 (D4): plain text here (the table escapes every cell).
-      const name=also[plate]?.size?`${plate} (also printed as ${[...also[plate]].join(', ')})`:plate;
-      return[name,cpkNoRate(c)||'R'+c.rkm.toFixed(2),c.lowData?'Too few readings':c.kml!=null?c.kml.toFixed(2)+' km/L':'—',vehicleLabel(plate)+name.slice(plate.length)];
-    }).sort((a,b)=>a[0].localeCompare(b[0])).map(r=>[r[3],r[1],r[2]]); // D-13e (b): shown as vehicleLabel, still sorted by the plain name (the same order)
-    // Two side-by-side columns when the vehicle list is long enough to be worth splitting
-    const cpkHead=['Vehicle','Cost / km','Efficiency'];
-    let cpkHtml;
-    if(rows.length>6){
-      const half=Math.ceil(rows.length/2);
-      cpkHtml='<div class="rep-cols">'+repTable(cpkHead,rows.slice(0,half),[1,2])+repTable(cpkHead,rows.slice(half),[1,2])+'</div>';
-    }else{
-      cpkHtml=repTable(cpkHead,rows,[1,2]);
-    }
-    body.push({title:'Cost per kilometre',html:cpkHtml});
+    const a=tcAllIn(reports.map(({r})=>reportPeriod(r))),f=a.fleet,e=escapeHtml,per=x=>x==null||!isFinite(x)?'—':'R'+x.toFixed(2);
+    const also=new Map();
+    reports.forEach(({r})=>r.vehicles.forEach(v=>(v.alsoPrinted||[]).forEach(p=>{const k=tcKey(v.plate);(also.get(k)||also.set(k,new Set()).get(k)).add(p);})));
+    const list=a.vehicles.slice().sort((x,y)=>{if(x.perKm!=null&&y.perKm!=null)return y.perKm-x.perKm;if(x.perKm!=null)return-1;if(y.perKm!=null)return 1;return(y.total-x.total)||x.plate.localeCompare(y.plate);});
+    const km=x=>x>0?Math.round(x).toLocaleString('en-US'):'No km counted';
+    const rows=list.map(v=>{const al=also.get(v.key);const vs=v.perKm!=null?tcVs(v.perKm,f.perKm):null;
+      return[e(vehicleLabel(v.plate)+(al&&al.size?` (also printed as ${[...al].join(', ')})`:'')),km(v.km),tcRand(v.lines.fuel),tcRand(v.groups.running-v.lines.fuel),tcRand(v.groups.fixed),tcRand(v.groups.overheads),v.perKm!=null?per(v.perKm):'No rate',vs?vs.text:'—'];});
+    if(list.length)rows.push(['<strong>Whole fleet</strong>',f.km>0?Math.round(f.km).toLocaleString('en-US'):'—',tcRand(f.lines.fuel),tcRand(f.groups.running-f.lines.fuel),tcRand(f.groups.fixed),tcRand(f.groups.overheads),per(f.perKm),'']);
+    const left=a.leftOut.filter(l=>l!=='subcontractor');
+    const say='Includes every cost ticked in Settings.'+(left.length?` Left out: ${left.map(l=>TC_NAMES[l].toLowerCase()).join(', ')}.`:'')+(a.withoutDriverPay?' Driver pay is not in these figures. Only the owner sees it.':'');
+    const head=['Vehicle','Km','Fuel','Other running','Fixed','Overheads',a.withoutDriverPay?'All-in per km (without driver pay)':'All-in per km','vs fleet'];
+    body.push({title:'Cost per kilometre',html:repTable(head,rows,[1,2,3,4,5,6,7],[0])+`<p class="rep-empty">${e(say)}</p>`});
   }
 
   // ── Disc & compliance status ──
