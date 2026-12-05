@@ -8156,6 +8156,25 @@ function ovDriversTile(){
   const d=_drvCounts,ok=d.state==='ok',miss=ok?Math.max(0,d.active-d.sent):0,v=n=>ok?String(n):'—';
   return ovTile('ovTileDrv','Drivers',v(d.active),[`Active ${v(d.active)}`,`Sent a reading this week ${v(d.sent)}`],miss>0?{cls:'scan-status-warn',text:`${miss} sent no reading this week`}:null,'drivers','Drivers');
 }
+// TrueCPK T5: the Overview's Cost per km tile = the fleet all-in figure of the month shown; rows vs last month / the same
+// month last year (as today); no status line (as today); "Open Cost per km". Without driver pay: the pill under the title.
+// Nothing typed yet (no cost rows, no vehicle values): fuel + tyres + maintenance from the pages, with the grey line
+// "Fuel, tyres and maintenance only." + (owner only) the link "Add your other costs →" to Settings › Cost per km.
+function tcOvTile(month,rows,figs){
+  const cache=figs instanceof Map?figs:new Map(),a=tcAllIn(month?[month]:[],cache,p=>p===month?rows||null:null),x=a.ok?a.fleet.perKm:null;
+  const out=[],nocost=a.ok&&tcNoTyped();
+  if(a.why==='failed')out.push('Couldn’t load costs');
+  else out.push(...monthCompareRows(month,x,p=>{const o=tcAllIn([p],cache);return o.ok?o.fleet.perKm:null;}));
+  let h=ovTile('ovTileCpk','Cost per km (all-in)',x!=null?'R'+x.toFixed(2)+'/km':'—',out,null,'cpk','Cost per km');
+  if(!tcSeesDriverPay())h=h.replace('</span><span class="fc-tile-v cpk-num">','</span><span class="tc-pill">Without driver pay</span><span class="fc-tile-v cpk-num">');
+  if(nocost)h=h.replace('<span class="fc-tile-s ov-open">',`<span class="fc-tile-s tc-nocost">Fuel, tyres and maintenance only.${isOwner()?' <span class="cpk-why" role="link" tabindex="0" onclick="event.stopPropagation();menuGo(\'costs\')" onkeydown="if(event.key===\'Enter\'){event.stopPropagation();event.preventDefault();menuGo(\'costs\');}">Add your other costs →</span>':''}</span><span class="fc-tile-s ov-open">`);
+  return h;
+}
+function tcOvRefresh(){ // tcRedraw on the Overview: the Cost per km tile alone (its month's rows worked out again)
+  const el=document.getElementById('ovTileCpk'),rep=state.reports[activeReportIndex];
+  if(!el||!rep||!currentReport||currentReport.virtual)return;
+  el.outerHTML=tcOvTile(reportPeriod(rep),null,null);
+}
 // The Vehicles / Drivers tile alone, when its data lands after the draw.
 function renderOvVehicles(){const el=document.getElementById('ovTileVeh');if(el)el.outerHTML=ovVehiclesTile();}
 function renderOvDrivers(){const el=document.getElementById('ovTileDrv');if(el)el.outerHTML=ovDriversTile();}
@@ -8164,12 +8183,11 @@ function renderOvTiles(fc,figs,readingsOnly){
   const rep=readingsOnly?null:state.reports[activeReportIndex],month=rep?reportPeriod(rep):'';
   let cpk,spend;
   if(!rep||!fc||!fc.lists||!Array.isArray(fc.lists.rows)){
-    cpk=ovTile('ovTileCpk','Cost per km (fuel)','—',[],null,'cpk','Cost per km');
+    cpk=ovTile('ovTileCpk','Cost per km (all-in)','—',[],null,'cpk','Cost per km'); // TrueCPK T5: the title (was 'Cost per km (fuel)')
     spend=ovTile('ovTileSpend','Fuel spend','—',[],null,'performance','Fuel spend'); // V107 E1: the link says "Open Fuel spend" (the page key stays 'performance')
   }else{
-    const{fleetAvg}=cpkTileFigures(fc.lists.rows);
     const total=currentReport.vehicles.reduce((s,v)=>s+v.totalAmount,0);
-    cpk=ovTile('ovTileCpk','Cost per km (fuel)',fleetAvg!=null?'R'+fleetAvg.toFixed(2)+'/km':'—',cpkCompareRows(month,fleetAvg,f=>f.fleetAvg,figs),null,'cpk','Cost per km');
+    cpk=tcOvTile(month,fc.lists.rows,figs); // TrueCPK T5: "Cost per km (all-in)"; was ovTile('ovTileCpk','Cost per km (fuel)', the fuel fleetAvg, cpkCompareRows(…), null,'cpk','Cost per km')
     spend=ovTile('ovTileSpend','Fuel spend',fmtTotalR(total),monthCompareRows(month,total,monthFuelSpend),null,'performance','Fuel spend'); // V107 E1: "Open Fuel spend"
   }
   el.innerHTML=cpk+spend+ovVehiclesTile()+ovDriversTile();
@@ -9300,6 +9318,7 @@ function tcRedraw(){
     if(currentDashTab==='costs')tcSettingsDraw(); // T2: Settings › Cost per km
     if(currentDashTab==='cpk'){renderCpkTab();renderBand();} // T3: the Cost per km page + its band line (without driver pay or not)
     if(currentDashTab==='vehicle')tcVpRefresh(); // T4: the vehicle page's boxes + Cost breakdown
+    if(currentDashTab==='overview')tcOvRefresh(); // T5: the Overview's Cost per km tile
   }catch(err){console.warn('[FleetDesk] cost per km redraw failed:',err&&err.message);}
 }
 function tcIso(period){const[m,y]=String(period||'').split('.');return m&&y?`${y}-${m}-01`:'';}
