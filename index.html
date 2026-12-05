@@ -2519,7 +2519,7 @@ async function loadMyProfile(refresh){
         else console.warn('[FleetDesk] profile has unknown role',r.role,'— role defaults to viewer');
         next.full_name=typeof r.full_name==='string'?r.full_name.trim():'';
       }else{
-        console.warn('[FleetDesk] profile fetch returned no row — role defaults to viewer');
+        console.warn(refresh?'[FleetDesk] profile fetch returned no row — keeping the current role':'[FleetDesk] profile fetch returned no row — role defaults to viewer'); // V107 E3.8 (v106 review FIX LATER #1): a refresh says so; the first load keeps its words
       }
     }
   }catch(err){console.warn(refresh?'[FleetDesk] profile fetch failed — keeping the current role':'[FleetDesk] profile fetch failed — role defaults to viewer',err&&err.message);} // CleanupD D4: the message only; D6: a refresh keeps the role, so its words say so
@@ -2863,6 +2863,7 @@ async function showDashboard(){
   if(currentDashTab==='overview'){fetchDriverCounts();ovDrvLoad();} // D-4b: the Overview opens first — its Drivers tile; D-9b: + the narrow driver list for Coming up
   const fuelSync=syncFuelReports();          // then the DB (source of truth) takes over
   syncVehicleService();       // service settings: same cache-then-DB pattern
+  maintJobsStartRead();       // V107 E3.2: the maintenance jobs (the service rule needs them) — not awaited; service figures show "—" until a good read
   fetchSubmissions().then(()=>startRealtimeListener());
   const compRead=vehReadCompliance().then(()=>{_ovVehReady=true;updateDiscTabBadge();renderAlertBanner();renderBand();}); // D-4b: the Vehicles tile counts from now on; D-5a: a failed read is remembered (_compFailed)
   vpAddrStart(Promise.all([fuelSync,compRead])); // D-6d: reload / bookmark / pasted #vehicle=<plate> — the page opens once the first data load is in
@@ -8276,81 +8277,7 @@ function toggleVehicleCard(btn){ btn.closest('.vc').classList.toggle('open'); }
 // missing?") when there is one, else the helper's km/L.
 function cardKmlText(v,noRate){return noRate||(v.avgKmPerLitre!=null?v.avgKmPerLitre:'—');}
 
-function renderVehicleBlock(v,vi,noRate){
-  const plate=v.plate;
-  const id=plateDomId(plate);
-  const lastTx=v.transactions[v.transactions.length-1];
-  const lastOdo=lastTx&&lastTx.odometer?lastTx.odometer.toLocaleString('en-US')+' km':'—';
-  const currentOdo=lastTx&&lastTx.odometer?lastTx.odometer:null;
-
-  const svc=loadServiceData()[plate];
-  let svcHeaderClass='';
-  let svcRowHtml='';
-  if(!svc||!svc.lastServiceOdo||!svc.interval){
-    svcRowHtml=`<div class="vc-service-row"><div class="vc-service-info"><span class="vc-service-label">${svgIcon('tool')}Service:</span><span class="vc-service-val" style="color:var(--text3);font-style:italic;">Not set up</span></div><button class="vc-svc-btn" data-role="owner" onclick="editVehicleService(${escAttr(JSON.stringify(plate))})">${svgIcon('plus')}Set up service</button></div>`;
-  }else{
-    const kmUsed=currentOdo?currentOdo-svc.lastServiceOdo:0;
-    const kmRemaining=svc.interval-kmUsed;
-    let valClass,svcText;
-    if(kmRemaining<=0){svcHeaderClass='svc-urgent';valClass='sv-red';svcText=`${Math.abs(kmRemaining).toLocaleString('en-US')} km overdue`;}
-    else if(kmRemaining<=500){svcHeaderClass='svc-urgent';valClass='sv-red';svcText=`${kmRemaining.toLocaleString('en-US')} km remaining`;}
-    else if(kmRemaining<=2000){svcHeaderClass='svc-warn';valClass='sv-yellow';svcText=`${kmRemaining.toLocaleString('en-US')} km remaining`;}
-    else{valClass='sv-green';svcText=`${kmRemaining.toLocaleString('en-US')} km remaining`;}
-    svcRowHtml=`<div class="vc-service-row"><div class="vc-service-info"><span class="vc-service-label">${svgIcon('tool')}Service:</span><span class="vc-service-val ${valClass}">${svcText}</span></div><button class="vc-svc-btn" data-role="owner" onclick="editVehicleService(${escAttr(JSON.stringify(plate))})">${svgIcon('pencil')}Edit</button></div>`;
-  }
-  svcRowHtml+=`<div class="vc-service-form" data-role="owner" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><button class="vsf-save" onclick="saveVehicleService(${escAttr(JSON.stringify(plate))})">Save</button></div>`;
-
-  const badges=[];
-  if(v.readingsOnly)badges.push('<span class="badge badge-comp">Readings only</span>');
-  if(keptAsPrinted(v))badges.push(keptAsPrintedTag(v)); // B7 (7-3 / 7-4a)
-  if(v.hasOdometerIssue)badges.push('<span class="badge badge-warn">Odometer flagged</span>'); // B7 (7-4b) wording
-  if(v.isHighSpend)badges.push(`<span class="badge badge-high">${svgIcon('alert-triangle')}High spend</span>`);
-  if(v.hasCompetitor)badges.push(`<span class="badge badge-comp">${svgIcon('gas-station')}Competitor fill</span>`);
-  const alertClass=(v.hasOdometerIssue||v.isHighSpend)?'alert-red':v.hasCompetitor?'alert-blue':'';
-
-  const multiSource=(currentReport?.sources||[]).length>1;
-  // B7 (7-5): the month this card shows and, per fuel row, its place among
-  // the rows with the same key (twins) — the saved order (findSavedFill).
-  const period=currentReport&&!currentReport.virtual?reportPeriod(currentReport):'',seen=new Map();
-  const rows=v.transactions.map((tx,ri)=>{
-    const srcTag=multiSource?(tx.source==='Engen'?'<span style="font-size:9px;color:#1971C2;font-weight:600;margin-left:4px;">[ENGEN]</span>':tx.source==='Freight'?'<span style="font-size:9px;color:#2F9E44;font-weight:600;margin-left:4px;">[FREIGHT]</span>':''):'';
-    const photoThumb=tx.driverSubmission?odoThumbHtml(tx.photoPath):'';
-    const unverifiedTag=tx.driverSubmission&&tx.photoVerified===false?`<span class="badge badge-unverified">${svgIcon('camera')}Unverified</span>`:'';
-    // B7 (7-4c): data-fk lets a Pending review line find and highlight its fill row.
-    // B7 (7-5): data-k = the row's index on this card; the ⋯ button (owner only,
-    // never on a driver reading) names the fill for fxClick. Hidden for other
-    // roles by the data-role rule; the handler checks the role again.
-    let attrs='',fx='<td class="td-fx" data-role="owner"></td>',under='',tag='';
-    if(!tx.driverSubmission){
-      const fk=fillRowKey(tx),n=seen.get(fk)||0;seen.set(fk,n+1);
-      const id=fxId(period,plate,n,fk);
-      attrs=` data-fk="${escAttr(fk)}" data-k="${ri}"`;
-      fx=`<td class="td-fx" data-role="owner"><button type="button" class="fx-btn" data-fx="menu" data-id="${escAttr(id)}" data-period="${escAttr(period)}" data-plate="${escAttr(plate)}" data-fk="${escAttr(fk)}" data-n="${n}" aria-label="More for this fill" aria-expanded="${_fx.menu===id?'true':'false'}">⋯</button></td>`;
-      tag=fillTagHtml(id,tx,plate); // B7 (7-6d): the one-word tag + its story line
-      under=fillTagRow(id,tx,plate)+fxRowsHtml(id,tx,plate);
-    }
-    return`<tr${attrs}><td class="td-date">${escapeHtml(fmtTxDate(tx.date))}</td><td class="td-merchant">${escapeHtml(tx.merchant)}${srcTag}${tx.isCompetitor?'<span class="badge badge-comp">Comp</span>':''}${unverifiedTag}${tag}${photoThumb}</td><td class="td-odo r ${tx.odometerFlag?'flagged':''}">${tx.odometer?tx.odometer.toLocaleString('en-US')+(tx.odometerFlag?svgIcon('alert-triangle'):''):'—'}</td><td class="td-litres r">${fmtLitres(tx.litres)}</td><td class="td-amount r">R${tx.amount.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td class="td-cons r ${tx.kmPerLitre?'val':'dash'}">${tx.kmPerLitre?tx.kmPerLitre+' km/L':'—'}</td><td class="td-cons r ${tx.costPerKm?'':'dash'}" style="font-size:10px;">${tx.costPerKm?'R'+Number(tx.costPerKm).toFixed(2)+'/km':'—'}</td>${fx}</tr>${under}`;
-  }).join('');
-
-  // B7 (7-4b): one line per flagged fuel reading, the 7-1 wording.
-  const odoNote=v.hasOdometerIssue?(()=>{const fl=vehicleFuelFlags(v.plate);
-    return`<div class="vc-note note-warn">${svgIcon('alert-triangle')}<span>${v.transactions.filter(t=>t.odometerFlag).map(t=>escapeHtml(`${fmtTxDate(t.date)}: ${odoFlagText(t,fl.get(fuelFillFlagKey(t)))}`)).join('<br>')}<br>Please check with the fuel supplier.</span></div>`;})():'';
-  // Per-fill km/L and R/km stay visible as evidence; this line warns they may be off.
-  const fuelNote=noRate==='Fuel missing?'?`<div class="vc-note note-muted"><span>Some fuel may be missing — figures may be off.</span></div>`:'';
-  const highNote=v.isHighSpend?`<div class="vc-note note-high"><span class="status-dot"></span><span>High spend alert: this vehicle's fuel cost is significantly above the fleet average for this period. Please review.</span></div>`:'';
-  const chevron=`<svg class="vc-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="5 8 10 13 15 8"/></svg>`;
-
-  // Readings-only blocks (plate not in this period's fuel report): show the
-  // readings, but the fuel summary/footer must say so — not R0.00 / 0 L.
-  const summaryStats=v.readingsOnly
-    ?`<span class="vc-stat">Last odo: <strong>${lastOdo}</strong></span><span class="vc-stat">Readings: <strong>${v.transactions.length}</strong></span>`
-    :`<span class="vc-stat">Last odo: <strong>${lastOdo}</strong></span><span class="vc-stat">Avg km/L: <strong>${cardKmlText(v,noRate)}</strong></span><span class="vc-stat">Fills: <strong>${v.transactions.length}</strong></span>`;
-  const footerHtml=v.readingsOnly
-    ?`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat" style="font-style:italic;color:var(--text3);">No fuel data this period</span></div></div>`
-    :`<div class="vc-footer"><div class="footer-stats"><span class="footer-stat">Total: <strong>${fmtTotalL(v.totalLitres)}</strong></span><span class="footer-stat">Fills: <strong>${v.transactions.length}</strong></span><span class="footer-stat">Avg fill: <strong>${v.avgLitresPerFill} L</strong></span>${noRate||v.avgKmPerLitre?`<span class="footer-stat">Avg km/L: <strong>${cardKmlText(v,noRate)}</strong></span>`:''}</div><span class="footer-total">${fmtTotalR(v.totalAmount)}</span></div>`;
-
-  return`<div class="vc ${alertClass}" id="vc-${id}" style="animation-delay:${vi*0.04}s"><button class="vc-header ${svcHeaderClass}" onclick="toggleVehicleCard(this)"><div class="vc-title-row"><div class="vc-left"><span class="vehicle-plate">${escapeHtml(plate)}</span>${alsoPrintedHtml(v.alsoPrinted)}<div class="vc-badges">${badges.join('')}</div></div>${chevron}</div><div class="vc-summary">${summaryStats}</div></button><div class="vc-body"><div class="tx-table-wrap"><table class="tx-table"><thead><tr><th>Date</th><th>Merchant</th><th class="r">Odometer</th><th class="r">Litres</th><th class="r">Amount</th><th class="r">km/L</th><th class="r">R/km</th><th class="td-fx" data-role="owner"></th></tr></thead><tbody>${rows}</tbody></table></div>${footerHtml}${fuelNote}${odoNote}${highNote}${svcRowHtml}</div></div>`;
-}
+// (V107 E3.6: renderVehicleBlock — the old vehicle card, no caller since D-6a — removed; report_CleanupD2 §P2 standing clause 1)
 
 // ── CORRECT A SAVED READING FROM THE VEHICLE CARD (CPK fuel fix B7 7-5) ──────
 // Every FUEL row of a vehicle card (Vehicles → Vehicle Blocks) has a ⋯ button
@@ -13240,9 +13167,12 @@ function serviceDue(svc,currentOdo){
 // F2 (K14, Greg 4 Nov option B): the ONE service rule — the Services due tile + list (Overview "Coming up"), the vehicle
 // page's Service box and red flag 4. The set-up (loadServiceData) with its last service raised to the vehicle's highest
 // logged service job odometer; the interval is the set-up's ONLY (none → null → no countdown anywhere).
+// V107 E3.1 (Greg 5 Dec 2026, Q1 = A, Q2 = A): only a "Full service" or an "Oil & filter change" job counts (the
+// component as the Add job form stores it), odometer > 0, not deleted; still the HIGHEST km of the set-up and those jobs.
+// Open (unfinished) jobs still count, as before.
 function serviceFor(plate){
   const svc=loadServiceData()[plate];if(!svc||!svc.interval)return null;
-  const jobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.category==='service'&&j.odometer>0);
+  const jobs=maintJobs.filter(j=>samePlateCanon(j.plate,plate)&&j.category==='service'&&(j.component==='Full service'||j.component==='Oil & filter change')&&j.odometer>0&&!j.deleted_at);
   return{...svc,lastServiceOdo:Math.max(Number(svc.lastServiceOdo)||0,...jobs.map(j=>Number(j.odometer)))};
 }
 // The Tyres + Service boxes (board VehPage3). Service works for every vehicle in
@@ -13258,11 +13188,12 @@ function vpDrawTyreSvc(r){
   const old=document.getElementById('vsf-'+id),keep=old&&old.classList.contains('open')?{odo:document.getElementById('vs-odo-'+id)?.value,int:document.getElementById('vs-int-'+id)?.value}:null; // a redraw keeps an OPEN form and what was typed in it
   const eff=serviceFor(sp),set=eff&&eff.lastServiceOdo&&eff.interval,d=o?serviceDue(eff,o.odometer):null; // F2 (K14): the one service rule; the Edit form below keeps the set-up's own values (svc)
   const kept=keep&&!(set&&Number(keep.odo)===svc.lastServiceOdo&&Number(keep.int)===svc.interval)?keep:null; // just saved → the form closes
-  const value=!o?'No odometer yet':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
-  const subs=[set?`Last service ${fmt(eff.lastServiceOdo)} km · every ${fmt(eff.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
+  const wait=eff&&!_maintJobsReady; // V107 E3.3: a set-up interval but the jobs not read yet (or the last read failed) → "—", no colour, no "overdue"; the button below is unchanged
+  const value=!o?'No odometer yet':wait?'—':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
+  const subs=[wait?`Last service — · every ${fmt(eff.interval)} km`:set?`Last service ${fmt(eff.lastServiceOdo)} km · every ${fmt(eff.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
   const btn=arch?'':`<div class="pa-btns" data-role="write"><button type="button" class="pa-btn" onclick="editVehicleService(${pj})">${set?'Edit service':'Set up service'}</button></div>`;
   const form=arch?'':`<div class="vc-service-form" data-role="write" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><div class="pa-btns"><button class="vsf-save" onclick="saveVehicleService(${pj})">Save</button><button type="button" class="pa-btn" onclick="vpSvcCancel()">Cancel</button></div></div>`; // D-13b (C3): + Cancel
-  sb.innerHTML=`<span class="fc-tile-l">Service</span><span class="fc-tile-v cpk-num${d&&set?' '+d.cls:''}">${e(value)}</span>${subs.map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('')}${btn}${form}`;
+  sb.innerHTML=`<span class="fc-tile-l">Service</span><span class="fc-tile-v cpk-num${d&&set&&!wait?' '+d.cls:''}">${e(value)}</span>${subs.map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('')}${btn}${form}`;
   if(kept&&!arch){const f=document.getElementById('vsf-'+id);if(f){f.classList.add('open');if(kept.odo!=null)document.getElementById('vs-odo-'+id).value=kept.odo;if(kept.int!=null)document.getElementById('vs-int-'+id).value=kept.int;}}
   // the tyre panel (today's renderTyreVehiclePanel), drawn when opened or when the vehicle changed
   const tp=document.getElementById('vpTyrePanel');
@@ -14660,6 +14591,7 @@ const MAINT_DEFAULT_LIFE={km:30000,months:6};
 //  jobs-derived fallback estimate uses COMP_RENEW_MONTHS.)
 
 let maintJobs=[];
+let _maintJobsReady=false; // V107 E3.2: true only after a good jobs read (fetchMaintData), false after a failed one — the service figures show "—" until then
 let maintPartsByJob={};
 let maintFlags=[];
 let selectedMaintPlate=null;
@@ -14689,7 +14621,18 @@ async function fetchMaintData(){
     Object.values(byJob).forEach(list=>list.sort((p,q)=>az(p.part_name,q.part_name)||az(p.brand,q.brand)||az(p.id,q.id)));
     maintJobs=jobs;
     maintPartsByJob=byJob;
-  }catch(err){console.error('[FleetDesk] fetchMaintData failed:',err);}
+    _maintJobsReady=true; // V107 E3.2
+  }catch(err){_maintJobsReady=false;console.error('[FleetDesk] fetchMaintData failed:',err);} // V107 E3.2: a failed read clears it
+}
+// V107 E3.2 / E3.4: the jobs read at start-up (showDashboard starts it with the other first reads; nothing waits for it).
+// After a GOOD read only two things are redrawn: Overview Coming up (when the Overview is showing) and the vehicle page's
+// Service box (when a vehicle page is showing). A failed read redraws nothing (the service figures stay "—").
+function maintJobsStartRead(){
+  return fetchMaintData().then(()=>{
+    if(!_maintJobsReady)return;
+    if(currentDashTab==='overview')renderOvComingUp();
+    if(currentDashTab==='vehicle'&&_vp.key&&document.getElementById('vpSvcBox')?.innerHTML)vpDrawTyreSvc(vpRow());
+  });
 }
 
 // ── RED FLAG ENGINE — 8 automatic checks ──────────────────────────────────────
@@ -14740,7 +14683,8 @@ function computeMaintFlags(){
 
   // 4: service overdue — F2 (K14, Greg option B): the ONE service rule (serviceFor + serviceDue over vehLastOdo) on the
   // SAME vehicles as the Services due tile (live vehicles with an odometer); no service flags until that list is ready
-  if(_ovVehReady&&!_compFailed)vehRows().forEach(r=>{
+  // V107 E3.3: + only after a good jobs read — a failed read never shows a set-up-only "overdue"
+  if(_ovVehReady&&!_compFailed&&_maintJobsReady)vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
     const plate=r.v?r.v.plate:canonPlate(r.plate),svc=serviceFor(plate),d=serviceDue(svc,r.odo.odometer);
     if(!d)return;
@@ -14861,7 +14805,7 @@ function maintTile(id,label,value,rows,link,act,vcls){
 // the same plate, service set-up and odometer as its Service box (vpDrawTyreSvc): Overdue = serviceDue overdue,
 // Due soon = not overdue and ≤ 2,000 km to go. null until the vehicle list + documents are read.
 function maintServicesDue(){
-  if(!_ovVehReady||_compFailed)return null;
+  if(!_ovVehReady||_compFailed||!_maintJobsReady)return null; // V107 E3.3: + null until a good jobs read (the tile shows "—")
   let soon=0,over=0;
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
@@ -14923,7 +14867,7 @@ function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoVi
 // serviceDue as the tile (and the vehicle page's Service box): overdue first (most km past on top), then due soon (fewest
 // km to go on top). null until the vehicle list + documents are read. Shared with the Overview's Coming up.
 function maintServicesDueList(){
-  if(!_ovVehReady||_compFailed)return null;
+  if(!_ovVehReady||_compFailed||!_maintJobsReady)return null; // V107 E3.3: + null until a good jobs read (Coming up shows no service rows)
   const out=[];
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
@@ -16205,7 +16149,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       if(vehFilter!=='__all__')gFlags=gFlags.filter(f=>!f.plate||samePlateCanon(f.plate,vehFilter));
       const svc=gFlags.filter(f=>f.type==='service').length;
       const red=gFlags.filter(f=>f.severity==='red').length;
-      attention.push(`<strong>${svc}</strong> overdue service${svc===1?'':'s'}`);
+      attention.push(_maintJobsReady?`<strong>${svc}</strong> overdue service${svc===1?'':'s'}`:'<strong>—</strong> overdue services'); // V107 E3.3: the jobs read failed → "—", never a set-up-only figure
       attention.push(`<strong>${red}</strong> red flag${red===1?'':'s'}`);
     }
     const s2=attention.length?`<p><strong>Needs attention:</strong> ${attention.join(' · ')}.</p>`:'';
