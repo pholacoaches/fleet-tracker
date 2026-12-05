@@ -15722,11 +15722,12 @@ async function renderDriverWatchdog(){
 
 // ── PER-DRIVER SUBMISSION HISTORY (paged, DB only — never localStorage) ──────
 const DRIVER_HISTORY_PAGE=20;
-let _dhId=null,_dhRows=[],_dhBusy=false,_dhHasMore=false; // DrvCodes K2: the driver's id (was _dhCode, the code)
+let _dhId=null,_dhRows=[],_dhBusy=false,_dhHasMore=false,_dhGen=0; // DrvCodes K2: the driver's id (was _dhCode, the code); CleanupD D5: _dhGen = which open the pop-up shows (a page asked for an older open is dropped)
 
 async function openDriverHistory(id){
   const d=driversData.find(x=>x.id===id);
   if(!d)return;
+  _dhGen++;_dhBusy=false; // CleanupD D5: a new open — a page still loading for an earlier open is dropped when it answers, and this driver's first page is asked at once
   _dhId=d.id;
   _dhRows=[];
   document.getElementById('dhTitle').innerHTML=`${svgIcon('book','icon-lead')}${escapeHtml(d.name)}${isOwner()&&d.personal_code?' — '+escapeHtml(d.personal_code):''}`; // D-9a (Q5 A): the code for the owner only (was owner + manager); CleanupD D1: only when the row has one
@@ -15740,28 +15741,34 @@ async function openDriverHistory(id){
 async function loadDriverHistoryPage(){
   if(_dhBusy||!_dhId)return;
   _dhBusy=true;
+  const gen=_dhGen,id=_dhId,stale=()=>gen!==_dhGen||id!==_dhId; // CleanupD D5: a reply for an older open (or a closed pop-up) is dropped — nothing drawn, no words, no console line
   const btn=document.getElementById('dhMoreBtn');
   btn.disabled=true;btn.textContent='Loading…';
   try{
     // DrvCodes K2: driver_history() — that driver's readings not deleted, newest first (created_at, then id), own company only;
     // the same 8 columns as before. The driver's id goes in the POST body: no code is ever put in a URL
     const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/driver_history`,{method:'POST',headers:{'apikey':SUPABASE_KEY,'Authorization':`Bearer ${authToken()}`,'Content-Type':'application/json'},body:JSON.stringify({p_driver_id:_dhId,p_limit:DRIVER_HISTORY_PAGE,p_offset:_dhRows.length})});
+    if(stale())return; // CleanupD D5
     if(!res.ok){
       console.error('[FleetDesk] Driver history fetch failed:',res.status); // DrvCodes K2: status only (the reply body is not logged)
       document.getElementById('dhList').innerHTML='<div class="notif-empty">Could not load history. Please check your connection and try again.</div>';
       return;
     }
     const page=await res.json();
+    if(stale())return; // CleanupD D5
     // Dedup by id: a submission arriving between page loads shifts the offset
     const seen=new Set(_dhRows.map(r=>r.id));
     _dhRows=_dhRows.concat(page.filter(r=>!seen.has(r.id)));
     renderDriverHistoryList(page.length===DRIVER_HISTORY_PAGE);
   }catch(err){
+    if(stale())return; // CleanupD D5
     console.error('[FleetDesk] Driver history error:',err);
     document.getElementById('dhList').innerHTML='<div class="notif-empty">Could not load history. Please check your connection and try again.</div>';
   }finally{
-    _dhBusy=false;
-    btn.disabled=false;btn.textContent='Show more';
+    if(!stale()){ // CleanupD D5: only the newest open's load resets the button (an older one leaves it to the newer load)
+      _dhBusy=false;
+      btn.disabled=false;btn.textContent='Show more';
+    }
   }
 }
 
@@ -15802,6 +15809,7 @@ function renderDriverHistoryList(hasMore){
 function closeDriverHistory(){
   document.getElementById('driverHistoryModal').style.display='none';
   _dhId=null;_dhRows=[];
+  _dhGen++; // CleanupD D5: a page still loading for it is dropped when it answers
 }
 
 function driverLink(code){
