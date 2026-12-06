@@ -4646,11 +4646,13 @@ const UPLOAD_SOURCES=['engen','freight','trojan'];
 // device. idsBySource = {engen:[…], freight:[…], trojan:[…]} (any subset).
 // The ids were pre-filtered as new, so 0 rows back = nothing was written
 // (RLS block) — a failure, never "already there".
-async function appendUploadIdsToDb(idsBySource){
+// v109 V1: period = the month the ids were saved with ('MM.YYYY', the same text as fuel_reports.period), sent on every
+// row — delete_fuel_month / clear_fuel_months release a month's ids by it.
+async function appendUploadIdsToDb(idsBySource,period){
   const rows=[];
   for(const[source,ids]of Object.entries(idsBySource||{})){
     if(!UPLOAD_SOURCES.includes(source))throw new Error('unknown upload-id source');
-    (ids||[]).forEach(i=>rows.push({source,upload_id:String(i)}));
+    (ids||[]).forEach(i=>rows.push({source,upload_id:String(i),period}));
   }
   if(rows.length===0)return;
   const res=await fetch(`${SUPABASE_URL}/rest/v1/upload_ids?on_conflict=tenant_id,source,upload_id`,{
@@ -5256,7 +5258,7 @@ async function saveStatement(reportData,uploadIds){
       if(idx>=0)state.reports[idx]=rep;else{state.reports.push(rep);sortReportsByPeriod(state.reports);}
       activeReportIndex=state.reports.findIndex(r=>reportPeriod(r)===period);
       saveStorage(state);
-      try{await appendUploadIdsToDb(uploadIds);}catch(err){console.error('[FleetDesk] Cloud save of the upload ids failed:',err);return{ok:true,idsFailed:true};} // B-06
+      try{await appendUploadIdsToDb(uploadIds,period);}catch(err){console.error('[FleetDesk] Cloud save of the upload ids failed:',err);return{ok:true,idsFailed:true};} // B-06; v109 V1: each id carries the month just saved (`period`, the row's own period)
       return{ok:true};
     }
     const wd=writeDenied;noteDenied();writeDenied=wd; // F4: a conflict is not a refusal — the role is re-checked, later messages don't say "no permission"
