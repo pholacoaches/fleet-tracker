@@ -10339,7 +10339,7 @@ function exportCSV(){
   // B6 6-11 (D5): the joined view, as on screen, + the plate each fill was printed as.
   // B7 (7-3): + "Counted" (fills Yes; driver readings blank) and the month's
   // not-counted fills ("No — Not our vehicle" / "No — Duplicate row").
-  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','R/km','Competitor','Odometer Flag','Plate as printed','Counted']];
+  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','Fuel R/km','Competitor','Odometer Flag','Plate as printed','Counted']];
   vehiclesWithDriverSubmissions().forEach(v=>{v.transactions.forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No',tx.driverSubmission?'':(tx.printedPlate||tx.plateAsRead||v.plate),tx.driverSubmission?'':'Yes']);});});
   ncOpenEntries(state.reports[activeReportIndex]).forEach(x=>{
     if(!x.fill){rows.push([x.plateAsRead||'',x.fee.date,'Admin fee','','',x.fee.amount,'','','No','No',x.plateAsRead||'','No — '+(NC_REASON[x.reason]||x.reason)]);return;} // Block A (B-77): an admin fee has no fill: its own row
@@ -13770,7 +13770,7 @@ function vpHistGo(tr){
 // statement lines kept out of the month (Not counted) are not part of it.
 function vpDownload(){
   const r=vpRow(),v=r.v,period=vpMonth();
-  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','R/km','Competitor','Odometer Flag','Plate as printed','Counted']];
+  const rows=[['Plate','Date','Merchant','Odometer','Litres','Amount','km/L','Fuel R/km','Competitor','Odometer Flag','Plate as printed','Counted']];
   if(v)v.transactions.slice().reverse().forEach(tx=>{rows.push([v.plate,tx.date,tx.merchant,tx.odometer||'',tx.litres,tx.amount,tx.kmPerLitre||'',tx.costPerKm||'',tx.isCompetitor?'Yes':'No',tx.odometerFlag?'Yes':'No',tx.driverSubmission?'':(tx.printedPlate||tx.plateAsRead||v.plate),tx.driverSubmission?'':'Yes']);});
   // D-13d (Q9): a real .xlsx through the self-hosted SheetJS (XLSX, as downloadRenewals) — the same header and rows;
   // the old CSV if the spreadsheet tool did not load
