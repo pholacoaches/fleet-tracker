@@ -10197,7 +10197,19 @@ async function clearAllData(){
     alert('Could not read the upload history from the cloud — nothing has been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.');
     return;
   }
-  const backup={exportedAt:new Date().toISOString(),data:state,uploadIds:backupIds};
+  // v109 V2: the months come fresh from the DB too, so the backup holds every month that is cleared (was: this tab's copy,
+  // which can miss a month saved on another device). The read must not move the 3-second check's stamps — this tab's
+  // months are not replaced by it — so they are put back as they were.
+  const failWords='Could not clear the data — nothing has been cleared.\n\nPlease check your connection and try again.';
+  let months;
+  {
+    const st=_fuelStamps,rd=_fuelStampsReady;
+    try{months=await fetchFuelReportsFromDb();}
+    catch(err){console.error('[FleetDesk] clearAllData: months read failed:',(/^HTTP \d+/.exec(String(err&&err.message))||['no answer'])[0]);alert(failWords);return;} // the status only, never the reply
+    finally{_fuelStamps=st;_fuelStampsReady=rd;}
+  }
+  if(!months.length&&!Object.values(backupIds).some(a=>a.length>0)){alert('There are no fuel reports to clear.');return;} // v109 V2: nothing to clear — no backup, no call
+  const backup={exportedAt:new Date().toISOString(),data:{...state,reports:months},uploadIds:backupIds};
   const json=JSON.stringify(backup,null,2);
   // 1) Download the local backup first (existing behaviour)
   const a=document.createElement('a');
@@ -10212,45 +10224,28 @@ async function clearAllData(){
     alert(failMsg('Cloud backup failed — your data has NOT been cleared.\n\n'+(err.message||err)+'\n\n(The local JSON file was still downloaded. Please try again, or keep that file safe.)'));
     return;
   }
-  // 3) Delete the tenant's dedup ids — after a clear, re-uploading the old
-  // statements must work again. Runs BEFORE the report soft-delete so a
-  // partial failure can never leave Clear Data permanently blocked (the
-  // report step below refuses to run twice). 0 rows deleted only counts as
-  // failure when the fetch above showed ids exist.
+  // 3) v109 V2: ONE database call clears everything or nothing (rpc/clear_fuel_months, Owner only, one transaction): every
+  // live month is soft-deleted the Delete-report way (its ids kept on its row for Restore, the database's time) and every
+  // other upload id of the company is removed, so re-uploading the old statements works again. Was: a hard DELETE of
+  // upload_ids, then a PATCH of fuel_reports — a failure between the two left the months live with their ids gone.
   try{
-    const delRes=await fetch(`${SUPABASE_URL}/rest/v1/upload_ids?source=in.(${UPLOAD_SOURCES.join(',')})`,{
-      method:'DELETE',
-      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Prefer':'return=representation'}
+    const res=await fetch(`${SUPABASE_URL}/rest/v1/rpc/clear_fuel_months`,{
+      method:'POST',
+      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+      body:'{}'
     });
-    if(!delRes.ok){markDenied(delRes.status);throw new Error('HTTP '+delRes.status);}
-    const gone=await delRes.json();
-    if(Object.values(backupIds).some(a=>a.length>0)&&(!Array.isArray(gone)||gone.length===0)){noteDenied();throw new Error('no rows deleted');}
+    if(!res.ok){markDenied(res.status);const pgCode=(await res.json().catch(()=>null))?.code;throw new Error('HTTP '+res.status+' — '+(typeof pgCode==='string'?pgCode:''));} // status + PostgREST code only
+    // {ok:true,months,ids_kept,ids_removed} | {ok:false,reason:'denied'}. Anything but ok:true = nothing was cleared —
+    // the local copy is NOT touched.
+    const out=await res.json().catch(()=>null);
+    if(out?.ok!==true){if(out?.reason==='denied')noteDenied();throw new Error('refused: '+(out?.reason||'no answer'));}
+    dlog(`[FleetDesk] Data cleared — ${out.months??0} months, ${out.ids_kept??0} ids kept, ${out.ids_removed??0} ids removed`); // counts only: no keys, no plates
   }catch(err){
-    alert(failMsg('Could not clear the upload history in the cloud — the reports have NOT been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.'));
+    console.error('[FleetDesk] Clear data failed:',err&&err.message);
+    alert(failMsg(failWords));
     return;
   }
-  // 4) Soft-delete every live report in the DB — must also succeed first
-  try{
-    const res=await fetch(`${SUPABASE_URL}/rest/v1/fuel_reports?deleted_at=is.null&select=id,period`,{
-      method:'PATCH',
-      headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+authToken(),'Content-Type':'application/json','Prefer':'return=representation'},
-      body:JSON.stringify({deleted_at:new Date().toISOString()})
-    });
-    if(!res.ok){markDenied(res.status);throw new Error('HTTP '+res.status);}
-    // return=representation: 0 rows back = the DB soft-deleted nothing (RLS
-    // block, or no live rows) — stop here, local cache stays untouched.
-    const rows=await res.json();
-    if(!Array.isArray(rows)||rows.length===0){
-      noteDenied();
-      console.error('[FleetDesk] clearAllData: fuel_reports soft-delete step matched no rows');
-      alert('Update didn\'t save — please try again.');
-      return;
-    }
-  }catch(err){
-    alert(failMsg('Could not clear the cloud data — nothing has been cleared.\n\n'+(err.message||err)+'\n\nPlease check your connection and try again.'));
-    return;
-  }
-  // 5) All good — clear the local cache
+  // 4) All good — clear the local cache
   state={reports:[]};saveStorage(state);
   saveDirtyPeriods([]);
   // Legacy local id cache dies too (the migration marker stays set, so these
