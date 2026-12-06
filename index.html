@@ -9517,7 +9517,10 @@ function tcRetry(){
   tcLoad().then(()=>tcRedraw());
 }
 // ── the cost box ──
-function tcNum(s){const t=String(s??'').replace(/[R\s,]/g,'');if(t==='')return null;return/^\d+(\.\d+)?$/.test(t)?Math.round(Number(t)*100)/100:NaN;}
+// TrueCPK T8 (F2, v108 review #2): a comma is read, not dropped blindly. Thousands commas (groups of exactly three digits after
+// each comma, optional point decimals: 54,432 · 1,500.50) are dropped; ONE comma + one or two final digits, no point, is a
+// decimal comma (1500,50 → 1500.5); any other comma, a sign, an exponent or a letter → NaN ("use numbers only").
+function tcNum(s){const t=String(s??'').replace(/[R\s]/g,'');if(t==='')return null;const n=/^\d+(,\d{3})*(\.\d+)?$/.test(t)?t.replace(/,/g,''):/^\d+,\d{1,2}$/.test(t)?t.replace(',','.'):'';return n?Math.round(Number(n)*100)/100:NaN;}
 function tcVehicles(){ // every live vehicle (active on the vehicle list) + any plate with a live value or finance row
   const out=new Map(),add=(plate,no)=>{const k=tcKey(plate);if(k&&!out.has(k))out.set(k,{key:k,plate:String(plate),no:no||''});};
   (fleetVehicles||[]).filter(v=>v.active).forEach(v=>add(v.plate,v.fleet_no));
@@ -9582,14 +9585,26 @@ function tcVlFoot(){
 }
 function tcFinHtml(){
   const e=escapeHtml,a=escAttr,now=tcThisIso(),vs=tcVehicles(),from=tcFromStart(!_tc.entries.some(x=>x.line==='finance')); // TrueCPK T7 (F6): no finance row at all yet → the earliest loaded statement month + the hint
-  const rows=vs.map((v,i)=>{const r=tcRowInForce('finance',now,v.key),val=r?tcMonthly(r):null;
-    return`<div class="tc-vr tc-fr" id="tcVr${i}" data-k="${a(v.key)}" data-plate="${a(v.plate)}"><button type="button" class="tc-vr-v" onclick="this.parentNode.classList.toggle('open')">${e(vehicleLabel(v.plate))}</button><label class="tc-vr-c"><span class="tc-vr-lab">Loan interest a month</span><input class="login-input" inputmode="decimal" autocomplete="off" data-f="f" value="${a(val==null?'':Math.round(val*100)/100)}" oninput="tcFinFoot()"></label><span class="tc-vr-m">${val==null?'—':e(tcRand(val))}</span></div>`;}).join('');
-  return`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES.finance)}</span></div><div class="tc-vt"><div class="tc-vr tc-fr tc-vhead"><span>Vehicle</span><span>Loan interest a month</span><span></span></div>${rows||'<div class="tc-hint">No vehicles on the vehicle list.</div>'}</div><div class="tc-vfoot" id="tcVlFoot"></div><div class="tc-hint tc-vnote">The interest on each vehicle's loan, not the full instalment.</div><label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" id="tcFrom" value="${from.v}">${from.first?TC_FIRST_HINT:''}${tcSwitch('tcInc','Include in cost per km',tcIncluded('finance'))}${tcBoxBtns()}`;
+  const rows=vs.map((v,i)=>{const r=tcRowInForce('finance',now,v.key),val=r?tcMonthly(r):null,was=val==null?'':String(Math.round(val*100)/100); // TrueCPK T8 (F1, v108 review #1): each box remembers what it was filled with (data-was); Save writes only a box the owner changed
+    return`<div class="tc-vr tc-fr" id="tcVr${i}" data-k="${a(v.key)}" data-plate="${a(v.plate)}"><button type="button" class="tc-vr-v" onclick="this.parentNode.classList.toggle('open')">${e(vehicleLabel(v.plate))}</button><label class="tc-vr-c"><span class="tc-vr-lab">Loan interest a month</span><input class="login-input" inputmode="decimal" autocomplete="off" data-f="f" value="${a(was)}" data-was="${a(was)}" oninput="tcFinFoot()"></label><span class="tc-vr-m">${val==null?'—':e(tcRand(val))}</span></div>`;}).join('');
+  return`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES.finance)}</span></div><div class="tc-vt"><div class="tc-vr tc-fr tc-vhead"><span>Vehicle</span><span>Loan interest a month</span><span></span></div>${rows||'<div class="tc-hint">No vehicles on the vehicle list.</div>'}</div><div class="tc-vfoot" id="tcVlFoot"></div><div class="tc-hint tc-vnote">The interest on each vehicle's loan, not the full instalment.</div><label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" oninput="tcFinFrom()" onchange="tcFinFrom()" id="tcFrom" value="${from.v}">${from.first?TC_FIRST_HINT:''}${tcSwitch('tcInc','Include in cost per km',tcIncluded('finance'))}${tcBoxBtns()}`;
 }
 function tcFinFoot(){
   const f=document.getElementById('tcVlFoot');if(!f)return;
   let n=0,s=0;document.querySelectorAll('#tcBox .tc-vr[data-k]').forEach(row=>{const x=tcNum(row.querySelector('[data-f="f"]')?.value);row.querySelector('.tc-vr-m').textContent=x==null||isNaN(x)?'—':tcRand(x);if(x!=null&&!isNaN(x)){n++;s+=x;}});
   f.textContent=`${n} vehicle${n===1?'':'s'} · ${tcRand(s)} a month`;
+}
+// TrueCPK T8 (F1, v108 review #1): the Finance box's From month changed → every box still holding what it was filled with is
+// filled again with the amount in force at the new From (its value, what it remembers, its "a month" cell, then the foot).
+// A box the owner changed keeps what they typed. An empty or unreadable From changes nothing.
+function tcFinFrom(){
+  const f=document.getElementById('tcFrom')?.value??'';if(!/^\d{4}-\d{2}$/.test(f))return;
+  document.querySelectorAll('#tcBox .tc-vr[data-k]').forEach(row=>{
+    const i=row.querySelector('[data-f="f"]');if(!i||tcNum(i.value)!==tcNum(i.dataset.was))return;
+    const r=tcRowInForce('finance',f+'-01',row.dataset.k),v=r?String(Math.round(tcMonthly(r)*100)/100):'';
+    i.value=v;i.dataset.was=v;
+  });
+  tcFinFoot();
 }
 // ── the writes ──
 const TC_SAVE_MSG='Could not save. Please check your connection and try again.';
@@ -9639,7 +9654,8 @@ function tcBoxPlan(){
   }else if(L==='finance'){
     const from=fromOf();
     for(const row of document.querySelectorAll('#tcBox .tc-vr[data-k]')){
-      const x=tcNum(row.querySelector('[data-f="f"]')?.value),name=vehicleLabel(row.dataset.plate);
+      const i=row.querySelector('[data-f="f"]'),x=tcNum(i?.value),name=vehicleLabel(row.dataset.plate);
+      if(x===tcNum(i?.dataset.was))continue; // TrueCPK T8 (F1, v108 review #1): untouched (both empty, or the same number as it was filled with) = no write, whatever the From month
       if(x==null)continue; // empty = no change (0 = paid off)
       if(isNaN(x))return{err:`${name}: use numbers only.`};
       if(!from)return{err:'Pick the month the amounts start.'};
