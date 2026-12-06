@@ -9291,7 +9291,10 @@ let _tc={state:'',settings:null,entries:[],values:[]},_tcGen=0,_tcP=null; // sta
 // Latest wins (as fetchMaintData): only the newest read replaces _tc; an older read that lands late is dropped and its
 // caller gets the newest read's answer — true (a good read) / false (a failed one).
 function tcRoleKey(){return PROFILE.loaded?PROFILE.role:'';}
-async function tcLoad(){
+// v109 V3: refresh = a quiet re-read (the PDF, the tab back in view). When good costs are already in for this role and the
+// refresh fails, the last good rows STAY (the figures do not go "—"), the answer is false, one console line gives the
+// status. Without refresh (start-up, a role change, Try again, after a save) a failed read empties the costs, as before.
+async function tcLoad(refresh){
   const gen=++_tcGen,role=tcRoleKey(); // the role the rows are read for (RLS decides which driver pay rows come back)
   const mine=(async()=>{
   try{
@@ -9304,7 +9307,8 @@ async function tcLoad(){
     if(gen!==_tcGen)return null; // a newer read was started — this one is dropped
     _tc={state:'ok',settings:s[0]||null,entries:e,values:v,readFor:role};cpkTyres=t;
     return true;
-  }catch(err){if(gen!==_tcGen)return null;_tc={state:'failed',settings:null,entries:[],values:[]};console.warn('[FleetDesk] cost per km costs not read:',err&&err.message||'network error');return false;} // status only (fetchAllPages throws 'HTTP nnn'), never a row
+  }catch(err){if(gen!==_tcGen)return null;if(refresh&&_tc.state==='ok'&&_tc.readFor===role){console.warn('[FleetDesk] cost per km costs not refreshed:',(/^HTTP \d+/.exec(String(err&&err.message))||['network error'])[0]);return false;} // v109 V3: the good rows stay; the status only
+    _tc={state:'failed',settings:null,entries:[],values:[]};console.warn('[FleetDesk] cost per km costs not read:',err&&err.message||'network error');return false;} // status only (fetchAllPages throws 'HTTP nnn'), never a row
   })();
   _tcP=mine;
   let ok=await mine;
@@ -9313,6 +9317,16 @@ async function tcLoad(){
 }
 // showDashboard: after the role is known (the labels depend on it), then every all-in figure is drawn again
 function tcStartRead(){return Promise.resolve(profileReady).catch(()=>{}).then(()=>tcLoad()).then(()=>tcRedraw());}
+// v109 V3: the tab came back into view (the data-refresh visibilitychange listener, startRealtimeListener) → a quiet
+// refresh of the costs, then every all-in figure drawn again. Only when the costs are in for this role, at most once a
+// minute, never while a cost box is open; nothing waits for it. Latest read wins (_tcGen), as every read.
+const TC_VIS_MS=60000;
+let _tcVisAt=0;
+function tcVisRefresh(){
+  if(_tcBox||_tc.state!=='ok'||_tc.readFor!==tcRoleKey()||Date.now()-_tcVisAt<TC_VIS_MS)return;
+  _tcVisAt=Date.now();
+  tcLoad(true).then(()=>tcRedraw());
+}
 // Every all-in figure on the page shown is drawn again (after a cost read, a save, the jobs landing). Never throws.
 function tcRedraw(){
   try{
@@ -12562,7 +12576,7 @@ function startRealtimeListener(){
   // as the session keep-alive). Bound once — this function can run again.
   if(!_pollVisBound){
     _pollVisBound=true;
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pollIntervalId)pollForNewSubmissions();if(!document.hidden&&_fuelSyncId)syncFuelMonths();});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&pollIntervalId)pollForNewSubmissions();if(!document.hidden&&_fuelSyncId)syncFuelMonths();if(!document.hidden&&_fuelSyncId)tcVisRefresh();}); // v109 V3: + the costs (tcVisRefresh: at most once a minute, not awaited)
   }
 }
 function stopRealtimeListener(){
@@ -16866,9 +16880,13 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   if((sections.includes('maint')||sections.includes('flags'))&&!(await fetchMaintData())){try{win.close();}catch{}alert(failMsg('Could not load the maintenance jobs. Please check your connection and try again.'));return;}
   // TrueCPK T6: the all-in table needs the costs (and the jobs, when maintenance comes from the page) — read now when they are
   // not in for this role; still not there → no report, as a failed jobs read (T0.1): never fuel-only printed as all-in
+  // v109 V3: the costs are read fresh for EVERY report with this section — a quiet refresh when they are in for this role (a
+  // failed one keeps the page's figures), the full read when not — and the jobs too when maintenance comes from the page
+  // (unless the maintenance / flags sections have just read them). A failed read → no report, its own words. Was: read only
+  // when not in for this role; the jobs only when not ready.
   if(sections.includes('cpk')){
-    if(_tc.state!=='ok'||_tc.readFor!==tcRoleKey())await tcLoad();
-    if(_tc.state==='ok'&&tcSource('maintenance')==='page'&&!_maintJobsReady)await fetchMaintData();
+    if(!(await tcLoad(_tc.state==='ok'&&_tc.readFor===tcRoleKey()))){try{win.close();}catch{}alert(failMsg('Could not load the costs for cost per km. Please check your connection and try again.'));return;}
+    if(tcSource('maintenance')==='page'&&!sections.includes('maint')&&!sections.includes('flags')&&!(await fetchMaintData())){try{win.close();}catch{}alert(failMsg('Could not load the maintenance jobs. Please check your connection and try again.'));return;}
     if(tcWhyNot()){try{win.close();}catch{}alert(failMsg('Could not load the costs for cost per km. Please check your connection and try again.'));return;}
   }
 
