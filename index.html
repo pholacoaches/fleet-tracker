@@ -2211,7 +2211,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <!-- D-4d row B: Cost per km · last 6 months | Coming up -->
       <div class="ov-row ov-row-b">
         <section class="fc-panel" id="ovCpk6">
-          <div class="fc-head"><span class="fc-title">Cost per km · last 6 months</span><span class="fc-note ov-c6-key"><i class="ov-c6-sq"></i>This year<i class="ov-c6-sq ov-c6-ly"></i>Last year</span></div>
+          <div class="fc-head"><span class="fc-title">Fuel cost per km · last 6 months</span><span class="fc-note ov-c6-key"><i class="ov-c6-sq"></i>This year<i class="ov-c6-sq ov-c6-ly"></i>Last year</span></div>
           <div id="ovCpk6Body"></div>
         </section>
         <section class="fc-panel" id="ovComingUp">
@@ -2222,7 +2222,7 @@ body.role-write [data-role="readonly"] { display: none !important; }
       <!-- D-4c row C: Highest cost per km | Fuel by supplier -->
       <div class="ov-row ov-row-c">
         <section class="fc-panel" id="ovTopCpk">
-          <div class="fc-head"><span class="fc-title">Highest cost per km</span></div>
+          <div class="fc-head"><span class="fc-title">Highest fuel cost per km</span></div>
           <div id="ovTopCpkBody"></div>
         </section>
         <section class="fc-panel" id="ovSuppliers">
@@ -8165,9 +8165,9 @@ function tcOvTile(month,rows,figs){
   const out=[],nocost=a.ok&&tcNoTyped();
   if(a.why==='failed')out.push('Couldn’t load costs');
   else out.push(...monthCompareRows(month,x,p=>{const o=tcAllIn([p],cache);return o.ok?o.fleet.perKm:null;}));
-  let h=ovTile('ovTileCpk','Cost per km (all-in)',x!=null?'R'+x.toFixed(2)+'/km':'—',out,null,'cpk','Cost per km');
+  let h=ovTile('ovTileCpk','Cost per km (all-in)',x!=null?'R'+x.toFixed(2)+'/km':'—',out,null,'cpk','Cost per km',nocost?-1:0); // TrueCPK T7 (F5, Greg's go 6 Dec): nothing typed yet → no "vs" row is the phone's one line; the grey line below is
   if(!tcSeesDriverPay())h=h.replace('</span><span class="fc-tile-v cpk-num">','</span><span class="tc-pill">Without driver pay</span><span class="fc-tile-v cpk-num">');
-  if(nocost)h=h.replace('<span class="fc-tile-s ov-open">',`<span class="fc-tile-s tc-nocost">Fuel, tyres and maintenance only.${isOwner()?' <span class="cpk-why" role="link" tabindex="0" onclick="event.stopPropagation();menuGo(\'costs\')" onkeydown="if(event.key===\'Enter\'){event.stopPropagation();event.preventDefault();menuGo(\'costs\');}">Add your other costs →</span>':''}</span><span class="fc-tile-s ov-open">`);
+  if(nocost)h=h.replace('<span class="fc-tile-s ov-open">',`<span class="fc-tile-s tc-nocost ov-one">Fuel, tyres and maintenance only.${isOwner()?' <span class="cpk-why" role="link" tabindex="0" onclick="event.stopPropagation();menuGo(\'costs\')" onkeydown="if(event.key===\'Enter\'){event.stopPropagation();event.preventDefault();menuGo(\'costs\');}">Add your other costs →</span>':''}</span><span class="fc-tile-s ov-open">`);
   return h;
 }
 function tcOvRefresh(){ // tcRedraw on the Overview: the Cost per km tile alone (its month's rows worked out again)
@@ -9441,6 +9441,17 @@ let _tcSetOpen=new Set(),_tcBox=null;
 function tcShownPeriod(){const r=state.reports[activeReportIndex];return state.reports.length&&r?reportPeriod(r):'';}
 function tcThisIso(){const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;}
 function tcPeriodOf(iso){return`${String(iso).slice(5,7)}.${String(iso).slice(0,4)}`;}
+// TrueCPK T7 (F6, Greg's go 6 Dec): the earliest REAL month among the loaded statements ('YYYY-MM'; '' when none) — a report
+// with no statement date (reportPeriod = its id / 'unknown') is not a month
+function tcFirstMonth(){
+  let first='';
+  for(const r of state.reports){const m=/^(0[1-9]|1[0-2])\.(\d{4})$/.exec(reportPeriod(r));if(m&&(!first||`${m[2]}-${m[1]}`<first))first=`${m[2]}-${m[1]}`;}
+  return first;
+}
+// The box's starting "From" month: nothing entered yet (first) → the earliest loaded statement month (statements are for past
+// months, so a first amount reaches the month on screen); else, or no such month, or it is later than this month → this month
+function tcFromStart(first){const now=tcThisIso().slice(0,7),f=first?tcFirstMonth():'';return f&&f<=now?{v:f,first:true}:{v:now,first:false};}
+const TC_FIRST_HINT='<div class="tc-hint">The first month you have statements for. Change it if this cost started later.</div>';
 function tcPerKm(x){return x==null||!isFinite(x)?'—':'R'+x.toFixed(2);}
 function tcRand(x){return'R'+Math.round(Number(x)||0).toLocaleString('en-US');}
 function tcLow(l){return TC_NAMES[l].toLowerCase();}
@@ -9506,7 +9517,7 @@ function tcRetry(){
   tcLoad().then(()=>tcRedraw());
 }
 // ── the cost box ──
-function tcNum(s){const t=String(s??'').replace(/[R\s, ]/g,'');if(t==='')return null;return/^\d+(\.\d+)?$/.test(t)?Math.round(Number(t)*100)/100:NaN;}
+function tcNum(s){const t=String(s??'').replace(/[R\s,]/g,'');if(t==='')return null;return/^\d+(\.\d+)?$/.test(t)?Math.round(Number(t)*100)/100:NaN;}
 function tcVehicles(){ // every live vehicle (active on the vehicle list) + any plate with a live value or finance row
   const out=new Map(),add=(plate,no)=>{const k=tcKey(plate);if(k&&!out.has(k))out.set(k,{key:k,plate:String(plate),no:no||''});};
   (fleetVehicles||[]).filter(v=>v.active).forEach(v=>add(v.plate,v.fleet_no));
@@ -9536,7 +9547,9 @@ function tcBoxOpen(line){
   let h=`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES[line])}</span></div><div class="tc-now">${e(nowLine)}</div>`;
   if(src)h+=`<div class="tc-src"><label class="tc-radio"><input type="radio" name="tcSrc" value="page"${typed?'':' checked'} onchange="tcSrcPick()">${e(line==='tyres'?'From the Tyres page':'From the Maintenance page')}</label><label class="tc-radio"><input type="radio" name="tcSrc" value="typed"${typed?' checked':''} onchange="tcSrcPick()">An amount I type in</label></div>`;
   h+=`<div id="tcAmtWrap"${src&&!typed?' class="hidden"':''}><label class="login-label" for="tcAmount">Amount for the whole fleet</label><div class="tc-amt"><input class="login-input" id="tcAmount" inputmode="decimal" autocomplete="off" placeholder="${a(r?Math.round(r.amount).toLocaleString('en-US'):'0')}">${perSel('tcPer')}</div>`;
-  h+=`<label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" id="tcFrom" value="${now.slice(0,7)}">`;
+  const from=tcFromStart(!_tc.entries.some(x=>x.line===line&&!tcKey(x.plate))); // TrueCPK T7 (F6): no fleet row for this line yet (whatever its month) → the earliest loaded statement month + the hint
+  h+=`<label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" id="tcFrom" value="${from.v}">`;
+  if(from.first)h+=TC_FIRST_HINT; // never with "Earlier months keep …" (that one needs a fleet row in force)
   if(r)h+=`<div class="tc-hint">Earlier months keep ${e(amt.replace(' a month',''))}.</div>`;
   if(line!=='subcontractor'){
     h+=`<button type="button" class="set-link tc-vlink" onclick="this.classList.add('hidden');document.getElementById('tcVehWrap').classList.remove('hidden')">A different amount for one vehicle</button><div id="tcVehWrap" class="hidden"><label class="login-label" for="tcVehPick">Vehicle</label><select class="login-input" id="tcVehPick"><option value="">Pick a vehicle</option>${tcVehicles().map(v=>`<option value="${a(v.plate)}">${e(vehicleLabel(v.plate))}</option>`).join('')}</select><label class="login-label" for="tcVehAmount">Amount for this vehicle</label><div class="tc-amt"><input class="login-input" id="tcVehAmount" inputmode="decimal" autocomplete="off" placeholder="0">${perSel('tcVehPer')}</div><div class="tc-hint">From the same month.</div></div>`;
@@ -9568,10 +9581,10 @@ function tcVlFoot(){
   f.textContent=`${n} vehicle${n===1?'':'s'} · ${tcRand(s)} a month`;
 }
 function tcFinHtml(){
-  const e=escapeHtml,a=escAttr,now=tcThisIso(),vs=tcVehicles();
+  const e=escapeHtml,a=escAttr,now=tcThisIso(),vs=tcVehicles(),from=tcFromStart(!_tc.entries.some(x=>x.line==='finance')); // TrueCPK T7 (F6): no finance row at all yet → the earliest loaded statement month + the hint
   const rows=vs.map((v,i)=>{const r=tcRowInForce('finance',now,v.key),val=r?tcMonthly(r):null;
     return`<div class="tc-vr tc-fr" id="tcVr${i}" data-k="${a(v.key)}" data-plate="${a(v.plate)}"><button type="button" class="tc-vr-v" onclick="this.parentNode.classList.toggle('open')">${e(vehicleLabel(v.plate))}</button><label class="tc-vr-c"><span class="tc-vr-lab">Loan interest a month</span><input class="login-input" inputmode="decimal" autocomplete="off" data-f="f" value="${a(val==null?'':Math.round(val*100)/100)}" oninput="tcFinFoot()"></label><span class="tc-vr-m">${val==null?'—':e(tcRand(val))}</span></div>`;}).join('');
-  return`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES.finance)}</span></div><div class="tc-vt"><div class="tc-vr tc-fr tc-vhead"><span>Vehicle</span><span>Loan interest a month</span><span></span></div>${rows||'<div class="tc-hint">No vehicles on the vehicle list.</div>'}</div><div class="tc-vfoot" id="tcVlFoot"></div><div class="tc-hint tc-vnote">The interest on each vehicle's loan, not the full instalment.</div><label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" id="tcFrom" value="${now.slice(0,7)}">${tcSwitch('tcInc','Include in cost per km',tcIncluded('finance'))}${tcBoxBtns()}`;
+  return`<div class="account-panel-header"><span class="account-panel-title" id="tcBoxTitle">${e(TC_NAMES.finance)}</span></div><div class="tc-vt"><div class="tc-vr tc-fr tc-vhead"><span>Vehicle</span><span>Loan interest a month</span><span></span></div>${rows||'<div class="tc-hint">No vehicles on the vehicle list.</div>'}</div><div class="tc-vfoot" id="tcVlFoot"></div><div class="tc-hint tc-vnote">The interest on each vehicle's loan, not the full instalment.</div><label class="login-label" for="tcFrom">From</label><input class="login-input tc-month" type="month" id="tcFrom" value="${from.v}">${from.first?TC_FIRST_HINT:''}${tcSwitch('tcInc','Include in cost per km',tcIncluded('finance'))}${tcBoxBtns()}`;
 }
 function tcFinFoot(){
   const f=document.getElementById('tcVlFoot');if(!f)return;
@@ -16888,7 +16901,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
       ['Total litres',fmtLitres(vLitres)],
       ['Number of fills',String(vFills)],
       ['Average km/L',vc.lowData?'Too few readings':vc.kml!=null?vc.kml.toFixed(2)+' km/L':'—'],
-      ['Cost / km',cpkNoRate(vc)||'R'+vc.rkm.toFixed(2)], // D-11a (a, Greg's go): the words only; D-14: the no-op replace removed (cpkNoRate says "Too few readings" itself)
+      ['Fuel cost / km',cpkNoRate(vc)||'R'+vc.rkm.toFixed(2)], // D-11a (a, Greg's go): the words only; D-14: the no-op replace removed (cpkNoRate says "Too few readings" itself); TrueCPK T7 (F2, Greg's go 6 Dec): the label says fuel (was 'Cost / km')
       ['Average cost / litre',fmtRand(avgCPL)],
       ['Odometer range',vc.lowData?'—':vc.firstOdo.toLocaleString('en-US')+' → '+vc.lastOdo.toLocaleString('en-US')+' km'],
       ['Distance covered',vc.lowData?'—':vc.km.toLocaleString('en-US')+' km'],
@@ -16966,14 +16979,17 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     const also=new Map();
     reports.forEach(({r})=>r.vehicles.forEach(v=>(v.alsoPrinted||[]).forEach(p=>{const k=tcKey(v.plate);(also.get(k)||also.set(k,new Set()).get(k)).add(p);})));
     const list=a.vehicles.slice().sort((x,y)=>{if(x.perKm!=null&&y.perKm!=null)return y.perKm-x.perKm;if(x.perKm!=null)return-1;if(y.perKm!=null)return 1;return(y.total-x.total)||x.plate.localeCompare(y.plate);});
+    // TrueCPK T7 (F4, Greg's go 6 Dec): a one-vehicle report lists only that vehicle (matched by its plate key, as samePlateCanon
+    // does), then the Whole fleet row (the whole fleet's figures, as before); no row for it → the report's own "No vehicles" note
+    const one=vehFilter!=='__all__',shown=one?list.filter(v=>v.key===tcKey(vehFilter)):list;
     const km=x=>x>0?Math.round(x).toLocaleString('en-US'):'No km counted';
-    const rows=list.map(v=>{const al=also.get(v.key);const vs=v.perKm!=null?tcVs(v.perKm,f.perKm):null;
+    const rows=shown.map(v=>{const al=also.get(v.key);const vs=v.perKm!=null?tcVs(v.perKm,f.perKm):null;
       return[e(vehicleLabel(v.plate)+(al&&al.size?` (also printed as ${[...al].join(', ')})`:'')),km(v.km),tcRand(v.lines.fuel),tcRand(v.groups.running-v.lines.fuel),tcRand(v.groups.fixed),tcRand(v.groups.overheads),v.perKm!=null?per(v.perKm):'No rate',vs?vs.text:'—'];});
-    if(list.length)rows.push(['<strong>Whole fleet</strong>',f.km>0?Math.round(f.km).toLocaleString('en-US'):'—',tcRand(f.lines.fuel),tcRand(f.groups.running-f.lines.fuel),tcRand(f.groups.fixed),tcRand(f.groups.overheads),per(f.perKm),'']);
+    if(shown.length)rows.push(['<strong>Whole fleet</strong>',f.km>0?Math.round(f.km).toLocaleString('en-US'):'—',tcRand(f.lines.fuel),tcRand(f.groups.running-f.lines.fuel),tcRand(f.groups.fixed),tcRand(f.groups.overheads),per(f.perKm),'']);
     const left=a.leftOut.filter(l=>l!=='subcontractor');
     const say='Includes every cost ticked in Settings.'+(left.length?` Left out: ${left.map(l=>TC_NAMES[l].toLowerCase()).join(', ')}.`:'')+(a.withoutDriverPay?' Driver pay is not in these figures. Only the owner sees it.':'');
     const head=['Vehicle','Km','Fuel','Other running','Fixed','Overheads',a.withoutDriverPay?'All-in per km (without driver pay)':'All-in per km','vs fleet'];
-    body.push({title:'Cost per kilometre',html:repTable(head,rows,[1,2,3,4,5,6,7],[0])+`<p class="rep-empty">${e(say)}</p>`});
+    body.push({title:'Cost per kilometre',html:(one&&!shown.length?'<p class="rep-empty">No vehicles for this selection.</p>':repTable(head,rows,[1,2,3,4,5,6,7],[0]))+`<p class="rep-empty">${e(say)}</p>`});
   }
 
   // ── Disc & compliance status ──
