@@ -17019,8 +17019,12 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     if(shown.length)rows.push(['<strong>Whole fleet</strong>',f.km>0?Math.round(f.km).toLocaleString('en-US'):'—',tcRand(f.lines.fuel),tcRand(f.groups.running-f.lines.fuel),tcRand(f.groups.fixed),tcRand(f.groups.overheads),per(f.perKm),'']);
     const left=a.leftOut.filter(l=>l!=='subcontractor');
     const say='Includes every cost ticked in Settings.'+(left.length?` Left out: ${left.map(l=>TC_NAMES[l].toLowerCase()).join(', ')}.`:'')+(a.withoutDriverPay?' Driver pay is not in these figures. Only the owner sees it.':'');
+    // v109 V4: the Fuel column is fuel checked against km — when the table leaves fuel without km out (more than R0: the whole
+    // fleet's on an all-vehicles report, the vehicle's own on a one-vehicle report), one more sentence says how much
+    const fw=one?shown[0]:f,fwk=fw?fw.fwk:0,fwkN=fw?fw.fwkN:0;
+    const fwSay=fwk>0?` The Fuel column is fuel checked against km. ${fmtRand(fwk)} (${fwkN} fill${fwkN===1?'':'s'}) has no km, so it is in Fuel spend but not in these figures.`:'';
     const head=['Vehicle','Km','Fuel','Other running','Fixed','Overheads',a.withoutDriverPay?'All-in per km (without driver pay)':'All-in per km','vs fleet'];
-    body.push({title:'Cost per kilometre',html:(one&&!shown.length?'<p class="rep-empty">No vehicles for this selection.</p>':repTable(head,rows,[1,2,3,4,5,6,7],[0]))+`<p class="rep-empty">${e(say)}</p>`});
+    body.push({title:'Cost per kilometre',html:(one&&!shown.length?'<p class="rep-empty">No vehicles for this selection.</p>':repTable(head,rows,[1,2,3,4,5,6,7],[0]))+`<p class="rep-empty">${e(say+fwSay)}</p>`});
   }
 
   // ── Disc & compliance status ──
