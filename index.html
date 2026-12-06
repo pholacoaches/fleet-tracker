@@ -9287,7 +9287,7 @@ function monthCompareRows(period,cur,valueOf){
 const TC_GROUPS=[['running','Running costs',['fuel','tyres','maintenance','tolls','other_running']],['fixed','Fixed costs',['value_loss','insurance','licences','tracking','driver_pay','other_fixed']],['overheads','Overheads',['office_admin','finance']]];
 const TC_TYPED=['tyres','maintenance','tolls','other_running','insurance','licences','tracking','driver_pay','other_fixed','office_admin','finance']; // cost_entries.line (+ subcontractor, fleet only)
 const TC_NAMES={fuel:'Fuel',tyres:'Tyres',maintenance:'Maintenance',tolls:'Tolls',other_running:'Other running',value_loss:'Vehicle value loss',insurance:'Insurance',licences:'Licences',tracking:'Tracking',driver_pay:'Driver pay',other_fixed:'Other fixed',office_admin:'Office and admin',finance:'Finance charges',subcontractor:'Subcontractor transport'};
-let _tc={state:'',settings:null,entries:[],values:[]},_tcGen=0,_tcP=null; // state '' = not read yet · 'ok' · 'failed'
+let _tc={state:'',settings:null,entries:[],values:[]},_tcGen=0,_tcP=null,_tcFullOwed=false; // state '' = not read yet · 'ok' · 'failed' · v109 V6: _tcFullOwed = a full read (no refresh) was started and no read has landed good since
 // Latest wins (as fetchMaintData): only the newest read replaces _tc; an older read that lands late is dropped and its
 // caller gets the newest read's answer — true (a good read) / false (a failed one).
 function tcRoleKey(){return PROFILE.loaded?PROFILE.role:'';}
@@ -9296,6 +9296,7 @@ function tcRoleKey(){return PROFILE.loaded?PROFILE.role:'';}
 // status. Without refresh (start-up, a role change, Try again, after a save) a failed read empties the costs, as before.
 async function tcLoad(refresh){
   const gen=++_tcGen,role=tcRoleKey(); // the role the rows are read for (RLS decides which driver pay rows come back)
+  if(!refresh)_tcFullOwed=true; // v109 V6 (review #1): a full read is owed until a read lands good as the newest read
   const mine=(async()=>{
   try{
     const[s,e,v,t]=await Promise.all([
@@ -9305,9 +9306,9 @@ async function tcLoad(refresh){
       fetchAllPages('tyres?select=id,plate,cost,date_fitted&order=id')
     ]);
     if(gen!==_tcGen)return null; // a newer read was started — this one is dropped
-    _tc={state:'ok',settings:s[0]||null,entries:e,values:v,readFor:role};cpkTyres=t;
+    _tc={state:'ok',settings:s[0]||null,entries:e,values:v,readFor:role};cpkTyres=t;_tcFullOwed=false; // v109 V6: the newest read landed good — no full read is owed
     return true;
-  }catch(err){if(gen!==_tcGen)return null;if(refresh&&_tc.state==='ok'&&_tc.readFor===role){console.warn('[FleetDesk] cost per km costs not refreshed:',(/^HTTP \d+/.exec(String(err&&err.message))||['network error'])[0]);return false;} // v109 V3: the good rows stay; the status only
+  }catch(err){if(gen!==_tcGen)return null;if(refresh&&_tc.state==='ok'&&_tc.readFor===role&&!_tcFullOwed){console.warn('[FleetDesk] cost per km costs not refreshed:',(/^HTTP \d+/.exec(String(err&&err.message))||['network error'])[0]);return false;} // v109 V3: the good rows stay; the status only. v109 V6: only when no full read is owed — else the kept rows could be older than a full read that was started, so it fails as a full read does (below)
     _tc={state:'failed',settings:null,entries:[],values:[]};console.warn('[FleetDesk] cost per km costs not read:',err&&err.message||'network error');return false;} // status only (fetchAllPages throws 'HTTP nnn'), never a row
   })();
   _tcP=mine;
