@@ -9536,7 +9536,9 @@ function tcRetry(){
 // TrueCPK T8 (F2, v108 review #2): a comma is read, not dropped blindly. Thousands commas (groups of exactly three digits after
 // each comma, optional point decimals: 54,432 · 1,500.50) are dropped; ONE comma + one or two final digits, no point, is a
 // decimal comma (1500,50 → 1500.5); any other comma, a sign, an exponent or a letter → NaN ("use numbers only").
-function tcNum(s){const t=String(s??'').replace(/[R\s]/g,'');if(t==='')return null;const n=/^\d+(,\d{3})*(\.\d+)?$/.test(t)?t.replace(/,/g,''):/^\d+,\d{1,2}$/.test(t)?t.replace(',','.'):'';return n?Math.round(Number(n)*100)/100:NaN;}
+// v109 V5 (T8 review #2): a number WITH thousands commas needs a first group of 1–3 digits and no leading zero (1,500 ·
+// 54,432 · 1,200,000 · 1,500.50); 1500,000 · 1234,567 · 0,500 · 01,500 → NaN. No comma, and the decimal comma: as before.
+function tcNum(s){const t=String(s??'').replace(/[R\s]/g,'');if(t==='')return null;const n=/^(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(\.\d+)?$/.test(t)?t.replace(/,/g,''):/^\d+,\d{1,2}$/.test(t)?t.replace(',','.'):'';return n?Math.round(Number(n)*100)/100:NaN;}
 function tcVehicles(){ // every live vehicle (active on the vehicle list) + any plate with a live value or finance row
   const out=new Map(),add=(plate,no)=>{const k=tcKey(plate);if(k&&!out.has(k))out.set(k,{key:k,plate:String(plate),no:no||''});};
   (fleetVehicles||[]).filter(v=>v.active).forEach(v=>add(v.plate,v.fleet_no));
@@ -9677,7 +9679,7 @@ function tcBoxPlan(){
       if(!from)return{err:'Pick the month the amounts start.'};
       const r=tcRowInForce('finance',from,row.dataset.k);
       if(r&&r.per!=='year'&&Number(r.amount)===x)continue;
-      writes.push({line:'finance',plate:row.dataset.plate,amount:x,per:'month',effective_from:from});
+      writes.push({line:'finance',plate:row.dataset.plate,amount:x,per:'month',effective_from:from,el:i}); // v109 V5: el = the box, so a save that worked updates what it remembers (tcEntrySave reads named fields only)
     }
   }else{
     const src=L==='tyres'||L==='maintenance'?document.querySelector('input[name="tcSrc"]:checked')?.value:null;
@@ -9704,7 +9706,7 @@ async function tcBoxSave(){
   if(btn)btn.disabled=true;if(err)err.textContent='';
   let done=0;
   try{
-    for(const w of plan.writes){await tcEntrySave(w);done++;}
+    for(const w of plan.writes){await tcEntrySave(w);if(w.el)w.el.dataset.was=String(w.amount);done++;} // v109 V5 (T8 review #1): a Finance box that saved remembers what was saved, so a retry or a From change after a part-failed save treats it as untouched
     for(const v of plan.vals){
       if(v.del)await tcWrite(`vehicle_values?id=eq.${encodeURIComponent(v.del)}&deleted_at=is.null&select=id`,'PATCH',{deleted_at:new Date().toISOString()}); // an emptied row → soft delete
       else if(v.id)await tcWrite(`vehicle_values?id=eq.${encodeURIComponent(v.id)}&deleted_at=is.null&select=id`,'PATCH',{...v.body,updated_at:new Date().toISOString()});
