@@ -15653,13 +15653,17 @@ function renderMaintFlags(){
   // (renderMaintTab reads again), never a green "✓ None"
   if(!_maintJobsReady){if(note){note.textContent='';note.classList.remove('scan-status-ok');}list.innerHTML='<div class="vc-note note-warn veh-err"><span>Couldn’t load maintenance</span><button type="button" class="pa-btn" onclick="renderMaintTab()">Try again</button></div>';return;}
   const red=flags.filter(f=>f.severity==='red'),orange=flags.filter(f=>f.severity!=='red');
-  if(note){note.textContent=red.length?String(red.length):'✓ None';note.classList.toggle('scan-status-ok',!red.length);}
+  // P1-6 (8 Dec 2026, Greg's go — the P1 plan's S1): the documents read failed or the vehicle list was never read
+  // (maintFlagsComplete) → never the green "✓ None": the red flags found keep their count, none → "—", and Greg's W6
+  // line under the red rows. Complete → as before.
+  const part=!maintFlagsComplete();
+  if(note){note.textContent=red.length?String(red.length):part?'—':'✓ None';note.classList.toggle('scan-status-ok',!red.length&&!part);}
   const row=f=>{
     const chip=`<span class="fc-chip${f.severity==='red'?' fc-red':''}">!</span>`,text=`<span class="na-text"><span class="pa-main">${e(maintFlagTitle(f))}</span><span class="pa-sub">${e(maintFlagLine(f))}</span></span>`;
     return f.plate?`<button type="button" class="pa-row fc-row na-row" onclick="maintFlagView(${escAttr(JSON.stringify(f.plate))})">${chip}${text}<span class="pa-btn">View</span><span class="fc-chev" aria-hidden="true">›</span></button>`
       :`<div class="pa-row fc-row na-row mf-nolink">${chip}${text}</div>`;
   };
-  list.innerHTML=red.map(row).join('')+(orange.length?`<div class="fc-head"><span class="fc-title">Also check</span><span class="fc-note">${orange.length}</span></div>`+orange.map(row).join(''):'');
+  list.innerHTML=red.map(row).join('')+(part?`<div class="vc-note note-warn veh-err"><span>${e(MAINT_FLAGS_PART_MSG)}</span></div>`:'')+(orange.length?`<div class="fc-head"><span class="fc-title">Also check</span><span class="fc-note">${orange.length}</span></div>`+orange.map(row).join(''):''); // P1-6: + W6 when not complete
 }
 function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
 // D-10c (Greg A): the vehicles maintServicesDue counts, one row each — the same live rows, service set-up, odometer and
