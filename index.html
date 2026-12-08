@@ -16663,16 +16663,7 @@ function renderReportsTab(){
   const vSel=document.getElementById('repVehicle');
   vSel.innerHTML='<option value="__all__">All vehicles</option>'+[...plates].map(p=>[p,vehicleLabel(p)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([p,l])=>`<option value="${escapeHtml(p)}">${escapeHtml(l)}</option>`).join('');
 
-  // Period picker (D-11a) — every loaded month newest first (value = its report index, as before), then every
-  // calendar quarter holding at least one loaded month, newest first; the month shown in the band is chosen
-  const pSel=document.getElementById('repPeriod');
-  const months=state.reports.map((r,i)=>i).sort((a,b)=>repMonthKey(state.reports[b])-repMonthKey(state.reports[a]));
-  // D-13b (B4): two reports of one month show the upload date too — in the option's label only (what the picker
-  // shows); its text, which the Made before record stores as period_label, stays the month as before
-  const mName=i=>fmtPeriod(state.reports[i].scheduleDate)||'Report '+(i+1),seen={};months.forEach(i=>{seen[mName(i)]=(seen[mName(i)]||0)+1;});
-  const mUp=i=>{const d=fmtDayMonYear(state.reports[i].uploadedAt);return seen[mName(i)]>1&&d!=='—'?` label="${escAttr(mName(i)+' · uploaded '+d.replace(/ \d{4}$/,''))}"`:'';};
-  pSel.innerHTML='<option value="__all__">All periods</option>'+months.map(i=>`<option value="${i}"${mUp(i)}>${escapeHtml(mName(i))}</option>`).join('')+repQuarters().map(q=>`<option value="${q.value}">${escapeHtml(q.label)}</option>`).join('');
-  if(state.reports[activeReportIndex])pSel.value=String(activeReportIndex);
+  repFillPeriods(); // P1-2: the Period picker (moved into repFillPeriods, below) — the month shown in the band is chosen
 
   // Section ticks — Full: every one ticked, read-only; Custom: editable (repSyncTicks)
   document.getElementById('repChecksGrid').innerHTML=REPORT_SECTIONS.map(s=>`
@@ -16685,6 +16676,26 @@ function renderReportsTab(){
   repMadeLoad(); // D-11b: the Made before list
 }
 
+// Period picker (D-11a) — every loaded month newest first, then every calendar quarter holding at least one loaded
+// month, newest first; the month shown in the band is chosen. P1-2 (audit M27, run-through R31, 8 Dec 2026): a month's
+// value is its period 'MM.YYYY' (was its list index — a month added / removed / re-sorted by the 3-second check while
+// the tab was open made the index stand for another month, so the PDF came out for the wrong month). keep = keep the
+// choice already made when it is still in the list (Open again, a month gone at Create PDF); else the band's month.
+function repFillPeriods(keep){
+  const pSel=document.getElementById('repPeriod'),was=pSel.value;
+  const months=state.reports.map((r,i)=>i).sort((a,b)=>repMonthKey(state.reports[b])-repMonthKey(state.reports[a]));
+  // D-13b (B4): two reports of one month show the upload date too — in the option's label only (what the picker
+  // shows); its text, which the Made before record stores as period_label, stays the month as before
+  const mName=i=>fmtPeriod(state.reports[i].scheduleDate)||'Report '+(i+1),seen={};months.forEach(i=>{seen[mName(i)]=(seen[mName(i)]||0)+1;});
+  const mUp=i=>{const d=fmtDayMonYear(state.reports[i].uploadedAt);return seen[mName(i)]>1&&d!=='—'?` label="${escAttr(mName(i)+' · uploaded '+d.replace(/ \d{4}$/,''))}"`:'';};
+  pSel.innerHTML='<option value="__all__">All periods</option>'+months.map(i=>`<option value="${escAttr(reportPeriod(state.reports[i]))}"${mUp(i)}>${escapeHtml(mName(i))}</option>`).join('')+repQuarters().map(q=>`<option value="${q.value}">${escapeHtml(q.label)}</option>`).join('');
+  if(keep&&[...pSel.options].some(o=>o.value===was))pSel.value=was;
+  else if(state.reports[activeReportIndex])pSel.value=reportPeriod(state.reports[activeReportIndex]);
+}
+// P1-2: the list index of the month a Period value stands for (-1 = not loaded any more, or not a month)
+function repMonthIdx(v){return state.reports.findIndex(r=>reportPeriod(r)===v);}
+// P1-2: the alert when the month / quarter picked is no longer uploaded at Preview / Create PDF (Greg's W2) — no report
+const REP_PERIOD_GONE_MSG='That period is no longer uploaded. Please pick another period.';
 // D-11a: a report's month as a sortable number (year*100 + month); -1 when its date cannot be read
 function repMonthKey(r){
   const[m,y]=getPeriod(r&&r.scheduleDate).split('.').map(Number);
@@ -16728,7 +16739,7 @@ function repSetType(t){
 // Maintenance and Red flags can't be known without a read, so they are never greyed.
 function repEmptyFor(veh,periodVal){
   const out=new Set();if(!veh||veh==='__all__')return out;
-  const pick=periodVal==='__all__'?state.reports.map(r=>reportView(r)):repQuarter(periodVal)?repQuarter(periodVal).idx.map(i=>reportView(state.reports[i])):state.reports[+periodVal]?[reportView(state.reports[+periodVal])]:[];
+  const pick=periodVal==='__all__'?state.reports.map(r=>reportView(r)):repQuarter(periodVal)?repQuarter(periodVal).idx.map(i=>reportView(state.reports[i])):repMonthIdx(periodVal)>=0?[reportView(state.reports[repMonthIdx(periodVal)])]:[]; // P1-2: a month by its period (was its list index)
   const repVeh=r=>currentReport&&!r.virtual&&!currentReport.virtual&&reportPeriod(r)===reportPeriod(currentReport)?vehiclesWithDriverSubmissions():r.vehicles,mine=vs=>(vs||[]).filter(v=>v.plate===veh);
   // SB-5a-2c (SavikaRead 9): FUEL fills only — the open month's vehicles carry the approved driver readings too
   // (driverSubmission rows, and readings-only blocks); a reading is no fill for Fuel spend / Each vehicle's fills / High spend
@@ -16761,11 +16772,13 @@ let _repMade=null,_repMadeAll=false,_repMadeFailed=false,_repMadeMore=false; // 
 // The six fields of one record, from the choices the report was just made with (period = '__all__', the month's
 // 'MM.YYYY' key or the quarter value; period_label = the text shown in the Period picker)
 function repRecordOf(sections,periodVal,vehFilter){
-  const ps=document.getElementById('repPeriod'),q=repQuarter(periodVal),period=periodVal==='__all__'?'__all__':q?q.value:reportPeriod(state.reports[+periodVal]);
+  // P1-2: the value IS the period now ('__all__', the quarter, or the month's 'MM.YYYY' — what was stored before for the
+  // same choice); the label = the text of THAT option (was: the option selected when the record is made, after the awaits)
+  const ps=document.getElementById('repPeriod'),period=periodVal,opt=ps?[...ps.options].find(o=>o.value===periodVal):null;
   // K9: the database takes 1–40 characters for vehicle and period_label; an empty label uses the period value
   return{report_type:reportType==='custom'?'custom':'full',vehicle:String(vehFilter).slice(0,40),
     period,
-    period_label:((ps&&ps.selectedIndex>=0?ps.options[ps.selectedIndex].text:'')||period).slice(0,40),
+    period_label:((opt?opt.text:'')||period).slice(0,40),
     sections:sections.slice(),include_detail:!!document.getElementById('repIncludeDetail')?.checked};
 }
 // D-11b (c): Create PDF only, owner / manager only. Never awaited: the report and the print box never wait for it;
@@ -16830,12 +16843,13 @@ function repOpenAgain(i){
   let per=null;
   if(r.period==='__all__')per='__all__';
   else if(/^q\d{4}-[1-4]$/.test(String(r.period)))per=repQuarter(r.period)?r.period:null;
-  else{const i2=state.reports.findIndex(x=>reportPeriod(x)===r.period);per=i2>=0?String(i2):null;}
+  else per=repMonthIdx(r.period)>=0?r.period:null; // P1-2: the month by its period (the picker's value now; was its list index)
   if(per===null||!state.reports.length){say('That period is no longer uploaded.');return;}
   if(r.vehicle!=='__all__'&&![...vs.options].some(o=>o.value===r.vehicle)){say('That vehicle is no longer in the data.');return;}
   say('');
   repSetType(r.report_type==='custom'?'custom':'full');
   document.getElementById('repIncludeDetail').checked=!!r.include_detail;
+  repFillPeriods(); // P1-2: the picker drawn again from today's months, so a month that arrived after the tab opened is there
   vs.value=r.vehicle;ps.value=per;
   if(r.report_type==='custom'){const s=Array.isArray(r.sections)?r.sections:[];document.querySelectorAll('#repChecksGrid input').forEach(c=>{delete c.dataset.was;c.checked=s.includes(c.value);});} // U2-1: the record's ticks win — no earlier vehicle's remembered tick comes back
   repSyncTicks();
@@ -16889,6 +16903,10 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   if(state.reports.length===0){alert('Upload a fuel report first — there is no data to report on yet.');return;}
   const sections=selectedSectionKeys();
   if(sections.length===0){alert('Please select at least one section to include.');return;}
+  // P1-2 (audit M27, run-through R31): the period by its value — a month or a quarter no longer loaded makes no report
+  // (Greg's W2), never another month; the picker is drawn again without it. Read before the pop-up opens (no empty pop-up).
+  const periodVal=document.getElementById('repPeriod').value,q0=repQuarter(periodVal),mi=repMonthIdx(periodVal);
+  if(periodVal!=='__all__'&&!q0&&mi<0){repFillPeriods(true);alert(REP_PERIOD_GONE_MSG);return;}
 
   // Open the tab synchronously so popup blockers allow it
   const win=window.open('','_blank');
@@ -16897,9 +16915,9 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
 
   // Selection
   const vehFilter=document.getElementById('repVehicle').value;
-  const periodVal=document.getElementById('repPeriod').value;
-  // B6 6-11: display copies (the current month's is the same object as currentReport).
-  const reports=periodVal==='__all__'?state.reports.map((r,i)=>({r:reportView(r),i})):repQuarter(periodVal)?repQuarter(periodVal).idx.map(i=>({r:reportView(state.reports[i]),i})):[{r:reportView(state.reports[+periodVal]),i:+periodVal}]; // D-11a (b): a quarter = its loaded months, in period order
+  // B6 6-11: display copies (the current month's is the same object as currentReport). P1-2: the months are taken HERE,
+  // once — every later line uses this list (the awaits below let the 3-second check move state.reports)
+  const reports=periodVal==='__all__'?state.reports.map((r,i)=>({r:reportView(r),i})):q0?q0.idx.map(i=>({r:reportView(state.reports[i]),i})):[{r:reportView(state.reports[mi]),i:mi}]; // D-11a (b): a quarter = its loaded months, in period order
   const filterVeh=vs=>vehFilter==='__all__'?vs:vs.filter(v=>v.plate===vehFilter);
   // Approved driver submissions live in the DB, not in stored reports — merge
   // them into the ACTIVE report at export time (same view as the vehicle
@@ -16992,7 +17010,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
        ['Total litres',fmtLitres(litres)],
        ['Number of fills',String(fills)],
        ['Average cost / litre',fmtRand(avgCPL)],
-       ['Periods covered',periodVal==='__all__'?String(state.reports.length):String(reports.length)], // D-11a (b, Greg's go): a quarter = its months
+       ['Periods covered',String(reports.length)], // D-11a (b, Greg's go): a quarter = its months; P1-2: the months printed (was state.reports.length for All periods — read after the awaits)
        ['Vehicle scope',vehFilter==='__all__'?'All vehicles':vehicleLabel(vehFilter)]])}); // D-13e (b): the vehicle as the app names it
   }
 
@@ -17098,7 +17116,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   // ── Maintenance history ──
   if(sections.includes('maint')){
     let list=maintJobs.slice();
-    if(periodVal!=='__all__'){const months=new Set(repQuarterMonths(periodVal)||reports.map(({i})=>reportPeriod(state.reports[i])));list=list.filter(j=>months.has(isoMonthKey(j.date_in)));} // F2 (K8): the report's months only (a job by its date_in); All periods = every job. Block A (B-67): a quarter = its three calendar months
+    if(periodVal!=='__all__'){const months=new Set(repQuarterMonths(periodVal)||reports.map(({r})=>reportPeriod(r))); /* P1-2: from the months taken at the start (was state.reports[i], read after the awaits) */list=list.filter(j=>months.has(isoMonthKey(j.date_in)));} // F2 (K8): the report's months only (a job by its date_in); All periods = every job. Block A (B-67): a quarter = its three calendar months
     if(vehFilter!=='__all__')list=list.filter(j=>samePlateCanon(j.plate,vehFilter));
     const rows=list.map(j=>[
       vehicleLabel(j.plate),fmtDayMonYear(j.date_in),(MAINT_CATEGORIES[j.category]||{}).label||j.category, // D-13e (a, b)
@@ -17128,7 +17146,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   const now=new Date();
   const dateStr=fmtDDMMYYYY(now)+' '+fmtTimeHM(now);
   const madeStr=fmtDayMonYear(now)+' '+fmtTimeHM(now); // D-13e (a, d): the reader's "Made on" date in plain words (dateStr stays the document title = the saved PDF's file name)
-  const scopeLine=(vehFilter==='__all__'?'All vehicles':escapeHtml(vehicleLabel(vehFilter)))+' · '+(periodVal==='__all__'?'All periods':repQuarter(periodVal)?escapeHtml(repQuarter(periodVal).label):escapeHtml(fmtPeriod(state.reports[+periodVal].scheduleDate||'Selected period'))); // D-11a (b, Greg's go): a quarter's name; D-13e (a, b, c): plain date, vehicleLabel, sentence case
+  const scopeLine=(vehFilter==='__all__'?'All vehicles':escapeHtml(vehicleLabel(vehFilter)))+' · '+(periodVal==='__all__'?'All periods':q0?escapeHtml(q0.label):escapeHtml(fmtPeriod(reports[0].r.scheduleDate||'Selected period'))); /* P1-2: the quarter / month taken at the start (was read again after the awaits) */ // D-11a (b, Greg's go): a quarter's name; D-13e (a, b, c): plain date, vehicleLabel, sentence case
 
   const reportTitle=reportType==='full'?(vehFilter!=='__all__'?'Vehicle report':'Full fleet report'):'Custom report';
 
