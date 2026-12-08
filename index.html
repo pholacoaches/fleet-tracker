@@ -2537,6 +2537,35 @@ const AUTH_TIME_KEY='fleet_auth_time';
 const _authMem={};
 function authSave(k,v){try{localStorage.setItem(k,v);delete _authMem[k];}catch{_authMem[k]=v;}}
 function authRead(k){return k in _authMem?_authMem[k]:localStorage.getItem(k);}
+// P1-1 (audit H2, 8 Dec 2026): the person this tab was opened for (showDashboard sets it). Another tab that logs out,
+// logs in as someone else or accepts an invite changes the stored login under this tab. That is noticed here — the
+// storage event (it reaches hidden tabs too) and every authToken() call — and the page reloads: no request ever goes
+// out from this tab with the other person's login, and nothing is saved after the change (saveStorage /
+// saveDirtyPeriods skip). The same person's refresh in another tab changes the token, not the user: nothing happens.
+// Before the dashboard opens (_tabUserId null) nothing happens, so a login form is never reloaded. A logout elsewhere
+// is said once on the login screen (initApp, Greg's W1); another person signing in just reloads, no words.
+const OTHER_TAB_OUT_MSG='You were logged out in another tab.';
+const OTHER_TAB_OUT_KEY='fleet_other_tab_out';
+let _tabUserId=null,_tabUserGone=false;
+function tabUserChanged(){
+  if(_tabUserGone)return true;
+  if(!_tabUserId)return false;
+  const now=getAuthUserId();
+  if(now===_tabUserId)return false;
+  tabUserGone(!now);
+  return true;
+}
+function tabUserGone(loggedOut){
+  if(_tabUserGone)return;
+  _tabUserGone=true;
+  dlog('[FleetDesk] The login changed in another tab — reloading'); // no id, no token
+  try{stopRealtimeListener();}catch{}
+  if(_keepAliveId){clearInterval(_keepAliveId);_keepAliveId=null;}
+  if(loggedOut){try{sessionStorage.setItem(OTHER_TAB_OUT_KEY,'1');}catch{}}
+  try{document.getElementById('uploadPreview')?.__close?.();}catch{} // an open check's "Leave site?" listener goes first, as logout
+  window.location.reload();
+}
+window.addEventListener('storage',e=>{if(e.key===AUTH_TOKEN_KEY||e.key===null)tabUserChanged();}); // e.key null = the whole storage cleared elsewhere
 
 // ── TENANT (build #4a) ────────────────────────────────────────────────────────
 // After login the tenant's branding row (RLS: each user reads only their own
@@ -2892,6 +2921,7 @@ function sharedSessionStatus(){
 const SESSION_KEEPALIVE_MS=1*60*1000;
 let _keepAliveId=null,_keepAliveRunning=false;
 async function keepSessionAlive(){
+  if(tabUserChanged())return; // P1-1: never a refresh with another person's refresh token
   if(document.hidden||_keepAliveRunning)return;
   if(document.getElementById('appContent').classList.contains('hidden'))return;
   _keepAliveRunning=true;
@@ -2940,11 +2970,16 @@ async function initApp(){
   let removedNotice=false;
   try{removedNotice=sessionStorage.getItem(REMOVED_FLAG_KEY)==='1';sessionStorage.removeItem(REMOVED_FLAG_KEY);}catch{}
   if(removedNotice){showLogin();document.getElementById('loginErr').textContent=REMOVED_MSG;return;}
+  // P1-1 (W1): logged out in another tab (tabUserGone reloaded this one) — said once, and only when this tab lands on
+  // the login screen with no login at all; another person signed in → their dashboard, no words
+  let otherTabOut=false;
+  try{otherTabOut=sessionStorage.getItem(OTHER_TAB_OUT_KEY)==='1';sessionStorage.removeItem(OTHER_TAB_OUT_KEY);}catch{}
   const s=await sharedSessionStatus();
   if(s==='fresh'){showDashboard();return;}
   if(s==='offline'){showOfflineOpen();return;}
   if(s==='dead')clearDeadSession();
   showLogin();
+  if(otherTabOut&&s==='none')document.getElementById('loginErr').textContent=OTHER_TAB_OUT_MSG;
 }
 
 // Opened with an expired login and no way to renew it right now: login
@@ -2976,6 +3011,7 @@ window.addEventListener('online',()=>{retryOfflineOpen();});
 
 async function showDashboard(){
   _offlineOpenWaiting=false; // a manual login while offline-waiting ends the wait
+  _tabUserId=getAuthUserId(); // P1-1: the person this tab is opened for (every way in: login, reload, offline retry)
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('appContent').classList.remove('hidden');
   // Tenant (branding + storage namespace) must be known before anything renders
@@ -2987,6 +3023,7 @@ async function showDashboard(){
   // safety stop must never fire for a removed person.
   if(tenantState==='removed'){kickRemoved();return;}
   if(tenantState!=='ok'){
+    _tabUserId=null; // P1-1: back on the login screen — a login in another tab never reloads this form
     showLogin();
     document.getElementById('loginErr').textContent='Couldn\'t load your company. Check your connection and try again.';
     return;
@@ -3038,6 +3075,7 @@ function showLogin(){
 // knows the session is dead (sessionDead), there is nothing the server call
 // could revoke with: it is skipped, and the device is still cleared.
 async function logout(scope='local',sessionDead=false){
+  if(tabUserChanged())return; // P1-1: the login is another person's now (or gone) — never revoke or wipe it from here; the page reloads
   if(scope!=='global')scope='local';
   // Revoke the session server-side (best-effort — an offline logout must still work).
   // Read the token directly, not via authToken(): that helper now routes a
@@ -3762,6 +3800,7 @@ async function getAccountEmail(){
 // first save probably went through — the old password no longer works.
 let _accountSaveTimedOut=false;
 async function saveAccountPassword(){
+  if(tabUserChanged())return; // P1-1: the account email comes from the stored login — another person's now
   const pw0=document.getElementById('accountPw0').value;
   const pw1=document.getElementById('accountPw1').value;
   const pw2=document.getElementById('accountPw2').value;
@@ -4154,7 +4193,7 @@ const STORAGE_KEY='fleet_tracker_v2';
 function loadStorage(){try{return JSON.parse(localStorage.getItem(nsKey(STORAGE_KEY)))||{reports:[]};}catch{return{reports:[]};}}
 let _deviceCopyWarned=false;
 // F5b: a full device must not stop the draw: the cloud holds the data, this is only the fast-paint copy.
-function saveStorage(d){try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
+function saveStorage(d){if(_tabUserGone)return; /* P1-1: nothing saved once the login changed in another tab */try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
 // B-94: as saveStorage, for the one-time flags and the small copies; true = written. A missing flag only means the migration runs again next load as a no-op.
 function lsSetSafe(k,v){try{localStorage.setItem(k,v);return true;}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}return false;}}
 
@@ -4198,7 +4237,7 @@ function rawLocalReportsState(){
 // the old marks are flushed on the next sync (flushDirtyFuelReports), and a
 // marked month refuses edits until then.
 function loadDirtyPeriods(){try{return JSON.parse(localStorage.getItem(nsKey(FUEL_DIRTY_KEY)))||[];}catch{return[];}}
-function saveDirtyPeriods(a){try{localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
+function saveDirtyPeriods(a){if(_tabUserGone)return; /* P1-1: as saveStorage */try{localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
 function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p));}
 
 // SB-9a: true when a plain POST (no on_conflict) was refused because the row is there already — a 409, or a body with
@@ -10451,6 +10490,7 @@ function authToken(){
     try{if(!document.getElementById('appContent').classList.contains('hidden'))logout();}catch{}
     throw new Error('Not signed in');
   }
+  if(tabUserChanged())throw new Error('Not signed in'); // P1-1: another person's login — nothing is sent with it from this tab (the page reloads)
   return t;
 }
 
