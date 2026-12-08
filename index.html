@@ -2561,7 +2561,7 @@ function tabUserGone(loggedOut){
   dlog('[FleetDesk] The login changed in another tab — reloading'); // no id, no token
   try{stopRealtimeListener();}catch{}
   if(_keepAliveId){clearInterval(_keepAliveId);_keepAliveId=null;}
-  if(loggedOut){try{sessionStorage.setItem(OTHER_TAB_OUT_KEY,'1');}catch{}}
+  if(loggedOut){try{sessionStorage.setItem(localStorage.getItem(REMOVED_ELSEWHERE_KEY)==='1'?REMOVED_FLAG_KEY:OTHER_TAB_OUT_KEY,'1');}catch{}} // P2-5: the login was REMOVED (kickRemoved in another tab) → the removed message (W-P2e), else W1 as before
   try{document.getElementById('uploadPreview')?.__close?.();}catch{} // an open check's "Leave site?" listener goes first, as logout
   window.location.reload();
 }
@@ -2647,8 +2647,13 @@ function profileGone(){
 // screen then shows REMOVED_MSG once (sessionStorage flag).
 const REMOVED_MSG="Your access has been removed. Please contact your company's account owner.";
 const REMOVED_FLAG_KEY='fleet_removed_notice';
+// P2-5 (8 Dec 2026, P1-10 note 5): "this device's login was removed" — set by kickRemoved BEFORE its wipe, so the removed
+// person's OTHER tabs (tabUserGone) say REMOVED_MSG, not W1. Only "1": no id, no token, not company data. Cleared by the
+// next dashboard open (showDashboard), so it never colours a later logout.
+const REMOVED_ELSEWHERE_KEY='fleet_removed_elsewhere';
 function kickRemoved(){
   if(tabUserChanged())return; // P2-1 (P1-10 note 3): as logout — someone else signed in while the removal check waited: never wipe their login
+  try{localStorage.setItem(REMOVED_ELSEWHERE_KEY,'1');}catch{} // P2-5: before the wipe (the other tabs see it with the login's removal)
   try{stopRealtimeListener();}catch{}
   _tabUserGone=true; // P1-10b (release review #2): as logout — this tab ends its own login, so nothing more is sent or saved and no W1 flag is written
   clearDeadSession();
@@ -3018,6 +3023,7 @@ window.addEventListener('online',()=>{retryOfflineOpen();});
 async function showDashboard(){
   _offlineOpenWaiting=false; // a manual login while offline-waiting ends the wait
   _tabUserId=getAuthUserId(); // P1-1: the person this tab is opened for (every way in: login, reload, offline retry)
+  try{localStorage.removeItem(REMOVED_ELSEWHERE_KEY);}catch{} // P2-5: a dashboard opened — an old removal never colours a later logout
   document.getElementById('loginScreen').classList.add('hidden');
   document.getElementById('appContent').classList.remove('hidden');
   // Tenant (branding + storage namespace) must be known before anything renders
