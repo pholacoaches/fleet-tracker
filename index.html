@@ -8303,9 +8303,11 @@ function ovComingUpHtml(){
   // days — documents first on a tie, so the documents keep their own order; a driver row opens Drivers with its name
   const dv=ovDrvItems(),V=v=>({v}),mg=(a,b)=>{const o=[];let i=0,j=0;while(i<a.length||j<b.length){if(j>=b.length||(i<a.length&&a[i].x.days<=b[j].v.days))o.push(a[i++]);else o.push(b[j++]);}return o;};
   const rows=[...mg(items.filter(x=>x.status==='overdue').map(D),dv.filter(v=>v.overdue).map(V)),...sv.filter(s=>s.overdue).map(S),...mg(items.filter(x=>x.status!=='overdue').map(D),dv.filter(v=>!v.overdue).map(V)),...sv.filter(s=>!s.overdue).map(S)];
-  if(!rows.length)return _ovDrv.state==='failed'?'<div class="vc-note note-warn veh-err"><span>Couldn’t load drivers</span><button type="button" class="pa-btn" onclick="ovDrvLoad()">Try again</button></div>' /* P1-5 (audit M28, 8 Dec 2026): the drivers read failed → Greg's W7 + the existing read again, as "Couldn’t load documents" */:_maintJobsReady&&_ovDrv.state==='ok'?'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due soon.</div>':'<div class="fc-tile-v">—</div>'; /* P1-5: the drivers still loading → "—" too (was "✓ Nothing due soon." with no driver checked) */ // D-13b (A11): the list mixes 45-day documents and 60-day driver items; TrueCPK T0.2 (v107 review #2): never "✓ Nothing due soon." while the jobs (services) are loading or failed — the "—" placeholder
+  // P1-8b: the vehicle list failed → no service rows (maintServicesDueList) — its line under the rows, never "Nothing due soon."
+  const vl=vehListFailed()?`<div class="vc-note note-warn veh-err"><span>${e(VEH_LIST_FAIL_MSG)}</span></div>`:'';
+  if(!rows.length)return _ovDrv.state==='failed'?'<div class="vc-note note-warn veh-err"><span>Couldn’t load drivers</span><button type="button" class="pa-btn" onclick="ovDrvLoad()">Try again</button></div>'+vl /* P1-5 (audit M28, 8 Dec 2026): the drivers read failed → Greg's W7 + the existing read again, as "Couldn’t load documents" */:vl||(_maintJobsReady&&_ovDrv.state==='ok'?'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due soon.</div>':'<div class="fc-tile-v">—</div>'); /* P1-5: the drivers still loading → "—" too (was "✓ Nothing due soon." with no driver checked) */ // D-13b (A11): the list mixes 45-day documents and 60-day driver items; TrueCPK T0.2 (v107 review #2): never "✓ Nothing due soon." while the jobs (services) are loading or failed — the "—" placeholder
   return rows.slice(0,5).map(({x,s,v})=>v?`<button type="button" class="pa-row fc-row na-row" onclick="drvOpenSearch(${escAttr(JSON.stringify(v.name))})"><span class="na-text"><span class="pa-main">${e(v.word)}</span><span class="pa-sub">${e(v.name)}</span></span><span class="ov-cu-d ${v.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(fmtDaysLeft(v.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`:x?`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`
-    :`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(s.plate))})"><span class="na-text"><span class="pa-main">Service</span><span class="pa-sub">${e(s.label)}</span></span><span class="ov-cu-d ${s.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(maintSvcLine(s))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+
+    :`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(s.plate))})"><span class="na-text"><span class="pa-main">Service</span><span class="pa-sub">${e(s.label)}</span></span><span class="ov-cu-d ${s.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(maintSvcLine(s))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+vl+ // P1-8b: + the vehicle list line ('' when it was read)
     `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('vehicles')">See all on Vehicles →</button></div>`;
 }
 // D-9b (Q1 A): the Overview's narrow driver list — active drivers' id, name and the two dates; never a code or a phone,
@@ -15431,6 +15433,12 @@ function maintJobsStartRead(){
 // The jobs read has its own guards (T0.1 / _maintJobsReady). computeMaintFlags itself unchanged.
 function maintFlagsComplete(){return _ovVehReady&&!_compFailed&&fleetListRead;}
 const MAINT_FLAGS_PART_MSG='Some data didn’t load, so this list may not show every red flag.'; // Greg's W6
+// P1-8b (8 Dec 2026, Greg's go — the P1 report's S20): the first documents read is done (it reads the vehicle list first)
+// but the vehicle list could not be read → no services due are counted (an old plate's service job is only found with the
+// list: the count could be wrong, not just low). The Services due list and Coming up say so with the Bus list's own line
+// (53414af) — no new sentence.
+function vehListFailed(){return _ovVehReady&&!fleetListRead;}
+const VEH_LIST_FAIL_MSG='The vehicle list could not be read. Please try again.';
 // ── RED FLAG ENGINE — 8 automatic checks ──────────────────────────────────────
 function computeMaintFlags(){
   const flags=[];
@@ -15601,7 +15609,7 @@ function maintTile(id,label,value,rows,link,act,vcls){
 // the same plate, service set-up and odometer as its Service box (vpDrawTyreSvc): Overdue = serviceDue overdue,
 // Due soon = not overdue and ≤ 2,000 km to go. null until the vehicle list + documents are read.
 function maintServicesDue(){
-  if(!_ovVehReady||_compFailed||!_maintJobsReady)return null; // V107 E3.3: + null until a good jobs read (the tile shows "—")
+  if(!_ovVehReady||_compFailed||!_maintJobsReady||!fleetListRead)return null; // V107 E3.3: + null until a good jobs read (the tile shows "—"); P1-8b: + the vehicle list read
   let soon=0,over=0;
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
@@ -15624,7 +15632,7 @@ function renderMaintTiles(){
   // found shows "—" (not "0"), and the "Overdue (service, COF)" row "—"; the jobs read not good → "Parts problems —". The
   // "—" as the Services due tile beside it. Complete → as before. (The menu count is unchanged: it only shows above 0.)
   const fc=maintFlagsComplete();
-  const t2=maintTile('maintTileFlags','Red flags',red.length||fc?String(red.length):'—',[`Parts problems ${_maintJobsReady?parts:'—'}`,`Overdue (service, COF) ${fc?due:'—'}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':''); // P1-7: "—" when not every flag could be found
+  const t2=maintTile('maintTileFlags','Red flags',red.length||fc&&_maintJobsReady?String(red.length):'—',[`Parts problems ${_maintJobsReady?parts:'—'}`,`Overdue (service, COF) ${fc?due:'—'}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':''); // P1-7: "—" when not every flag could be found; P1-8a (S19): also when the jobs read is not good and no red flag is found
   // 3. Services due — now (both scopes)
   const sd=maintServicesDue();
   const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —'],sd&&sd.soon+sd.over>0?'View →':'',"maintSvcGo()"); // D-10c (Greg A): "View →" only when at least one is due — the Services due list below
@@ -15674,7 +15682,7 @@ function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoVi
 // serviceDue as the tile (and the vehicle page's Service box): overdue first (most km past on top), then due soon (fewest
 // km to go on top). null until the vehicle list + documents are read. Shared with the Overview's Coming up.
 function maintServicesDueList(){
-  if(!_ovVehReady||_compFailed||!_maintJobsReady)return null; // V107 E3.3: + null until a good jobs read (Coming up shows no service rows)
+  if(!_ovVehReady||_compFailed||!_maintJobsReady||!fleetListRead)return null; // V107 E3.3: + null until a good jobs read (Coming up shows no service rows); P1-8b: + the vehicle list read
   const out=[];
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
@@ -15688,9 +15696,9 @@ function maintSvcLine(x){return`${x.km.toLocaleString('en-US')} km ${x.overdue?'
 // soon) · the vehicle · the km line · "Open" = its vehicle page. Shown only when at least one is due.
 function renderMaintSvc(){
   const p=document.getElementById('maintSvcPanel'),list=document.getElementById('maintSvcList');if(!p||!list)return;
-  const sv=maintServicesDueList()||[],e=escapeHtml;
-  p.classList.toggle('hidden',!sv.length);
-  list.innerHTML=sv.map(x=>`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(x.plate))})"><span class="fc-chip${x.overdue?' fc-red':''}">!</span><span class="na-text"><span class="pa-main">${e(x.label)}</span><span class="pa-sub">${e(maintSvcLine(x))}</span></span><span class="pa-btn">Open</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('');
+  const sv=maintServicesDueList()||[],e=escapeHtml,vl=vehListFailed(); // P1-8b: the vehicle list failed → the panel shows its line, never an empty or hidden list
+  p.classList.toggle('hidden',!sv.length&&!vl);
+  list.innerHTML=vl?`<div class="vc-note note-warn veh-err"><span>${e(VEH_LIST_FAIL_MSG)}</span></div>`:sv.map(x=>`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(x.plate))})"><span class="fc-chip${x.overdue?' fc-red':''}">!</span><span class="na-text"><span class="pa-main">${e(x.label)}</span><span class="pa-sub">${e(maintSvcLine(x))}</span></span><span class="pa-btn">Open</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('');
 }
 function maintSvcGo(){document.getElementById('maintSvcPanel')?.scrollIntoView({behavior:'smooth',block:'start'});}
 // View (D-10b): All jobs filtered to that vehicle, scrolled into view (a vehicle with no jobs: "No jobs for … yet." + Add job).
