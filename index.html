@@ -3049,7 +3049,7 @@ async function showDashboard(){
   vpAddrStart(Promise.all([fuelSync,compRead])); // D-6d: reload / bookmark / pasted #vehicle=<plate> — the page opens once the first data load is in
   // B6: plate matching for statement uploads; once the aliases are in, the
   // screens are drawn again so old plates join their vehicle (6-11).
-  fetchPlateAliases().then(ok=>{if(ok&&plateAliases.length&&state.reports.length)renderDashboard();});
+  fetchPlateAliases().then(ok=>{if(ok&&plateAliases.length&&state.reports.length)renderDashboard();renderAlertBanner();}); // P2-2: + what waits for the aliases is drawn again, good read or failed (Coming up; P2-6: the Maintenance page / the Service box)
 }
 
 function showAuthCard(which){
@@ -8316,8 +8316,8 @@ function ovComingUpHtml(){
   const dv=ovDrvItems(),V=v=>({v}),mg=(a,b)=>{const o=[];let i=0,j=0;while(i<a.length||j<b.length){if(j>=b.length||(i<a.length&&a[i].x.days<=b[j].v.days))o.push(a[i++]);else o.push(b[j++]);}return o;};
   const rows=[...mg(items.filter(x=>x.status==='overdue').map(D),dv.filter(v=>v.overdue).map(V)),...sv.filter(s=>s.overdue).map(S),...mg(items.filter(x=>x.status!=='overdue').map(D),dv.filter(v=>!v.overdue).map(V)),...sv.filter(s=>!s.overdue).map(S)];
   // P1-8b: the vehicle list failed → no service rows (maintServicesDueList) — its line under the rows, never "Nothing due soon."
-  const vl=vehListFailed()?`<div class="vc-note note-warn veh-err"><span>${e(VEH_LIST_FAIL_MSG)}</span></div>`:'';
-  if(!rows.length)return _ovDrv.state==='failed'?'<div class="vc-note note-warn veh-err"><span>Couldn’t load drivers</span><button type="button" class="pa-btn" onclick="ovDrvLoad()">Try again</button></div>'+vl /* P1-5 (audit M28, 8 Dec 2026): the drivers read failed → Greg's W7 + the existing read again, as "Couldn’t load documents" */:vl||(_maintJobsReady&&_ovDrv.state==='ok'?'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due soon.</div>':'<div class="fc-tile-v">—</div>'); /* P1-5: the drivers still loading → "—" too (was "✓ Nothing due soon." with no driver checked) */ // D-13b (A11): the list mixes 45-day documents and 60-day driver items; TrueCPK T0.2 (v107 review #2): never "✓ Nothing due soon." while the jobs (services) are loading or failed — the "—" placeholder
+  const vl=vehLinksFailMsg()?`<div class="vc-note note-warn veh-err"><span>${e(VEH_LIST_FAIL_MSG)}</span></div>`:''; // P2-2: or the plate aliases failed (the same line)
+  if(!rows.length)return _ovDrv.state==='failed'?'<div class="vc-note note-warn veh-err"><span>Couldn’t load drivers</span><button type="button" class="pa-btn" onclick="ovDrvLoad()">Try again</button></div>'+vl /* P1-5 (audit M28, 8 Dec 2026): the drivers read failed → Greg's W7 + the existing read again, as "Couldn’t load documents" */:vl||(_maintJobsReady&&vehLinksRead()/* P2-2 (Q5 A): never "✓" while the plate aliases are still loading */&&_ovDrv.state==='ok'?'<div class="fc-empty"><span class="fc-chip fc-ok">✓</span>Nothing due soon.</div>':'<div class="fc-tile-v">—</div>'); /* P1-5: the drivers still loading → "—" too (was "✓ Nothing due soon." with no driver checked) */ // D-13b (A11): the list mixes 45-day documents and 60-day driver items; TrueCPK T0.2 (v107 review #2): never "✓ Nothing due soon." while the jobs (services) are loading or failed — the "—" placeholder
   return rows.slice(0,5).map(({x,s,v})=>v?`<button type="button" class="pa-row fc-row na-row" onclick="drvOpenSearch(${escAttr(JSON.stringify(v.name))})"><span class="na-text"><span class="pa-main">${e(v.word)}</span><span class="pa-sub">${e(v.name)}</span></span><span class="ov-cu-d ${v.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(fmtDaysLeft(v.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`:x?`<button type="button" class="pa-row fc-row na-row" onclick="goToCompliance('${x.status}')"><span class="na-text"><span class="pa-main">${e(OV_DOC_WORDS[x.key]||x.key)}</span><span class="pa-sub">${e(x.label)}</span></span><span class="ov-cu-d ${OV_DAYS_CLASS[x.status]}">${e(fmtDaysLeft(x.days))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`
     :`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(s.plate))})"><span class="na-text"><span class="pa-main">Service</span><span class="pa-sub">${e(s.label)}</span></span><span class="ov-cu-d ${s.overdue?OV_DAYS_CLASS.overdue:OV_DAYS_CLASS.book}">${e(maintSvcLine(s))}</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('')+vl+ // P1-8b: + the vehicle list line ('' when it was read)
     `<div class="ov-foot"><button type="button" class="cpk-why" onclick="menuGo('vehicles')">See all on Vehicles →</button></div>`;
@@ -12960,14 +12960,17 @@ async function addNewVehicles(list,{banner=true}={}){ // F5b: banner:false = the
 // the browser. On failure the previous list stays: a missing alias only
 // means the user is asked, never that a plate is guessed.
 let plateAliases=[];
+// P2-2 (release review #4): true once the aliases were read in this page load / a read failed — never set back (as
+// fleetListRead): a failed read later keeps the list already read
+let plateAliasesRead=false,_aliasFailed=false;
 async function fetchPlateAliases(){
   try{
     const rows=await fetchAllPages('plate_aliases?deleted_at=is.null&select=id,alias,plate,kind,source,created_at,created_by&order=created_at.asc,id.asc'); // v99 (Q1 B): in pages; id breaks created_at ties (one load writes many aliases at once); a failed page throws → the catch, the old list stays
-    plateAliases=rows;
+    plateAliases=rows;plateAliasesRead=true; // P2-2
     _plateViewVer++;_statsStale=true; // B6 6-11: display copies of the reports are rebuilt
     dlog(`[FleetDesk] plate aliases loaded: ${rows.length}`);
     return true;
-  }catch(err){console.error('[FleetDesk] fetchPlateAliases failed:',err);return false;}
+  }catch(err){_aliasFailed=true;console.error('[FleetDesk] fetchPlateAliases failed:',err);return false;} // P2-2: + _aliasFailed
 }
 
 // One-time per tenant: carry old localStorage disc entries (DD.MM.YYYY) into
@@ -13900,7 +13903,7 @@ function vpDrawTyreSvc(r){
   const eff=serviceFor(sp),set=eff&&eff.lastServiceOdo&&eff.interval,d=o?serviceDue(eff,o.odometer):null; // F2 (K14): the one service rule; the Edit form below keeps the set-up's own values (svc)
   const kept=keep&&!(set&&Number(keep.odo)===svc.lastServiceOdo&&Number(keep.int)===svc.interval)?keep:null; // just saved → the form closes
   const wait=eff&&!_maintJobsReady; // V107 E3.3: a set-up interval but the jobs not read yet (or the last read failed) → "—", no colour, no "overdue"; the button below is unchanged
-  const vlf=vehListFailed(); // P1-9a (8 Dec 2026, Greg's go — S21): the vehicle list could not be read → "—" (the box's own unknown look), never a countdown or "overdue" (an old plate's service job is missed then); the button below is unchanged
+  const vlf=!vehLinksRead(); // P1-9a (8 Dec 2026, Greg's go — S21): the vehicle list could not be read → "—" (the box's own unknown look), never a countdown or "overdue" (an old plate's service job is missed then); the button below is unchanged. P2-2 (review #4): also while the FIRST list read is still running or hung, and while the plate aliases are not read (was vehListFailed())
   const value=vlf?'—':!o?'No odometer yet':wait?'—':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
   const subs=[wait||vlf&&eff?`Last service — · every ${fmt(eff.interval)} km`:set?`Last service ${fmt(eff.lastServiceOdo)} km · every ${fmt(eff.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
   const btn=arch?'':`<div class="pa-btns" data-role="write"><button type="button" class="pa-btn" onclick="editVehicleService(${pj})">${set?'Edit service':'Set up service'}</button></div>`;
@@ -15444,7 +15447,7 @@ function maintJobsStartRead(){
 // service flags need it — red flag 4's condition drops them all otherwise) and the vehicle list was read (the COF flags). Not
 // complete → the PDF (P1-4) and the Maintenance page's Red flags panel (P1-6) never say "none" as a fact: W6 instead.
 // The jobs read has its own guards (T0.1 / _maintJobsReady). computeMaintFlags: only P1-9b (red flag 4 waits for the vehicle list).
-function maintFlagsComplete(){return _ovVehReady&&!_compFailed&&fleetListRead;}
+function maintFlagsComplete(){return _ovVehReady&&!_compFailed&&vehLinksRead();} // P2-2: the vehicle list AND the plate aliases (was fleetListRead)
 const MAINT_FLAGS_PART_MSG='Some data didn’t load, so this list may not show every red flag.'; // Greg's W6
 // P1-8b (8 Dec 2026, Greg's go — the P1 report's S20): the first documents read is done (it reads the vehicle list first)
 // but the vehicle list could not be read → no services due are counted (an old plate's service job is only found with the
@@ -15452,6 +15455,13 @@ const MAINT_FLAGS_PART_MSG='Some data didn’t load, so this list may not show e
 // (53414af) — no new sentence.
 function vehListFailed(){return _ovVehReady&&!fleetListRead;}
 const VEH_LIST_FAIL_MSG='The vehicle list could not be read. Please try again.';
+// P2-2 (8 Dec 2026, release review #4, Greg's go — Q5 A, Q6 B): an old plate's service job is found only through the vehicle
+// list AND the plate aliases (canonPlate), so the service figures, flags and "✓" wait for both: still loading or failed →
+// no service count, flag or countdown ("—"). A failed alias read says the vehicle list's own line (Greg Q6 = B) — once, and
+// only when the list itself was read (otherwise the list's line shows already).
+function vehLinksRead(){return fleetListRead&&plateAliasesRead;}
+function aliasFailed(){return _ovVehReady&&fleetListRead&&_aliasFailed&&!plateAliasesRead;}
+function vehLinksFailMsg(){return vehListFailed()||aliasFailed()?VEH_LIST_FAIL_MSG:'';}
 // ── RED FLAG ENGINE — 8 automatic checks ──────────────────────────────────────
 function computeMaintFlags(){
   const flags=[];
@@ -15503,7 +15513,8 @@ function computeMaintFlags(){
   // V107 E3.3: + only after a good jobs read — a failed read never shows a set-up-only "overdue"
   // P1-9b (8 Dec 2026, Greg's go — S21): + never while the vehicle list failed (an old plate's service job is missed then:
   // a false "overdue"); maintFlagsComplete() is false then, so the page, the tile and the PDF say not every flag is shown
-  if(_ovVehReady&&!_compFailed&&_maintJobsReady&&!vehListFailed())vehRows().forEach(r=>{
+  // P2-2 (review #4): + the plate aliases read (vehLinksRead; was !vehListFailed() — the same once the documents are in)
+  if(_ovVehReady&&!_compFailed&&_maintJobsReady&&vehLinksRead())vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
     const plate=r.v?r.v.plate:canonPlate(r.plate),svc=serviceFor(plate),d=serviceDue(svc,r.odo.odometer);
     if(!d)return;
@@ -15624,7 +15635,7 @@ function maintTile(id,label,value,rows,link,act,vcls){
 // the same plate, service set-up and odometer as its Service box (vpDrawTyreSvc): Overdue = serviceDue overdue,
 // Due soon = not overdue and ≤ 2,000 km to go. null until the vehicle list + documents are read.
 function maintServicesDue(){
-  if(!_ovVehReady||_compFailed||!_maintJobsReady||!fleetListRead)return null; // V107 E3.3: + null until a good jobs read (the tile shows "—"); P1-8b: + the vehicle list read
+  if(!_ovVehReady||_compFailed||!_maintJobsReady||!vehLinksRead())return null; // V107 E3.3: + null until a good jobs read (the tile shows "—"); P1-8b: + the vehicle list read; P2-2: + the plate aliases (vehLinksRead)
   let soon=0,over=0;
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
@@ -15697,7 +15708,7 @@ function maintFlagsGo(){document.getElementById('maintFlagsPanel')?.scrollIntoVi
 // serviceDue as the tile (and the vehicle page's Service box): overdue first (most km past on top), then due soon (fewest
 // km to go on top). null until the vehicle list + documents are read. Shared with the Overview's Coming up.
 function maintServicesDueList(){
-  if(!_ovVehReady||_compFailed||!_maintJobsReady||!fleetListRead)return null; // V107 E3.3: + null until a good jobs read (Coming up shows no service rows); P1-8b: + the vehicle list read
+  if(!_ovVehReady||_compFailed||!_maintJobsReady||!vehLinksRead())return null; // V107 E3.3: + null until a good jobs read (Coming up shows no service rows); P1-8b: + the vehicle list read; P2-2: + the plate aliases (vehLinksRead)
   const out=[];
   vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
@@ -15711,7 +15722,7 @@ function maintSvcLine(x){return`${x.km.toLocaleString('en-US')} km ${x.overdue?'
 // soon) · the vehicle · the km line · "Open" = its vehicle page. Shown only when at least one is due.
 function renderMaintSvc(){
   const p=document.getElementById('maintSvcPanel'),list=document.getElementById('maintSvcList');if(!p||!list)return;
-  const sv=maintServicesDueList()||[],e=escapeHtml,vl=vehListFailed(); // P1-8b: the vehicle list failed → the panel shows its line, never an empty or hidden list
+  const sv=maintServicesDueList()||[],e=escapeHtml,vl=vehLinksFailMsg(); // P1-8b: the vehicle list failed → the panel shows its line, never an empty or hidden list; P2-2: or the plate aliases failed (the same line, Greg Q6 = B)
   p.classList.toggle('hidden',!sv.length&&!vl);
   list.innerHTML=vl?`<div class="vc-note note-warn veh-err"><span>${e(VEH_LIST_FAIL_MSG)}</span></div>`:sv.map(x=>`<button type="button" class="pa-row fc-row na-row" onclick="vehOpenPlate(${escAttr(JSON.stringify(x.plate))})"><span class="fc-chip${x.overdue?' fc-red':''}">!</span><span class="na-text"><span class="pa-main">${e(x.label)}</span><span class="pa-sub">${e(maintSvcLine(x))}</span></span><span class="pa-btn">Open</span><span class="fc-chev" aria-hidden="true">›</span></button>`).join('');
 }
