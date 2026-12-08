@@ -2535,7 +2535,7 @@ const AUTH_TIME_KEY='fleet_auth_time';
 // the session works until a reload. A good save drops that copy: reads go back to the device, so two open tabs keep
 // seeing each other's refresh and logout. accept.html keeps its own direct reads and writes (it opens fresh and hands over).
 const _authMem={};
-function authSave(k,v){try{localStorage.setItem(k,v);delete _authMem[k];}catch{_authMem[k]=v;}}
+function authSave(k,v){if(_tabUserGone||tabUserChanged())return; /* P2-4 (release review #6): never over another person's login (none open yet → as before) */try{localStorage.setItem(k,v);delete _authMem[k];}catch{_authMem[k]=v;}}
 function authRead(k){return k in _authMem?_authMem[k]:localStorage.getItem(k);}
 // P1-1 (audit H2, 8 Dec 2026): the person this tab was opened for (showDashboard sets it). Another tab that logs out,
 // logs in as someone else or accepts an invite changes the stored login under this tab. That is noticed here — the
@@ -4205,9 +4205,9 @@ const STORAGE_KEY='fleet_tracker_v2';
 function loadStorage(){try{return JSON.parse(localStorage.getItem(nsKey(STORAGE_KEY)))||{reports:[]};}catch{return{reports:[]};}}
 let _deviceCopyWarned=false;
 // F5b: a full device must not stop the draw: the cloud holds the data, this is only the fast-paint copy.
-function saveStorage(d){if(_tabUserGone)return; /* P1-1: nothing saved once the login changed in another tab */try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
+function saveStorage(d){if(_tabUserGone||tabUserChanged())return; /* P1-1: nothing saved once the login changed in another tab; P2-4 (Greg Q4 A): also before this tab noticed it */try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
 // B-94: as saveStorage, for the one-time flags and the small copies; true = written. A missing flag only means the migration runs again next load as a no-op.
-function lsSetSafe(k,v){try{localStorage.setItem(k,v);return true;}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}return false;}}
+function lsSetSafe(k,v){if(_tabUserGone||tabUserChanged())return false; /* P2-4: as saveStorage — "not saved" (the tenant cache, the migration flags) */try{localStorage.setItem(k,v);return true;}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}return false;}}
 
 // ── FUEL REPORTS ↔ DATABASE (build #4b) ──────────────────────────────────────
 // fuel_reports is the source of truth: one LIVE row per tenant per period
@@ -4249,7 +4249,7 @@ function rawLocalReportsState(){
 // the old marks are flushed on the next sync (flushDirtyFuelReports), and a
 // marked month refuses edits until then.
 function loadDirtyPeriods(){try{return JSON.parse(localStorage.getItem(nsKey(FUEL_DIRTY_KEY)))||[];}catch{return[];}}
-function saveDirtyPeriods(a){if(_tabUserGone)return; /* P1-1: as saveStorage */try{localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
+function saveDirtyPeriods(a){if(_tabUserGone||tabUserChanged())return; /* P1-1: as saveStorage; P2-4 (Q4 A): the same */try{localStorage.setItem(nsKey(FUEL_DIRTY_KEY),JSON.stringify(a));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
 function clearPeriodDirty(p){saveDirtyPeriods(loadDirtyPeriods().filter(x=>x!==p));}
 
 // SB-9a: true when a plain POST (no on_conflict) was refused because the row is there already — a 409, or a body with
@@ -4441,7 +4441,7 @@ const SERVICE_KEY='fleet_service_v1';
 const SERVICE_MIGRATED_KEY='fleet_service_migrated_v1';
 let serviceData=readServiceCache();
 function readServiceCache(){try{return JSON.parse(localStorage.getItem(nsKey(SERVICE_KEY)))||{};}catch{return{};}}
-function saveServiceCache(){try{localStorage.setItem(nsKey(SERVICE_KEY),JSON.stringify(serviceData));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
+function saveServiceCache(){if(_tabUserGone||tabUserChanged())return; /* P2-4: as saveStorage */try{localStorage.setItem(nsKey(SERVICE_KEY),JSON.stringify(serviceData));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}} // Block A: as saveStorage
 function loadServiceData(){return serviceData;}
 
 async function upsertVehicleServiceToDb(plate,rec){
