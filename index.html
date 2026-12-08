@@ -13888,11 +13888,12 @@ function vpDrawTyreSvc(r){
   const eff=serviceFor(sp),set=eff&&eff.lastServiceOdo&&eff.interval,d=o?serviceDue(eff,o.odometer):null; // F2 (K14): the one service rule; the Edit form below keeps the set-up's own values (svc)
   const kept=keep&&!(set&&Number(keep.odo)===svc.lastServiceOdo&&Number(keep.int)===svc.interval)?keep:null; // just saved → the form closes
   const wait=eff&&!_maintJobsReady; // V107 E3.3: a set-up interval but the jobs not read yet (or the last read failed) → "—", no colour, no "overdue"; the button below is unchanged
-  const value=!o?'No odometer yet':wait?'—':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
-  const subs=[wait?`Last service — · every ${fmt(eff.interval)} km`:set?`Last service ${fmt(eff.lastServiceOdo)} km · every ${fmt(eff.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
+  const vlf=vehListFailed(); // P1-9a (8 Dec 2026, Greg's go — S21): the vehicle list could not be read → "—" (the box's own unknown look), never a countdown or "overdue" (an old plate's service job is missed then); the button below is unchanged
+  const value=vlf?'—':!o?'No odometer yet':wait?'—':!set?'Not set up':`${fmt(Math.abs(d.kmRemaining))} km ${d.overdue?'overdue':'to go'}`;
+  const subs=[wait||vlf&&eff?`Last service — · every ${fmt(eff.interval)} km`:set?`Last service ${fmt(eff.lastServiceOdo)} km · every ${fmt(eff.interval)} km`:'',o?`Odometer ${fmt(o.odometer)} km · ${fmtTxDate(o.date)}`:''].filter(Boolean);
   const btn=arch?'':`<div class="pa-btns" data-role="write"><button type="button" class="pa-btn" onclick="editVehicleService(${pj})">${set?'Edit service':'Set up service'}</button></div>`;
   const form=arch?'':`<div class="vc-service-form" data-role="write" id="vsf-${id}"><div class="vsf-row"><div><label>Last service odometer (km)</label><input type="number" id="vs-odo-${id}" value="${svc&&svc.lastServiceOdo||''}" placeholder="e.g. 145000"></div><div><label>Service interval (km)</label><input type="number" id="vs-int-${id}" value="${svc&&svc.interval||''}" placeholder="e.g. 10000"></div></div><div class="pa-btns"><button class="vsf-save" onclick="saveVehicleService(${pj})">Save</button><button type="button" class="pa-btn" onclick="vpSvcCancel()">Cancel</button></div></div>`; // D-13b (C3): + Cancel
-  sb.innerHTML=`<span class="fc-tile-l">Service</span><span class="fc-tile-v cpk-num${d&&set&&!wait?' '+d.cls:''}">${e(value)}</span>${subs.map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('')}${btn}${form}`;
+  sb.innerHTML=`<span class="fc-tile-l">Service</span><span class="fc-tile-v cpk-num${d&&set&&!wait&&!vlf?' '+d.cls:''}">${e(value)}</span>${subs.map(s=>`<span class="fc-tile-s">${e(s)}</span>`).join('')}${btn}${form}`;
   if(kept&&!arch){const f=document.getElementById('vsf-'+id);if(f){f.classList.add('open');if(kept.odo!=null)document.getElementById('vs-odo-'+id).value=kept.odo;if(kept.int!=null)document.getElementById('vs-int-'+id).value=kept.int;}}
   // the tyre panel (today's renderTyreVehiclePanel), drawn when opened or when the vehicle changed
   const tp=document.getElementById('vpTyrePanel');
@@ -15488,7 +15489,9 @@ function computeMaintFlags(){
   // 4: service overdue — F2 (K14, Greg option B): the ONE service rule (serviceFor + serviceDue over vehLastOdo) on the
   // SAME vehicles as the Services due tile (live vehicles with an odometer); no service flags until that list is ready
   // V107 E3.3: + only after a good jobs read — a failed read never shows a set-up-only "overdue"
-  if(_ovVehReady&&!_compFailed&&_maintJobsReady)vehRows().forEach(r=>{
+  // P1-9b (8 Dec 2026, Greg's go — S21): + never while the vehicle list failed (an old plate's service job is missed then:
+  // a false "overdue"); maintFlagsComplete() is false then, so the page, the tile and the PDF say not every flag is shown
+  if(_ovVehReady&&!_compFailed&&_maintJobsReady&&!vehListFailed())vehRows().forEach(r=>{
     if(r.kind!=='live'||!r.odo)return;
     const plate=r.v?r.v.plate:canonPlate(r.plate),svc=serviceFor(plate),d=serviceDue(svc,r.odo.odometer);
     if(!d)return;
