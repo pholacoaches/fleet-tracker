@@ -15620,7 +15620,11 @@ function renderMaintTiles(){
   else{const jobs=maintJobsIn(month),spent=maintSpent(jobs);t1=maintTile('maintTileSpent','Spent on maintenance',fmtTotalR(spent),[monthCompareRows(month,spent,p=>maintSpent(maintJobsIn(p)))[0],`Jobs this month ${jobs.length}`]);}
   // 2. Red flags — the menu's count (red severity); its two rows add up to it
   const red=(maintFlags||[]).filter(f=>f.severity==='red'),parts=red.filter(f=>['warranty','repeat','cluster'].includes(f.type)).length,due=red.filter(f=>['service','cof'].includes(f.type)).length;
-  const t2=maintTile('maintTileFlags','Red flags',String(red.length),[`Parts problems ${parts}`,`Overdue (service, COF) ${due}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':'');
+  // P1-7 (8 Dec 2026, Greg's go — the P1 report's S11): not every flag could be found (maintFlagsComplete) → no red flag
+  // found shows "—" (not "0"), and the "Overdue (service, COF)" row "—"; the jobs read not good → "Parts problems —". The
+  // "—" as the Services due tile beside it. Complete → as before. (The menu count is unchanged: it only shows above 0.)
+  const fc=maintFlagsComplete();
+  const t2=maintTile('maintTileFlags','Red flags',red.length||fc?String(red.length):'—',[`Parts problems ${_maintJobsReady?parts:'—'}`,`Overdue (service, COF) ${fc?due:'—'}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':''); // P1-7: "—" when not every flag could be found
   // 3. Services due — now (both scopes)
   const sd=maintServicesDue();
   const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —'],sd&&sd.soon+sd.over>0?'View →':'',"maintSvcGo()"); // D-10c (Greg A): "View →" only when at least one is due — the Services due list below
