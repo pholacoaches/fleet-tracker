@@ -13118,6 +13118,7 @@ let _naOther=0; // rows other than Manager changes, for the empty line
 function renderAlertBanner(c){
   if(typeof renderOvVehicles==='function')renderOvVehicles(); // D-4b: the Vehicles tile follows the same compliance changes
   if(typeof renderOvComingUp==='function')renderOvComingUp(); // D-4d: and the Coming up panel
+  vehReadsCatchUp(); // P2-6: and the Maintenance page / the vehicle page's Service box, when a read state changed
   const el=document.getElementById('naRows');
   if(!el||!currentReport)return;
   const r=currentReport,rep=state.reports[activeReportIndex];
@@ -15468,6 +15469,19 @@ const VEH_LIST_FAIL_MSG='The vehicle list could not be read. Please try again.';
 function vehLinksRead(){return fleetListRead&&plateAliasesRead;}
 function aliasFailed(){return _ovVehReady&&fleetListRead&&_aliasFailed&&!plateAliasesRead;}
 function vehLinksFailMsg(){return vehListFailed()||aliasFailed()?VEH_LIST_FAIL_MSG:'';}
+// P2-6 (8 Dec 2026, S12 / S13 / review note 12, Greg's go — Q9 A): a read that lands later (the documents, the vehicle list,
+// the plate aliases — first read, Try again, the bus list, the 10-s poll) redraws what waits for it, so a screen never keeps
+// a "—" or a line after the data came in. Called from renderAlertBanner (every one of those reaches it). Only when the read
+// state changed; nothing is read here. Maintenance = renderMaintTab's tail; the vehicle page = its Service box only.
+let _vehReadsSeen='';
+function vehReadsCatchUp(){
+  const s=[_ovVehReady,_compFailed,fleetListRead,plateAliasesRead,_aliasFailed].join();
+  if(s===_vehReadsSeen)return;
+  _vehReadsSeen=s;
+  renderOvComingUp();
+  if(currentDashTab==='maint'){maintFlags=computeMaintFlags();renderMenu();renderMaintTiles();renderMaintFlags();}
+  if(currentDashTab==='vehicle'&&_vp.key&&document.getElementById('vpSvcBox')?.innerHTML)vpDrawTyreSvc(vpRow());
+}
 // ── RED FLAG ENGINE — 8 automatic checks ──────────────────────────────────────
 function computeMaintFlags(){
   const flags=[];
@@ -15855,7 +15869,7 @@ function maintDeleteAsk(job){
 async function renderMaintTab(){
   await fetchMaintData();
   // Stage 2: COF flags read vehicle_compliance — make sure it is loaded
-  if(Object.keys(complianceData).length===0)await fetchCompliance();
+  if(Object.keys(complianceData).length===0){const b=complianceData;await fetchCompliance();if(complianceData!==b)_compFailed=false;} // P2-6: a fallback read that worked clears the failed state (a failed one changes nothing, as before)
   maintFlags=computeMaintFlags();
   renderMenu(); // D-1: the Maintenance count (red flags) is known from here on
 
