@@ -2649,6 +2649,7 @@ const REMOVED_MSG="Your access has been removed. Please contact your company's a
 const REMOVED_FLAG_KEY='fleet_removed_notice';
 function kickRemoved(){
   try{stopRealtimeListener();}catch{}
+  _tabUserGone=true; // P1-10b (release review #2): as logout — this tab ends its own login, so nothing more is sent or saved and no W1 flag is written
   clearDeadSession();
   try{sessionStorage.setItem(REMOVED_FLAG_KEY,'1');}catch{}
   try{document.getElementById('uploadPreview')?.__close?.();}catch{} // F1 (K6): close an open check so its "Leave site?" listener is gone before the reload
@@ -2964,16 +2965,17 @@ function startSessionKeepAlive(){
 // down, rate-limited) keeps everything — including unsent fuel reports — and
 // waits for the connection instead.
 async function initApp(){
+  // P1-1 (W1): logged out in another tab (tabUserGone reloaded this one) — said once, and only when this tab lands on
+  // the login screen with no login at all; another person signed in → their dashboard, no words
+  // P1-10b (release review #2): read and cleared FIRST, before the early returns below — a flag never waits for a later load
+  let otherTabOut=false;
+  try{otherTabOut=sessionStorage.getItem(OTHER_TAB_OUT_KEY)==='1';sessionStorage.removeItem(OTHER_TAB_OUT_KEY);}catch{}
   if(handleRecoveryRedirect())return;
   // Just removed (kickRemoved reloaded the page): the login and the data are
   // already gone — say why, once.
   let removedNotice=false;
   try{removedNotice=sessionStorage.getItem(REMOVED_FLAG_KEY)==='1';sessionStorage.removeItem(REMOVED_FLAG_KEY);}catch{}
   if(removedNotice){showLogin();document.getElementById('loginErr').textContent=REMOVED_MSG;return;}
-  // P1-1 (W1): logged out in another tab (tabUserGone reloaded this one) — said once, and only when this tab lands on
-  // the login screen with no login at all; another person signed in → their dashboard, no words
-  let otherTabOut=false;
-  try{otherTabOut=sessionStorage.getItem(OTHER_TAB_OUT_KEY)==='1';sessionStorage.removeItem(OTHER_TAB_OUT_KEY);}catch{}
   const s=await sharedSessionStatus();
   if(s==='fresh'){showDashboard();return;}
   if(s==='offline'){showOfflineOpen();return;}
@@ -3093,6 +3095,7 @@ async function logout(scope='local',sessionDead=false){
       });
     }catch{}
   }
+  _tabUserGone=true; // P1-10b (release review #2): this tab ends its own login — from here every request and save is blocked (authToken throws, no saves, no second logout) and no W1 flag is written: W1 is only for a logout in another tab
   clearDeadSession();
   // Full reload wipes all in-memory state — timers, poll intervals, per-tenant
   // globals — that an in-page showLogin() would leave running.
@@ -15429,9 +15432,9 @@ function maintJobsStartRead(){
 }
 
 // P1-4 (audit M26, 8 Dec 2026): computeMaintFlags can only find every red flag when the documents read was good (the
-// service flags need it — it drops them all otherwise, 15436) and the vehicle list was read (the COF flags). Not
+// service flags need it — red flag 4's condition drops them all otherwise) and the vehicle list was read (the COF flags). Not
 // complete → the PDF (P1-4) and the Maintenance page's Red flags panel (P1-6) never say "none" as a fact: W6 instead.
-// The jobs read has its own guards (T0.1 / _maintJobsReady). computeMaintFlags itself unchanged.
+// The jobs read has its own guards (T0.1 / _maintJobsReady). computeMaintFlags: only P1-9b (red flag 4 waits for the vehicle list).
 function maintFlagsComplete(){return _ovVehReady&&!_compFailed&&fleetListRead;}
 const MAINT_FLAGS_PART_MSG='Some data didn’t load, so this list may not show every red flag.'; // Greg's W6
 // P1-8b (8 Dec 2026, Greg's go — the P1 report's S20): the first documents read is done (it reads the vehicle list first)
@@ -15635,7 +15638,7 @@ function renderMaintTiles(){
   // found shows "—" (not "0"), and the "Overdue (service, COF)" row "—"; the jobs read not good → "Parts problems —". The
   // "—" as the Services due tile beside it. Complete → as before. (The menu count is unchanged: it only shows above 0.)
   const fc=maintFlagsComplete();
-  const t2=maintTile('maintTileFlags','Red flags',red.length||fc&&_maintJobsReady?String(red.length):'—',[`Parts problems ${_maintJobsReady?parts:'—'}`,`Overdue (service, COF) ${fc?due:'—'}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':''); // P1-7: "—" when not every flag could be found; P1-8a (S19): also when the jobs read is not good and no red flag is found
+  const t2=maintTile('maintTileFlags','Red flags',red.length||fc&&_maintJobsReady?String(red.length):'—',[`Parts problems ${_maintJobsReady?parts:'—'}`,`Overdue (service, COF) ${fc&&_maintJobsReady?due:'—'}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':''); // P1-7: "—" when not every flag could be found; P1-8a (S19): also when the jobs read is not good and no red flag is found; P1-10a (release review #1): the Overdue row "—" too while the jobs read is not good (no service flag is worked out then)
   // 3. Services due — now (both scopes)
   const sd=maintServicesDue();
   const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —'],sd&&sd.soon+sd.over>0?'View →':'',"maintSvcGo()"); // D-10c (Greg A): "View →" only when at least one is due — the Services due list below
