@@ -15652,6 +15652,10 @@ function renderMaintTiles(){
   if(all){const n=maintJobs.length;t1=maintTile('maintTileSpent','Spent on maintenance',fmtTotalR(maintSpent(maintJobs)),[`Jobs ${n}`]);}
   else if(!month)t1=maintTile('maintTileSpent','Spent on maintenance','—',[]);
   else{const jobs=maintJobsIn(month),spent=maintSpent(jobs);t1=maintTile('maintTileSpent','Spent on maintenance',fmtTotalR(spent),[monthCompareRows(month,spent,p=>maintSpent(maintJobsIn(p)))[0],`Jobs this month ${jobs.length}`]);}
+  // P2-3 (8 Dec 2026, release review #5, Greg's go — Q8 A): the jobs read not good (still loading or failed) → "—", never
+  // "R0" / "0" from no jobs read: the month's rows "vs <month> —" (monthCompareRows' own no-data row) + "Jobs this month —",
+  // All time "Jobs —"; no month as before. Tile 4 the same below. A good read → as before.
+  if(!_maintJobsReady&&(all||month))t1=maintTile('maintTileSpent','Spent on maintenance','—',all?['Jobs —']:[monthCompareRows(month,null,()=>null)[0],'Jobs this month —']);
   // 2. Red flags — the menu's count (red severity); its two rows add up to it
   const red=(maintFlags||[]).filter(f=>f.severity==='red'),parts=red.filter(f=>['warranty','repeat','cluster'].includes(f.type)).length,due=red.filter(f=>['service','cof'].includes(f.type)).length;
   // P1-7 (8 Dec 2026, Greg's go — the P1 report's S11): not every flag could be found (maintFlagsComplete) → no red flag
@@ -15664,7 +15668,7 @@ function renderMaintTiles(){
   const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —'],sd&&sd.soon+sd.over>0?'View →':'',"maintSvcGo()"); // D-10c (Greg A): "View →" only when at least one is due — the Services due list below
   // 4. In workshop — vehicles with an open job (one per vehicle across a plate change), now (both scopes)
   const open=maintJobs.filter(j=>!j.date_out),veh=new Set(open.map(j=>plateKey(canonPlate(j.plate)))).size;
-  const t4=maintTile('maintTileShop','In workshop',String(veh),open.length?[`Longest ${Math.max(...open.map(j=>daysSince(j.date_in)))} days`,`Jobs open ${open.length}`]:['Longest —','Jobs open —']);
+  const t4=!_maintJobsReady?maintTile('maintTileShop','In workshop','—',['Longest —','Jobs open —']) /* P2-3: the jobs read not good → "—" + its existing empty rows */:maintTile('maintTileShop','In workshop',String(veh),open.length?[`Longest ${Math.max(...open.map(j=>daysSince(j.date_in)))} days`,`Jobs open ${open.length}`]:['Longest —','Jobs open —']);
   el.innerHTML=t1+t2+t3+t4;
   renderMaintJobs(); // D-10b: the Jobs panel follows the same month / scope (a month change, the period switch)
   renderMaintSvc(); // D-10c: the Services due list (the same vehicles as tile 3)
