@@ -2648,6 +2648,7 @@ function profileGone(){
 const REMOVED_MSG="Your access has been removed. Please contact your company's account owner.";
 const REMOVED_FLAG_KEY='fleet_removed_notice';
 function kickRemoved(){
+  if(tabUserChanged())return; // P2-1 (P1-10 note 3): as logout — someone else signed in while the removal check waited: never wipe their login
   try{stopRealtimeListener();}catch{}
   _tabUserGone=true; // P1-10b (release review #2): as logout — this tab ends its own login, so nothing more is sent or saved and no W1 flag is written
   clearDeadSession();
@@ -2887,6 +2888,9 @@ async function sessionStatus(){
     }catch{return 'offline';}
     if(res.status>=500||res.status===429)return 'offline';
     const data=res.ok?await res.json().catch(()=>null):null;
+    // P2-1 (release review #3, 8 Dec 2026): the stored login changed while this refresh was out (another tab refreshed,
+    // signed in or signed out) — nothing is written over it and it is never called dead; the answer is what is stored now
+    if(authRead(AUTH_TOKEN_KEY)!==token||tabUserChanged())return authRead(AUTH_TOKEN_KEY)?'fresh':'none';
     if(!data||!data.access_token)return 'dead';
     authSave(AUTH_TOKEN_KEY,data.access_token);
     if(data.refresh_token)authSave(AUTH_REFRESH_KEY,data.refresh_token);
@@ -3084,6 +3088,7 @@ async function logout(scope='local',sessionDead=false){
   // missing token to logout() itself (item 6), and with no token there is no
   // session to revoke anyway.
   const s=sessionDead?'dead':await sharedSessionStatus();
+  if(tabUserChanged())return; // P2-1 (release review #3, P1-10 note 2): someone else signed in during that wait — never revoke or wipe their login
   const t=s==='fresh'?authRead(AUTH_TOKEN_KEY):null;
   // Block 6b: same 15-s limit as the session checks — a logout the network
   // never answers is treated like a dead login: the device is cleared anyway.
@@ -3094,6 +3099,7 @@ async function logout(scope='local',sessionDead=false){
         headers:{'apikey':SUPABASE_KEY,'Authorization':'Bearer '+t}
       });
     }catch{}
+    if(tabUserChanged())return; // P2-1: as above, during the server logout
   }
   _tabUserGone=true; // P1-10b (release review #2): this tab ends its own login — from here every request and save is blocked (authToken throws, no saves, no second logout) and no W1 flag is written: W1 is only for a logout in another tab
   clearDeadSession();
@@ -3822,9 +3828,11 @@ async function saveAccountPassword(){
     // continuing with no bearer token. Block 1b: no connection is not a dead
     // session — say so and keep everything.
     const s=await sharedSessionStatus();
+    if(tabUserChanged())return; // P2-1 (release review #3): someone else signed in during that wait — nothing more from this tab (it reloads)
     if(s==='offline'||s==='error'){restoreBtn();errEl.textContent='Connection error. Please try again.';return;}
     if(s!=='fresh'){logout('local',true);return;}
     const email=await getAccountEmail();
+    if(tabUserChanged())return; // P2-1: as above
     if(!email){restoreBtn();errEl.textContent='Could not confirm your account email. Please log out and back in, then try again.';return;}
     // Security 2026-09-02: a password change must prove the CURRENT password.
     // The proof is a real password grant — GoTrue checks it server-side. The
@@ -3839,6 +3847,7 @@ async function saveAccountPassword(){
       body:JSON.stringify({email,password:pw0})
     });
     const grant=grantRes.ok?await grantRes.json():null;
+    if(tabUserChanged())return; // P2-1: as above — this person's new login is never written over someone else's (signOutSessions below uses this grant's own token, never the stored login)
     if(!grant||!grant.access_token){
       restoreBtn();
       errEl.textContent=grantRes.status===429
