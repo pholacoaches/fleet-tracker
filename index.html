@@ -2563,6 +2563,9 @@ function tabUserGone(loggedOut){
   if(_keepAliveId){clearInterval(_keepAliveId);_keepAliveId=null;}
   if(loggedOut){try{sessionStorage.setItem(localStorage.getItem(REMOVED_ELSEWHERE_KEY)==='1'?REMOVED_FLAG_KEY:OTHER_TAB_OUT_KEY,'1');}catch{}} // P2-5: the login was REMOVED (kickRemoved in another tab) → the removed message (W-P2e), else W1 as before
   try{document.getElementById('uploadPreview')?.__close?.();}catch{} // an open check's "Leave site?" listener goes first, as logout
+  // P2-7 (P1-10 note 1, Greg Q3 A): the login screen before the reload — a stopped reload never leaves a dead dashboard.
+  // Logged out → the line the reloaded page would show (the removed message after a removal, P2-5; else W1); signed in → none
+  try{showLogin();if(loggedOut)document.getElementById('loginErr').textContent=localStorage.getItem(REMOVED_ELSEWHERE_KEY)==='1'?REMOVED_MSG:OTHER_TAB_OUT_MSG;}catch{}
   window.location.reload();
 }
 window.addEventListener('storage',e=>{if(e.key===AUTH_TOKEN_KEY||e.key===null)tabUserChanged();}); // e.key null = the whole storage cleared elsewhere
@@ -2659,6 +2662,7 @@ function kickRemoved(){
   clearDeadSession();
   try{sessionStorage.setItem(REMOVED_FLAG_KEY,'1');}catch{}
   try{document.getElementById('uploadPreview')?.__close?.();}catch{} // F1 (K6): close an open check so its "Leave site?" listener is gone before the reload
+  try{showLogin();document.getElementById('loginErr').textContent=REMOVED_MSG;}catch{} // P2-7: as logout — the login screen at once, with the line the reloaded page shows
   window.location.reload();
 }
 
@@ -3112,6 +3116,7 @@ async function logout(scope='local',sessionDead=false){
   // Full reload wipes all in-memory state — timers, poll intervals, per-tenant
   // globals — that an in-page showLogin() would leave running.
   try{document.getElementById('uploadPreview')?.__close?.();}catch{} // B-85: close an open check so its "Leave site?" listener is gone before the reload
+  try{showLogin();}catch{} // P2-7 (P1-10 note 1): the login screen at once — a stopped reload never leaves a dead dashboard (no request made)
   window.location.reload();
 }
 
@@ -3143,6 +3148,7 @@ function hidePasswords(root){
 
 // Login is real Supabase Auth — creates a genuine session (access_token + refresh_token).
 async function login(){
+  if(_tabUserGone){window.location.reload();return;} // P2-7 (P1-10 note 1): this page's login ended (a stopped reload) — Log in reloads it first; no password is sent from it
   const email=document.getElementById('loginEmail').value.trim().toLowerCase();
   const password=document.getElementById('loginPassword').value;
   const errEl=document.getElementById('loginErr');
