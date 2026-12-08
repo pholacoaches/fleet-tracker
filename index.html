@@ -15425,6 +15425,12 @@ function maintJobsStartRead(){
   });
 }
 
+// P1-4 (audit M26, 8 Dec 2026): computeMaintFlags can only find every red flag when the documents read was good (the
+// service flags need it — it drops them all otherwise, 15436) and the vehicle list was read (the COF flags). Not
+// complete → the PDF (P1-4) and the Maintenance page's Red flags panel (P1-6) never say "none" as a fact: W6 instead.
+// The jobs read has its own guards (T0.1 / _maintJobsReady). computeMaintFlags itself unchanged.
+function maintFlagsComplete(){return _ovVehReady&&!_compFailed&&fleetListRead;}
+const MAINT_FLAGS_PART_MSG='Some data didn’t load, so this list may not show every red flag.'; // Greg's W6
 // ── RED FLAG ENGINE — 8 automatic checks ──────────────────────────────────────
 function computeMaintFlags(){
   const flags=[];
@@ -16697,6 +16703,10 @@ function repFillPeriods(keep){
 function repMonthIdx(v){return state.reports.findIndex(r=>reportPeriod(r)===v);}
 // P1-2: the alert when the month / quarter picked is no longer uploaded at Preview / Create PDF (Greg's W2) — no report
 const REP_PERIOD_GONE_MSG='That period is no longer uploaded. Please pick another period.';
+// P1-4 (audit M26): a read the PDF needs failed → "—" and these words, never a "0" or "none" (Greg's W3 / W4 / W5)
+const REP_DASH_MSG='Some figures show “—” because their data didn’t load. Make the report again before you rely on them.';
+const REP_DOCS_FAIL_MSG='Couldn’t load the licences and documents. Please make the report again.';
+const REP_TYRES_FAIL_MSG='Couldn’t load the tyres. Please make the report again.';
 // D-11a: a report's month as a sortable number (year*100 + month); -1 when its date cannot be read
 function repMonthKey(r){
   const[m,y]=getPeriod(r&&r.scheduleDate).split('.').map(Number);
@@ -16934,9 +16944,12 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     cpkMarkFuelMissing(Object.keys(agg).map(p=>repCpk[p]=cpkCalc(agg[p])));
   }
 
-  // Fetch only what the selected sections need
-  if(sections.includes('compliance'))await fetchCompliance();
-  if(sections.includes('tyres'))await fetchTyres();
+  // Fetch only what the selected sections need. P1-4 (audit M26): each read is checked the way vehReadCompliance does it (a
+  // good read puts in a NEW list; a failed one keeps the old) — here only, so the page's own flags and screens are not
+  // changed by making a report. A failed read → "—" / the section's words, never zeros or "none".
+  let docsOk=true,tyresOk=true;
+  if(sections.includes('compliance')){const before=complianceData;await fetchCompliance();docsOk=complianceData!==before;}
+  if(sections.includes('tyres')){const before=tyresData;await fetchTyres();tyresOk=tyresData!==before;}
   // TrueCPK T0.1 (v107 review FIX LATER #1): a failed jobs read → no report (the pop-up closes, the usual failure words) —
   // never "No red flags detected. ✓" or a red-flag count without the service flags
   if((sections.includes('maint')||sections.includes('flags'))&&!(await fetchMaintData())){try{win.close();}catch{}alert(failMsg('Could not load the maintenance jobs. Please check your connection and try again.'));return;}
@@ -16953,6 +16966,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   }
 
   let body=[];
+  const flagsOk=docsOk&&maintFlagsComplete(); // P1-4: every red flag could be found (the documents + the vehicle list in)
 
   // ── Executive summary ("At a glance") — same data the sections use, scoped to the current filter ──
   let glanceHtml='';
@@ -16963,20 +16977,20 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     const s1=`Total fuel spend of <strong>${fmtRand(gSpend)}</strong> across <strong>${gPlates.size}</strong> vehicle${gPlates.size===1?'':'s'} — ${fmtLitres(gLitres)} at an average of ${fmtRand(gCPL)} per litre.`;
     const attention=[];
     if(sections.includes('compliance')){
-      let gcPlates=Object.keys(complianceData);
+      let gcPlates=Object.keys(complianceData).filter(p=>!isArchivedPlate(p)); // P1-4 (audit M25): archived vehicles left out, as the Overview's count
       if(vehFilter!=='__all__')gcPlates=gcPlates.filter(p=>samePlateCanon(p,vehFilter));
       let exp=0;gcPlates.forEach(p=>COMP_ITEMS.forEach(it=>{if(itemStatus(complianceData[p],it).status==='overdue')exp++;}));
-      attention.push(`<strong>${exp}</strong> overdue compliance item${exp===1?'':'s'}`);
+      attention.push(docsOk?`<strong>${exp}</strong> overdue compliance item${exp===1?'':'s'}`:'<strong>—</strong> overdue compliance items'); // P1-4: the documents read failed → "—"
     }
     if(sections.includes('maint')||sections.includes('flags')){
       let gFlags=computeMaintFlags();
       if(vehFilter!=='__all__')gFlags=gFlags.filter(f=>!f.plate||samePlateCanon(f.plate,vehFilter));
       const svc=gFlags.filter(f=>f.type==='service').length;
       const red=gFlags.filter(f=>f.severity==='red').length;
-      attention.push(_maintJobsReady?`<strong>${svc}</strong> overdue service${svc===1?'':'s'}`:'<strong>—</strong> overdue services'); // V107 E3.3: the jobs read failed → "—", never a set-up-only figure
-      attention.push(`<strong>${red}</strong> red flag${red===1?'':'s'}`);
+      attention.push(_maintJobsReady&&flagsOk?`<strong>${svc}</strong> overdue service${svc===1?'':'s'}`:'<strong>—</strong> overdue services'); // V107 E3.3: the jobs read failed → "—", never a set-up-only figure; P1-4: so do the documents / the vehicle list (computeMaintFlags drops every service flag without them — was "0")
+      attention.push(flagsOk?`<strong>${red}</strong> red flag${red===1?'':'s'}`:'<strong>—</strong> red flags'); // P1-4: not every flag could be found → "—"
     }
-    const s2=attention.length?`<p><strong>Needs attention:</strong> ${attention.join(' · ')}.</p>`:'';
+    const s2=attention.length?`<p><strong>Needs attention:</strong> ${attention.join(' · ')}.</p>${attention.some(a=>a.startsWith('<strong>—</strong>'))?`<p>${escapeHtml(REP_DASH_MSG)}</p>`:''}`:''; // P1-4: any "—" → W3, once
     glanceHtml=`<div class="rep-glance"><div class="rep-glance-title">At a glance</div><p>${s1}</p>${s2}</div>`;
   }
 
@@ -17091,7 +17105,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
 
   // ── Disc & compliance status ──
   if(sections.includes('compliance')){
-    let plates=Object.keys(complianceData);
+    let plates=Object.keys(complianceData).filter(p=>!isArchivedPlate(p)); // P1-4 (audit M25): archived vehicles left out, as the Vehicles list
     if(vehFilter!=='__all__')plates=plates.filter(p=>samePlateCanon(p,vehFilter));
     const rows=[];
     plates.sort().forEach(p=>{
@@ -17103,7 +17117,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
         rows.push([vehicleLabel(p),OV_DOC_WORDS[it.key]||it.label,exp?fmtDayMonYear(exp):'—', /* D-13e (a, b) */st.days==null?'—':st.days<0?Math.abs(st.days)+' days overdue':st.days+' days',`<span class="rep-chip ${chipCls}">${escapeHtml(st.label)}</span>`]);
       });
     });
-    body.push({title:'Licences and documents',html:rows.length?'<div class="rep-nw2 rep-nw3 rep-nw4 rep-nw5">'+repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4])+'</div>':'<p class="rep-empty">No compliance records captured yet.</p>'});
+    body.push({title:'Licences and documents',html:!docsOk?`<p class="rep-empty">${escapeHtml(REP_DOCS_FAIL_MSG)}</p>` /* P1-4: the read failed → W4, not the old list */:rows.length?'<div class="rep-nw2 rep-nw3 rep-nw4 rep-nw5">'+repTable(['Vehicle','Item','Expiry','Remaining','Status'],rows,[3],[4])+'</div>':'<p class="rep-empty">No compliance records captured yet.</p>'});
   }
 
   // ── Tyre inventory ──
@@ -17111,7 +17125,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     let list=tyresData.slice();
     if(vehFilter!=='__all__')list=list.filter(t=>samePlateCanon(t.plate,vehFilter));
     const rows=list.map(t=>[vehicleLabel(t.plate),t.position,(t.brand||'')+(t.model?' '+t.model:''),t.size||'—',t.cost!=null?fmtRand(t.cost):'—',t.odometer_fitted?t.odometer_fitted.toLocaleString('en-US')+' km':'—',t.date_fitted?fmtDayMonYear(t.date_fitted):'—']); // D-13e (a, b)
-    body.push({title:'Tyre inventory',html:'<div class="rep-nw7">'+repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted at','Date fitted'],rows,[4,5])+'</div>'}); // D-14 (G5 a)
+    body.push({title:'Tyre inventory',html:!tyresOk?`<p class="rep-empty">${escapeHtml(REP_TYRES_FAIL_MSG)}</p>` /* P1-4: the read failed → W5, not the old list */:'<div class="rep-nw7">'+repTable(['Vehicle','Position','Brand / Model','Size','Cost','Fitted at','Date fitted'],rows,[4,5])+'</div>'}); // D-14 (G5 a)
   }
 
   // ── Maintenance history ──
@@ -17132,9 +17146,9 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
   if(sections.includes('flags')){
     let flags=computeMaintFlags();
     if(vehFilter!=='__all__')flags=flags.filter(f=>!f.plate||samePlateCanon(f.plate,vehFilter));
-    body.push({title:'Red flags',html:flags.length?'<div class="rep-flags">'+flags.map(f=>
+    body.push({title:'Red flags',html:(flags.length?'<div class="rep-flags">'+flags.map(f=>
       `<div class="rep-flag-row"><span class="rep-dot ${f.severity==='red'?'red':'amber'}"></span><span class="rep-flag-plate">${escapeHtml(f.plate?vehicleLabel(f.plate):'Fleet-wide')}</span><span class="rep-flag-text">${escapeHtml(stripTags(maintFlagScreen(f)))}</span></div>` /* D-13e (b, e): the screen's form — vehicleLabel, the parts-batch list, "5 days" */
-    ).join('')+'</div>':'<p class="rep-empty">No red flags detected. ✓</p>'});
+    ).join('')+'</div>':flagsOk?'<p class="rep-empty">No red flags detected. ✓</p>':'')+(flagsOk?'':`<p class="rep-empty">${escapeHtml(MAINT_FLAGS_PART_MSG)}</p>`)}); // P1-4: not every flag could be found → the flags found + W6, never "No red flags detected. ✓"
   }
 
   // Single-vehicle: hide empty "No data" sections entirely (keep only sections that produced a table, chart, or flag list)
