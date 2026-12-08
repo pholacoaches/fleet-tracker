@@ -16981,7 +16981,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
     const s1=`Total fuel spend of <strong>${fmtRand(gSpend)}</strong> across <strong>${gPlates.size}</strong> vehicle${gPlates.size===1?'':'s'} — ${fmtLitres(gLitres)} at an average of ${fmtRand(gCPL)} per litre.`;
     const attention=[];
     if(sections.includes('compliance')){
-      let gcPlates=Object.keys(complianceData).filter(p=>!isArchivedPlate(p)); // P1-4 (audit M25): archived vehicles left out, as the Overview's count
+      let gcPlates=Object.keys(complianceData).filter(p=>!isArchivedPlate(p)); // P1-4 (audit M25): archived vehicles not counted, as the Overview's count
       if(vehFilter!=='__all__')gcPlates=gcPlates.filter(p=>samePlateCanon(p,vehFilter));
       let exp=0;gcPlates.forEach(p=>COMP_ITEMS.forEach(it=>{if(itemStatus(complianceData[p],it).status==='overdue')exp++;}));
       attention.push(docsOk?`<strong>${exp}</strong> overdue compliance item${exp===1?'':'s'}`:'<strong>—</strong> overdue compliance items'); // P1-4: the documents read failed → "—"
@@ -17109,7 +17109,7 @@ async function generateReport(andPrint){ // D-11a (d): Preview = generateReport(
 
   // ── Disc & compliance status ──
   if(sections.includes('compliance')){
-    let plates=Object.keys(complianceData).filter(p=>!isArchivedPlate(p)); // P1-4 (audit M25): archived vehicles left out, as the Vehicles list
+    let plates=Object.keys(complianceData).filter(p=>!isArchivedPlate(p)); // P1-4 (audit M25): archived vehicles not listed, as the Vehicles list
     if(vehFilter!=='__all__')plates=plates.filter(p=>samePlateCanon(p,vehFilter));
     const rows=[];
     plates.sort().forEach(p=>{
