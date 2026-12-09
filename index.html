@@ -12219,8 +12219,22 @@ function odoThumbHtml(photoPath,variant){
   const cls='odo-thumb'+(variant==='lg'?' odo-thumb-lg':'');
   if(!photoPath)return`<div class="${cls} odo-thumb-none">No photo</div>`;
   const id='odoThumb-'+(++_odoThumbSeq);
-  setTimeout(()=>hydrateOdoThumb(id),0);
+  setTimeout(()=>variant==='lg'?hydrateOdoThumb(id):odoThumbWatch(id),0); // P3-A4 (M38): a list thumbnail waits until it is in view; the pop-up's large photo loads at once, as before
   return`<div class="${cls}" id="${id}" data-path="${escapeHtml(photoPath)}"><span class="odo-thumb-msg">Loading…</span></div>`;
+}
+
+// P3-A4 (M38): a list thumbnail (the bell, a vehicle page's fills, the flag alert) starts its sign + download only when it scrolls into
+// view — one shared IntersectionObserver, so opening the bell no longer fetches every photo at once. A browser without
+// IntersectionObserver loads it at once, as before. Thumbnails no longer on the page (the bell redraws its whole list) are
+// dropped from the watch on the next watch, so nothing is kept for them.
+let _odoThumbIO=null;const _odoThumbWatched=new Set();
+function odoThumbWatch(id){
+  if(typeof IntersectionObserver!=='function'){hydrateOdoThumb(id);return;}
+  const el=document.getElementById(id);
+  if(!el)return;
+  if(!_odoThumbIO)_odoThumbIO=new IntersectionObserver(es=>{es.forEach(x=>{if(!x.isIntersecting||!_odoThumbWatched.has(x.target))return;_odoThumbWatched.delete(x.target);_odoThumbIO.unobserve(x.target);hydrateOdoThumb(x.target.id);});}); // has(): one load per thumbnail even if a batch holds two "in view" entries for it
+  _odoThumbWatched.forEach(w=>{if(!w.isConnected){_odoThumbIO.unobserve(w);_odoThumbWatched.delete(w);}});
+  _odoThumbWatched.add(el);_odoThumbIO.observe(el);
 }
 
 async function hydrateOdoThumb(id){
