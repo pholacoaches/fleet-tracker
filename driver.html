@@ -608,6 +608,10 @@ async function handlePhoto(event){
     const preview=await compressPhoto(file);
     if(!preview){showDriverError('Could not process the photo. Please try again.');return;}
     photoBase64=preview;
+    // P3-A1 (M34): a new photo REPLACES the previous upload — the previous token goes with this one request only (prev_token)
+    // and is cleared now, so a retake that fails submits as no-photo (the warning at submit), never the first photo, which
+    // the Worker deletes when the retake reaches it
+    const replaceToken=photoToken;photoToken='';
     const photoArea=document.getElementById('photoArea');
     photoArea.innerHTML=`<img src="${photoBase64}"><div class="photo-overlay">${svgIcon('camera')} Tap to retake</div>`;
     photoArea.classList.add('has-photo');
@@ -617,14 +621,14 @@ async function handlePhoto(event){
     // owns the button from here and re-enables it on EVERY outcome (option 3,
     // 2026-09-15: the AI read assists, it never gates submission).
     document.getElementById('submitBtn').disabled=true;
-    await readOdometerWithAI(photoBase64.split(',')[1]);
+    await readOdometerWithAI(photoBase64.split(',')[1],replaceToken);
   }catch(err){
     console.error('[FleetDesk] photo processing failed:',err);
     showDriverError('Could not process the photo. Please try again.');
   }
 }
 
-async function readOdometerWithAI(base64){
+async function readOdometerWithAI(base64,replaceToken){ // P3-A1: replaceToken = the previous photo's token (a retake), else Retry's photoToken as before
   const readNo=++photoReadSeq; // B-64: a newer read started since → this answer is ignored completely
   const status=document.getElementById('aiStatus');
   const result=document.getElementById('aiResult');
@@ -659,7 +663,7 @@ async function readOdometerWithAI(base64){
     const response=await fetch(`${WORKER}/driver/photo`,{
       method:'POST',
       headers:{'Content-Type':'application/json','X-Driver-Code':driver.personal_code},
-      body:JSON.stringify({image:base64,...(photoToken?{prev_token:photoToken}:{})}),
+      body:JSON.stringify({image:base64,...((replaceToken||photoToken)?{prev_token:replaceToken||photoToken}:{})}),
       signal:lim.signal
     });
     if(readNo!==photoReadSeq)return;
