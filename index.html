@@ -4628,9 +4628,18 @@ async function migrateLocalUploadIdsOnce(){
 // Authoritative read: migrate-once, then fetch the tenant's ids for one source
 // fresh from the DB. Throws on any failure — a dedup check that cannot see the
 // DB must abort the upload, never guess.
-async function fetchUploadIdsFromDb(source){
+// P3-A5 (M35): keys = the keys this file's duplicate check can ask about (savedCheckKeys) → only those rows are read,
+// UPLOAD_IDS_CHUNK keys per request (upload_id=in.(…): each key double-quoted, \ and " escaped, URL-encoded), so the
+// answer for every one of those keys is the full read's answer. No keys (clearAllData's backup) → the full read, as before.
+const UPLOAD_IDS_CHUNK=60;
+async function fetchUploadIdsFromDb(source,keys){
   await migrateLocalUploadIdsOnce();
-  return new Set((await fetchAllPages(`upload_ids?select=upload_id&source=eq.${source}&order=upload_id`)).map(r=>r.upload_id));
+  if(!keys)return new Set((await fetchAllPages(`upload_ids?select=upload_id&source=eq.${source}&order=upload_id`)).map(r=>r.upload_id));
+  // a key that is not well-formed text (encodeURIComponent throws) cannot be in the database (it stores UTF-8 text): not asked
+  const enc=k=>{try{return encodeURIComponent('"'+String(k).replace(/[\\"]/g,c=>'\\'+c)+'"');}catch{return'';}};
+  const list=keys.map(enc).filter(Boolean),out=new Set();
+  for(let i=0;i<list.length;i+=UPLOAD_IDS_CHUNK)(await fetchAllPages(`upload_ids?select=upload_id&source=eq.${source}&upload_id=in.(${list.slice(i,i+UPLOAD_IDS_CHUNK).join(',')})&order=upload_id`)).forEach(r=>out.add(r.upload_id));
+  return out;
 }
 // Block A (B-73): Supabase cuts a reply at its row limit (1,000 unless changed), so this reads a whole list in pages,
 // until a short page. The query must order on a column with no repeats, or rows can slip between pages. Throws on any failure.
@@ -4698,6 +4707,13 @@ function savedChecker(source,saved){
     const old=legacyKey(source,g);
     return !!old&&saved.has(old);
   };
+}
+// P3-A5 (M35): every key savedChecker can ask about for these fills — fillKey and legacyKey of each, from the plate AS
+// PRINTED (the same g as savedChecker), non-empty, each once. fetchUploadIdsFromDb(source, keys) reads only these.
+function savedCheckKeys(source,fills){
+  const keys=new Set();
+  for(const f of fills){const g={...f,plateRead:f.plateAsRead??f.plateRead};for(const k of[fillKey(source,g),legacyKey(source,g)])if(k)keys.add(k);}
+  return[...keys];
 }
 
 // CPK fuel fix B5 (5-2): every source the duplicate check knows. 'trojan'
@@ -6533,11 +6549,11 @@ async function showFreightPreview(file,wb,sheetName){
     // Reg Nr | date | litres as PRINTED — fixed now (uploadKey) so a plate
     // picked later in "Check before saving" can't change it; older Order-only
     // keys still count (for every fill of that Order — U1-2).
-    const saved=await fetchUploadIdsFromDb('freight');
     const noPlate=read.noPlateRows.map(toFill);
+    const reversed=read.reversed.map(r=>({...toFill(r),creditRow:r.creditRow}));
+    const saved=await fetchUploadIdsFromDb('freight',savedCheckKeys('Freight',[...fills,...noPlate,...reversed])); // P3-A5 (M35): only the keys isSaved asks about below (noPlate / reversed made first, unchanged)
     [...fills,...noPlate].forEach(f=>{f.uploadKey=keyToSave('Freight',f);});
     const fileKeys=[...new Set([...fills,...noPlate].map(f=>f.uploadKey).filter(Boolean))]; // SB-9c: EVERY fill's key (new and already saved), for the statement
-    const reversed=read.reversed.map(r=>({...toFill(r),creditRow:r.creditRow}));
     const isSaved=savedChecker('Freight',saved); // F4: the reversed fills are checked too (spent, below)
     const spent=reversed.find(isSaved);
     if(spent){ // F4 (Greg 5 Nov): a credit against a fill an earlier upload saved — that fill would stay counted, so the file is refused
@@ -7774,9 +7790,9 @@ async function checkAndSaveEngen({fills,feeList,plateSums,scheduleTotal,headerDa
 
   // Filter-based deduplication: skip already-seen transactions so partial re-uploads work correctly
   // B5 (5-1): key = txn no. | date; keys saved before 5-1 still count.
-  const existingEngenIds=await fetchUploadIdsFromDb('engen');
   const allFills=[];
   vehicles.forEach(v=>v.transactions.forEach(tx=>allFills.push({...tx,plateRead:v.plate})));
+  const existingEngenIds=await fetchUploadIdsFromDb('engen',savedCheckKeys('Engen',[...allFills,...orphanGroups.flatMap(g=>g.fills)])); // P3-A5 (M35): only the keys isSaved asks about below (allFills made first, unchanged)
   const isSaved=savedChecker('Engen',existingEngenIds);
   const newFills=allFills.filter(f=>!isSaved(f));
   // U1-3: rows with no plate heading go through the same check. A saved one is
