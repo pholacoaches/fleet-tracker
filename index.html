@@ -13093,9 +13093,14 @@ function driverAppMismatch(plate){
 // {includeArchived:true}, so a scanned plate that matches an archived row is
 // recognised instead of being flagged as a new vehicle.
 function getCompliancePlates({includeArchived=false}={}){
-  const plates=new Set(fleetPlates);
-  Object.keys(complianceData).forEach(p=>plates.add(p));
-  return[...plates].filter(p=>includeArchived||!isArchivedPlate(p)).sort();
+  // P3-A2 (M24): one entry per vehicle (plateKey) — a documents row spelled differently from the list (e.g. "AB-12-CD-GP"
+  // beside the list's "AB12CDGP") no longer lists the vehicle twice. The documents spelling is kept (the first documents row,
+  // as vehKinds), else the list's own. Archived rows are left out first, as before, so a vehicle stays on the list exactly
+  // when it did; with no second spelling the list is the same as before.
+  const keep=new Map(),use=p=>includeArchived||!isArchivedPlate(p),add=p=>{const k=plateKey(p)||'\u0000'+p;if(!keep.has(k))keep.set(k,p);};
+  Object.keys(complianceData).filter(use).forEach(add);
+  [...fleetPlates].filter(use).forEach(add);
+  return[...keep.values()].sort();
 }
 
 // Item counts per ladder tier across every vehicle (Not required excluded).
@@ -14909,7 +14914,7 @@ function scanStatusHtml(row){
       const flags=scanRowFlags(row);
       const plate=row.fields.plate;
       const known=plate&&complianceData[plate];
-      const inFleet=plate&&getCompliancePlates({includeArchived:true}).includes(plate);
+      const inFleet=plate&&(fleetPlates.has(plate)||getCompliancePlates({includeArchived:true}).includes(plate)); // P3-A2: + the list's own key — a vehicle whose documents row is spelled differently is listed under that spelling now; the same answer as before
       // Archived is checked BEFORE known/inFleet: an archived plate is a
       // decision to restore, never "Update" and never "New vehicle".
       const archived=plate&&isArchivedPlate(plate);
