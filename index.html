@@ -11579,6 +11579,11 @@ async function correctReview(i,plan){
 // vehicle cards are reopened); any other month redraws the card + banner.
 const FUEL_SYNC_MS=3000;
 let _fuelSyncId=null,_fuelSyncRunning=false;
+// P3-A6 (M33): a month whose read timed out waits before it is read again — 30 s, doubling after each timeout, at most
+// 5 min; a read that comes back whole clears it. Was: read again every 3 s, so a big month on a slow link was downloaded
+// (and cut off) for ever. _fuelBackoff = {period: {wait, until}} (this tab only; a new login reloads the page).
+const FUEL_BACKOFF_MS=30000,FUEL_BACKOFF_MAX_MS=300000;
+const _fuelBackoff={};
 async function syncFuelMonths(){
   if(document.hidden||!navigator.onLine||_fuelSyncRunning||!_fuelStampsReady)return;
   _fuelSyncRunning=true;
@@ -11593,9 +11598,13 @@ async function syncFuelMonths(){
     let changed=false,redrawAll=false;
     for(const[period,at]of cloud){
       if(dirty.includes(period)||_fuelStamps[period]===at)continue;
-      const r1=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/fuel_reports?select=period,report,updated_at&period=eq.${encodeURIComponent(period)}&deleted_at=is.null`,h);
+      const bo=_fuelBackoff[period];if(bo&&bo.until>Date.now())continue; // P3-A6: still waiting after a timeout
+      let r1;
+      try{r1=await fetchAllWithTimeout(`${SUPABASE_URL}/rest/v1/fuel_reports?select=period,report,updated_at&period=eq.${encodeURIComponent(period)}&deleted_at=is.null`,h);}
+      catch(e){if(e&&e.name==='AbortError'){const w=bo?Math.min(bo.wait*2,FUEL_BACKOFF_MAX_MS):FUEL_BACKOFF_MS;_fuelBackoff[period]={wait:w,until:Date.now()+w};}throw e;} // P3-A6: the wait set, then the round ends as before
       if(!r1.ok)continue;
       const one=await r1.json();
+      delete _fuelBackoff[period]; // P3-A6: read whole — no wait next time
       if(!Array.isArray(one)||one.length!==1||!one[0]?.report)continue;
       const rep=one[0].report;rep.vehicles=Array.isArray(rep.vehicles)?rep.vehicles:[];
       const idx=state.reports.findIndex(r=>reportPeriod(r)===period);

@@ -88,14 +88,28 @@ function fetchWithTimeout(url,opts){
 // is read inside the limit and handed back as a ready Response, so a reply
 // that stalls halfway rejects too. For the timer-driven checks (poll,
 // keep-alive), whose "already running" flag must never stay stuck.
+// P3-A6 (M33): the 15 s is now a STALL limit — it starts again when the headers
+// arrive and with every piece of the body, so a reply that keeps arriving (a
+// big month on a slow link) is not cut off; 15 s with nothing new still aborts.
+// A reply that trickles is aborted at FD_FETCH_HARD_CAP_MS in all. Was: 15 s
+// for the whole reply. The Response handed back is built the same way.
+const FD_FETCH_HARD_CAP_MS=120000;
 async function fetchAllWithTimeout(url,opts){
   const ctl=new AbortController();
-  const timer=setTimeout(()=>ctl.abort(),FD_CHECK_TIMEOUT_MS);
+  let timer=setTimeout(()=>ctl.abort(),FD_CHECK_TIMEOUT_MS);
+  const cap=setTimeout(()=>ctl.abort(),FD_FETCH_HARD_CAP_MS);
+  const alive=()=>{clearTimeout(timer);timer=setTimeout(()=>ctl.abort(),FD_CHECK_TIMEOUT_MS);};
   try{
     const res=await fetch(url,{...opts,signal:ctl.signal});
-    const body=await res.arrayBuffer();
+    alive(); // the headers came
+    let body;
+    if(res.body&&typeof res.body.getReader==='function'){
+      const rd=res.body.getReader(),parts=[];let n=0;
+      for(;;){const{done,value}=await rd.read();if(done)break;if(value&&value.byteLength){parts.push(value);n+=value.byteLength;alive();}}
+      body=new Uint8Array(n);let at=0;for(const p of parts){body.set(p,at);at+=p.byteLength;}
+    }else body=await res.arrayBuffer(); // no readable stream: the whole body at once, as before
     // 204/205/304 may not carry a body in a new Response.
     return new Response([204,205,304].includes(res.status)?null:body,
       {status:res.status,statusText:res.statusText,headers:res.headers});
-  }finally{clearTimeout(timer);}
+  }finally{clearTimeout(timer);clearTimeout(cap);}
 }
