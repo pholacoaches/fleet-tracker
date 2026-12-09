@@ -4216,8 +4216,11 @@ async function drvOffRead(v){
 const STORAGE_KEY='fleet_tracker_v2';
 function loadStorage(){try{return JSON.parse(localStorage.getItem(nsKey(STORAGE_KEY)))||{reports:[]};}catch{return{reports:[]};}}
 let _deviceCopyWarned=false;
+// P3-A7 (M37a): the text saveStorage last wrote, and its key — a draw that changes nothing writes nothing. Was: the whole
+// device copy written again on every draw (recomputeAllStats). The read-back means a copy changed or wiped elsewhere is still written.
+let _lastStore={t:null,k:null};
 // F5b: a full device must not stop the draw: the cloud holds the data, this is only the fast-paint copy.
-function saveStorage(d){if(_tabUserGone||tabUserChanged())return; /* P1-1: nothing saved once the login changed in another tab; P2-4 (Greg Q4 A): also before this tab noticed it */try{localStorage.setItem(nsKey(STORAGE_KEY),JSON.stringify(d));}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
+function saveStorage(d){if(_tabUserGone||tabUserChanged())return; /* P1-1: nothing saved once the login changed in another tab; P2-4 (Greg Q4 A): also before this tab noticed it */try{const k=nsKey(STORAGE_KEY),t=JSON.stringify(d);if(t===_lastStore.t&&k===_lastStore.k&&localStorage.getItem(k)===t)return; /* P3-A7: the same text as last written, still on the device */localStorage.setItem(k,t);_lastStore={t,k};}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}}}
 // B-94: as saveStorage, for the one-time flags and the small copies; true = written. A missing flag only means the migration runs again next load as a no-op.
 function lsSetSafe(k,v){if(_tabUserGone||tabUserChanged())return false; /* P2-4: as saveStorage — "not saved" (the tenant cache, the migration flags) */try{localStorage.setItem(k,v);return true;}catch(err){if(!_deviceCopyWarned){_deviceCopyWarned=true;console.warn('[FleetDesk] Device copy not saved: '+err.name);}return false;}}
 
