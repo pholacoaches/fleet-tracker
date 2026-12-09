@@ -15688,13 +15688,13 @@ function renderMaintTiles(){
   // found shows "—" (not "0"), and the "Overdue (service, COF)" row "—"; the jobs read not good → "Parts problems —". The
   // "—" as the Services due tile beside it. Complete → as before. (The menu count is unchanged: it only shows above 0.)
   const fc=maintFlagsComplete();
-  const t2=maintTile('maintTileFlags','Red flags',red.length||fc&&_maintJobsReady?String(red.length):'—',[`Parts problems ${_maintJobsReady?parts:'—'}`,`Overdue (service, COF) ${fc&&_maintJobsReady?due:'—'}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':''); // P1-7: "—" when not every flag could be found; P1-8a (S19): also when the jobs read is not good and no red flag is found; P1-10a (release review #1): the Overdue row "—" too while the jobs read is not good (no service flag is worked out then)
+  const t2=maintTile('maintTileFlags','Red flags',red.length||fc&&_maintJobsReady?String(red.length):'—',[`Parts problems ${vehLinksRead()&&_maintJobsReady?parts:'—'}`,`Overdue (service, COF) ${fc&&_maintJobsReady?due:'—'}`],'View →',"maintFlagsGo()",red.length>0?'scan-status-bad':''); // P1-7: "—" when not every flag could be found; P1-8a (S19): also when the jobs read is not good and no red flag is found; P1-10a (release review #1): the Overdue row "—" too while the jobs read is not good (no service flag is worked out then); P2-9 (P2 release review #2): "Parts problems —" also until the vehicle list + plate aliases are read (repeat / warranty / cluster group by canonPlate)
   // 3. Services due — now (both scopes)
   const sd=maintServicesDue();
   const t3=maintTile('maintTileSvc','Services due',sd?String(sd.soon+sd.over):'—',sd?[`Due soon ${sd.soon}`,`Overdue ${sd.over}`]:['Due soon —','Overdue —'],sd&&sd.soon+sd.over>0?'View →':'',"maintSvcGo()"); // D-10c (Greg A): "View →" only when at least one is due — the Services due list below
   // 4. In workshop — vehicles with an open job (one per vehicle across a plate change), now (both scopes)
   const open=maintJobs.filter(j=>!j.date_out),veh=new Set(open.map(j=>plateKey(canonPlate(j.plate)))).size;
-  const t4=!_maintJobsReady?maintTile('maintTileShop','In workshop','—',['Longest —','Jobs open —']) /* P2-3: the jobs read not good → "—" + its existing empty rows */:maintTile('maintTileShop','In workshop',String(veh),open.length?[`Longest ${Math.max(...open.map(j=>daysSince(j.date_in)))} days`,`Jobs open ${open.length}`]:['Longest —','Jobs open —']);
+  const t4=!_maintJobsReady?maintTile('maintTileShop','In workshop','—',['Longest —','Jobs open —']) /* P2-3: the jobs read not good → "—" + its existing empty rows; P2-9 (P2 release review #2): jobs good but the vehicle list / plate aliases not read → the value "—" (one vehicle under an old + new plate could count twice), its rows real */:maintTile('maintTileShop','In workshop',vehLinksRead()?String(veh):'—',open.length?[`Longest ${Math.max(...open.map(j=>daysSince(j.date_in)))} days`,`Jobs open ${open.length}`]:['Longest —','Jobs open —']);
   el.innerHTML=t1+t2+t3+t4;
   renderMaintJobs(); // D-10b: the Jobs panel follows the same month / scope (a month change, the period switch)
   renderMaintSvc(); // D-10c: the Services due list (the same vehicles as tile 3)
@@ -15809,6 +15809,10 @@ function renderMaintJobs(){
     jobs=maintJobsIn(month);
     empty=`<p class="fc-note">No jobs in ${e(mname)}.</p>`;
   }
+  // P2-9 (9 Dec 2026, P2 release review #1 / S33, Greg's go — wording B): the jobs read not good (failed, or not in yet) →
+  // the Red flags panel's own line + Try again (renderMaintFlags), never "No jobs …" or old rows from an earlier read; the
+  // title, Add job, the filter and the foot as in the empty state. No month → as before.
+  if(!_maintJobsReady&&jobs!==null){jobs=[];empty='<div class="vc-note note-warn veh-err"><span>Couldn’t load maintenance</span><button type="button" class="pa-btn" onclick="renderMaintTab()">Try again</button></div>';}
   const foot=(n,total)=>`<div class="mj-foot fc-note"><span class="cpk-num">${n!=null?`${n} job${n===1?'':'s'} · ${e(fmtRand(total))}`:''}</span>${all?'':'<button type="button" class="cpk-why" onclick="maintJobsView(\'all\')">All jobs</button>'}</div>`;
   if(!jobs||!jobs.length){body.innerHTML=top+empty+foot(null,0);return;}
   const rows=jobs.map(j=>{
