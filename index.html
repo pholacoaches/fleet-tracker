@@ -9770,6 +9770,9 @@ async function tcBoxSave(){
   const err=document.getElementById('tcBoxErr'),btn=document.getElementById('tcSaveBtn'),plan=tcBoxPlan();
   if(plan.err!=null){if(err)err.textContent=plan.err;return;}
   if(!plan.writes.length&&!plan.vals.length&&!plan.settings){tcBoxClose();return;}
+  // P3-A3 (M15a): nothing is sent unless the costs are read, for this role — after a failed reload _tc is empty and a save
+  // would add every row again (doubles); the box says tcBoxOpen's own sentence and stays open, nothing else changes
+  if(_tc.state!=='ok'||_tc.readFor!==tcRoleKey()){if(err)err.textContent='The costs are not loaded yet. Please try again in a moment.';return;}
   if(btn)btn.disabled=true;if(err)err.textContent='';
   let done=0;
   try{
