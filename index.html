@@ -17865,7 +17865,7 @@ async function rejectNotifItem(id){
 <script>
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('/fleet-tracker/sw.js')
+    navigator.serviceWorker.register('sw.js') // Release-A (RA-2): relative — /fleet-tracker/sw.js on the old address (same script and scope as before), /sw.js on the new
       .then(r=>dlog('[FleetDesk] SW registered, scope:',r.scope))
       .catch(e=>console.warn('[FleetDesk] SW registration failed:',e));
   });
