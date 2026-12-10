@@ -2,7 +2,7 @@
   "name": "Fleetrix",
   "short_name": "Fleetrix",
   "description": "Fleetrix — fleet management dashboard",
-  "start_url": "/fleet-tracker/",
+  "start_url": "./",
   "display": "standalone",
   "theme_color": "#1F5FAE",
   "background_color": "#1F5FAE",
