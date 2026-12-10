@@ -3193,7 +3193,15 @@ async function login(){
 // the single PUT /auth/v1/user that sets the new password. It is never written
 // to localStorage and never becomes the app session — the user logs in fresh.
 // The refresh token in the link is deliberately not captured at all.
-const RESET_REDIRECT_URL='https://pholacoaches.github.io/fleet-tracker';
+// Release-A (RA-4): the app's own address, chosen by the host this page is on — app.fleetrix.co.za gets the new address;
+// every other host (pholacoaches.github.io, localhost, …) gets today's address, text unchanged (the reset address keeps
+// no trailing slash). Used by RESET_REDIRECT_URL and DRIVER_LINK_BASE. Was: both fixed to today's address.
+function appAddress(){
+  return location.hostname==='app.fleetrix.co.za'
+    ?{reset:'https://app.fleetrix.co.za/',driverLink:'https://app.fleetrix.co.za/driver.html?d='}
+    :{reset:'https://pholacoaches.github.io/fleet-tracker',driverLink:'https://pholacoaches.github.io/fleet-tracker/driver.html?d='};
+}
+const RESET_REDIRECT_URL=appAddress().reset;
 let recoveryToken=null;
 
 // Returns true when it has taken over the screen (reset form or error message shown).
@@ -16733,7 +16741,8 @@ async function submitDriver(){
 
 // WhatsApp launch list: one "Name: link" line per ACTIVE driver, using the
 // production URL (not location.href — the dashboard may be opened from localhost)
-const DRIVER_LINK_BASE='https://pholacoaches.github.io/fleet-tracker/driver.html?d=';
+// Release-A (RA-4): the production URL for this host (appAddress) — today's live address everywhere except app.fleetrix.co.za
+const DRIVER_LINK_BASE=appAddress().driverLink;
 async function copyLaunchList(btn){
   if(!guardOwner())return; // DrvCodes K1: owner only here too (its wrapper drvSendLinks already was)
   if(!await fetchDrivers()){alert(failMsg('Could not load the drivers. Please check your connection and try again.'));return;} // DrvCodes K1: a failed read never copies a stale or empty list
