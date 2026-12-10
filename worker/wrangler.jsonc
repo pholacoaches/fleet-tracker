@@ -41,13 +41,16 @@
   "triggers": { "crons": ["17 2 1 * *"] },
 
   // ── Production (default environment) ──────────────────────────────────
-  // ALLOWED_ORIGINS: comma-separated CORS allowlist. GitHub Pages only —
-  // no localhost / 127.0.0.1 here, ever. worker.js falls back to the
-  // production origin alone if this var is missing.
+  // ALLOWED_ORIGINS: comma-separated CORS allowlist. The app's live
+  // addresses only — no localhost / 127.0.0.1 here, ever. worker.js falls
+  // back to the same production origins if this var is missing.
+  // Release-A (RA-6, 10 Dec 2026): both addresses during the move —
+  // pholacoaches.github.io (today) and app.fleetrix.co.za (the new one).
+  // Remove the old one only when nothing calls from it any more.
   "vars": {
     "SUPABASE_URL": "https://wlwwzbyuchsonwugqhww.supabase.co",
     "SUPABASE_ANON_KEY": "sb_publishable_p_eRLUaoRpR0lXK0n4Ew6A_efOoKah5",
-    "ALLOWED_ORIGINS": "https://pholacoaches.github.io",
+    "ALLOWED_ORIGINS": "https://pholacoaches.github.io,https://app.fleetrix.co.za",
     "SENTRY_DSN": "https://01f10bd9c2d9251984ff6cc864c854f2@o4512041337618432.ingest.de.sentry.io/4512044174868560",
     "SENTRY_ENVIRONMENT": "production",
     // Retention cron deletes ONLY when this is exactly "false"; anything

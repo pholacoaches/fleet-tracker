@@ -273,11 +273,12 @@ const COMPLIANCE_PROMPT =
 // ── CORS ─────────────────────────────────────────────────────────────────────
 // The allowlist comes from the ALLOWED_ORIGINS var in wrangler.jsonc, a
 // comma-separated list, so it differs per environment (2026-09-02):
-//   default env  (fleet-proxy)      production origin only
-//   env "dev"    (fleet-proxy-dev)  production + localhost 8787 / 8377
+//   default env  (fleet-proxy)      production origins only
+//   env "dev"    (fleet-proxy-dev)  github.io + localhost 8787 / 8377
 // If the var is missing or empty the Worker fails closed to the production
-// origin alone — a mis-deploy can never re-open localhost on production.
-const PRODUCTION_ORIGINS = ['https://pholacoaches.github.io'];
+// origins alone — a mis-deploy can never re-open localhost on production.
+// Release-A (RA-6, 10 Dec 2026): both live addresses during the move.
+const PRODUCTION_ORIGINS = ['https://pholacoaches.github.io', 'https://app.fleetrix.co.za'];
 
 function allowedOrigins(env) {
   const raw = typeof env.ALLOWED_ORIGINS === 'string' ? env.ALLOWED_ORIGINS : '';
