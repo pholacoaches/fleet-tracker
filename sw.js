@@ -43,6 +43,28 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Release-A (RA-5): true when a page request (a navigation) was answered with a forward — this address has moved. Any
+// forward counts (a page request's forward hides where it points), and so does an answer forwarded to another origin.
+function movedAway(req, res) {
+  return req.mode === 'navigate' && (res.type === 'opaqueredirect' || (res.redirected && !res.url.startsWith(self.location.origin + '/')));
+}
+
+// Release-A (RA-5): this worker steps aside — its caches deleted and itself unregistered, so the next page request goes
+// to the network and the browser follows the forward. Only when this visit was answered from the cache: each open window
+// of this worker (and the one this request is opening) is reloaded at its own address, so that happens now.
+function stepAside(fromCache, openingId) {
+  return caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('fleetdesk-')).map(k => caches.delete(k))))
+    .then(() => self.registration.unregister())
+    .then(() => fromCache && Promise.all([self.clients.matchAll({ type: 'window' }), openingId ? self.clients.get(openingId) : null]))
+    .then(found => {
+      if (!found) return;
+      const [open, opening] = found;
+      if (opening && !open.some(c => c.id === opening.id)) open.push(opening);
+      return Promise.all(open.map(c => c.navigate(c.url).catch(() => {})));
+    });
+}
+
 self.addEventListener('fetch', e => {
   // Only handle GET requests for same-origin or precached assets
   if (e.request.method !== 'GET') return;
@@ -54,12 +76,18 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.match(e.request).then(cached => {
       const network = fetch(e.request).then(res => {
-        if (res.ok) {
+        if (res.ok && !movedAway(e.request, res)) { // RA-5: a page that moved away is not kept
           const clone = res.clone();
           caches.open(CACHE).then(c => c.put(e.request, clone));
         }
         return res;
       });
+      // Release-A (RA-5): a page request answered with a forward → this worker steps aside, kept alive until done (a
+      // browser that refuses the wait still steps aside). A normal answer or no answer (offline) → nothing more here.
+      if (e.request.mode === 'navigate') {
+        const aside = network.then(res => movedAway(e.request, res) && stepAside(!!cached, e.resultingClientId)).catch(() => {});
+        try { e.waitUntil(aside); } catch (_) {}
+      }
       // Serve cache first, fall back to network; if both fail, serve cached
       return cached || network;
     })
