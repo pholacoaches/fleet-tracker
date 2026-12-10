@@ -1,4 +1,4 @@
-const CACHE = 'fleetdesk-v112';
+const CACHE = 'fleetdesk-v113';
 // Release-A (RA-1): relative to this file's own address, so the same list is /fleet-tracker/… on
 // pholacoaches.github.io and /… on app.fleetrix.co.za. Was: every entry began '/fleet-tracker/'.
 const PRECACHE = [
