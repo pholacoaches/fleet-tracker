@@ -60,8 +60,9 @@ function stepAside(fromCache, openingId) {
     .then(found => {
       if (!found) return;
       const [open, opening] = found;
-      if (opening && !open.some(c => c.id === opening.id)) open.push(opening);
-      return Promise.all(open.map(c => c.navigate(c.url).catch(() => {})));
+      const list = [...open]; // Release-A (RA-7): a copy, because the list matchAll gives may be frozen (push on it would throw)
+      if (opening && !list.some(c => c.id === opening.id)) list.push(opening);
+      return Promise.all(list.map(c => c.navigate(c.url).catch(() => {})));
     });
 }
 
